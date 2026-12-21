@@ -18,13 +18,18 @@ struct LocalNetworkDenied: Error, Equatable, Sendable {}
 
 /// Finds Macs that are hosting on this network, with Bonjour, or at an
 /// address for a Mac that doesn't advertise itself.
+///
+/// The app looks only while Macs is on screen: it starts when Macs
+/// appears, after Welcome and on coming back from the background or from a
+/// desktop, and again on Try Again. It stops when Macs goes away.
 @MainActor
 protocol DiscoveryService: AnyObject {
     /// Starts looking, and reports each change until `stop()`. The first
     /// time, iOS asks for Local Network access (A14).
     func start(_ update: @escaping @MainActor (DiscoveryUpdate) -> Void)
 
-    /// Stops looking. Nothing more is reported.
+    /// Stops looking, and cancels anything it was checking. Nothing more is
+    /// reported.
     func stop()
 
     /// Asks what answers at `address`, a host name or IP address, for the

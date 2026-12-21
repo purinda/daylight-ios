@@ -44,7 +44,10 @@ final class AppModel {
 
     /// Where Pair is, while it is open.
     private(set) var pairingStep: PairingStep?
-    private(set) var connection: ConnectionState = .idle
+    private(set) var connection: ConnectionState = .idle {
+        // Connecting and the desktop cover Macs.
+        didSet { updateLooking() }
+    }
     /// Why the last connection failed or session ended, until dismissed.
     private(set) var alert: ConnectionAlert?
 
@@ -124,7 +127,7 @@ final class AppModel {
     func becameActive() {
         isActive = true
         guard !showsWelcome else { return }
-        startLooking()
+        updateLooking()
         watchAccount()
     }
 
@@ -135,7 +138,7 @@ final class AppModel {
         preferences.hasSeenWelcome = true
         showsWelcome = false
         guard isActive else { return }
-        startLooking()
+        updateLooking()
         watchAccount()
     }
 
@@ -143,7 +146,7 @@ final class AppModel {
     /// which Macs then explains (A7).
     func movedToBackground() {
         isActive = false
-        stopLooking()
+        updateLooking()
         stopWatchingAccount()
         switch connection {
         case .idle:
@@ -164,14 +167,26 @@ final class AppModel {
 
     /// Try Again on No Macs Found: looks again for the whole search time.
     func lookAgain() {
-        guard isActive else { return }
+        guard showsMacs else { return }
         stopLooking()
         nearby.searchedLongEnough = false
         startLooking()
     }
 
+    /// Whether Macs is on screen: active, past Welcome, and not replaced by
+    /// Connecting or a desktop. Settings and Pair show over it, and leave
+    /// it as it was.
+    private var showsMacs: Bool {
+        isActive && !showsWelcome && connection == .idle
+    }
+
+    /// The app looks for Macs only while Macs is on screen (section 4.1).
+    private func updateLooking() {
+        if showsMacs { startLooking() } else { stopLooking() }
+    }
+
     private func startLooking() {
-        guard isActive, !isLooking else { return }
+        guard showsMacs, !isLooking else { return }
         isLooking = true
         discovery.start { [weak self] update in self?.apply(update) }
         if !nearby.searchedLongEnough {

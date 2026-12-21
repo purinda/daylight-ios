@@ -55,6 +55,45 @@ struct LookingTests {
         #expect(harness.discovery.startCount == 2)
     }
 
+    @Test func looksOnlyWhileMacsIsOnScreen() async {
+        let harness = Harness(nearby: .found([SampleMacs.studio]), pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        harness.model.connect(to: SampleMacs.studioID)
+        // Connecting, then the desktop, cover Macs.
+        #expect(!harness.discovery.isLooking)
+        await harness.model.connectTask?.value
+        #expect(!harness.discovery.isLooking)
+        harness.model.lookAgain()
+        #expect(harness.discovery.startCount == 1)
+
+        harness.model.disconnect()
+        #expect(harness.discovery.isLooking)
+        #expect(harness.discovery.startCount == 2)
+    }
+
+    @Test func looksAgainOnceASessionsEndIsAnswered() async {
+        let harness = Harness(nearby: .found([SampleMacs.studio]), pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        harness.model.connect(to: SampleMacs.studioID)
+        await harness.model.connectTask?.value
+        harness.connections.session?.end(.endedByHost)
+        // The alert shows over the desktop's last picture.
+        #expect(!harness.discovery.isLooking)
+        harness.model.dismissAlert()
+        #expect(harness.discovery.isLooking)
+    }
+
+    @Test func looksAgainWhenConnectingFailsOverMacs() async {
+        let harness = Harness(nearby: .found([SampleMacs.studio]), pairs: [SampleMacs.pairedStudio],
+                              connectionOutcome: .fail(.noPath))
+        harness.model.becameActive()
+        harness.model.connect(to: SampleMacs.studioID)
+        await harness.model.connectTask?.value
+        #expect(harness.model.alert != nil)
+        #expect(harness.discovery.isLooking)
+        #expect(harness.discovery.startCount == 2)
+    }
+
     @Test func waitsAsLongAsTheDesignSays() {
         let timing = Timing()
         #expect(timing.search == .seconds(10))
