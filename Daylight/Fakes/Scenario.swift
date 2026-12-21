@@ -53,6 +53,9 @@ enum Scenario: String, CaseIterable, Sendable {
     case settingsSignedIn
     /// Delete Account's confirmation (DeleteAccount).
     case deleteAccount
+    /// Settings while the account is being deleted, with Sign Out and
+    /// Delete Account dimmed. Pending approval: not on the boards.
+    case settingsDeleting
     /// Studio Mac's settings (MacDetail).
     case macDetail
     /// Studio Mac's settings with a manual bitrate (MacDetail, Manual).
@@ -143,7 +146,7 @@ enum Scenario: String, CaseIterable, Sendable {
         case .sharing, .sharingChecking, .sharingOff, .sharingFromMac, .sharingToMac, .sharingUnreachable,
              .sharingTransfers, .sharingTransferProblems, .sharingStopped:
             return AppNavigation(desktop: DesktopChrome(sheet: .sharing, sleep: { _ in try await suspendUntilCancelled() }))
-        case .settings, .settingsSignedIn:
+        case .settings, .settingsSignedIn, .settingsDeleting:
             return AppNavigation(showsSettings: true)
         case .deleteAccount:
             return AppNavigation(showsSettings: true, settingsConfirmation: .deleteAccount)
@@ -169,6 +172,7 @@ enum Scenario: String, CaseIterable, Sendable {
                                          pins: self == .demo ? SampleMacs.demoPINs : [SampleMacs.pin])
         let discovery = FakeDiscoveryService(setup.nearby, macsAtAddresses: setup.macsAtAddresses, pairing: pairing)
         let account = FakeAccountService(signedIn: setup.signedIn, macs: setup.accountMacs)
+        account.deleteWaits = setup.deletesAccount
         let connections = FakeConnectionService(outcome: setup.connection)
         let preferences: any Preferences
         if self == .demo {
@@ -186,9 +190,14 @@ enum Scenario: String, CaseIterable, Sendable {
         // A search that ends at once is part of the state; a long one isn't.
         let search = setup.search == .zero ? model.searchTimer : nil
         let ready = setup.start(model, connections)
+        let deleting = setup.deletesAccount ? Task {
+            Task { await model.deleteAccount() }
+            await account.untilDeleteWaits()
+        } : nil
         return (model, Task {
             await search?.value
             await ready?.value
+            await deleting?.value
         })
     }
 
@@ -205,6 +214,9 @@ enum Scenario: String, CaseIterable, Sendable {
         /// How long Macs looks before it says what it didn't find. Long
         /// enough to keep a screen still, or nothing at all.
         var search: Duration = .zero
+        /// Whether Delete Account is under way, waiting on the account's
+        /// service, which never answers.
+        var deletesAccount = false
         /// Puts the model in the scenario's state, returning a task that
         /// ends when it gets there.
         var start: @MainActor (AppModel, FakeConnectionService) -> Task<Void, Never>? = { _, _ in nil }
@@ -263,6 +275,10 @@ enum Scenario: String, CaseIterable, Sendable {
         case .signedIn, .settingsSignedIn, .deleteAccount:
             return Setup(pairs: Self.bothPaired, signedIn: true,
                          accountMacs: .macs([SampleMacs.onAccount(studio), SampleMacs.onAccount(SampleMacs.air)]))
+        case .settingsDeleting:
+            return Setup(pairs: Self.bothPaired, signedIn: true,
+                         accountMacs: .macs([SampleMacs.onAccount(studio), SampleMacs.onAccount(SampleMacs.air)]),
+                         deletesAccount: true)
         case .away:
             return Setup(nearby: .found([]), pairs: Self.bothPaired, signedIn: true,
                          accountMacs: .macs([SampleMacs.onAccount(studio),

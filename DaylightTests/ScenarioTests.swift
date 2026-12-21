@@ -99,6 +99,9 @@ struct ScenarioTests {
         #expect(signedOut.playsSound)
         #expect(await ready(.settingsSignedIn).account == .signedIn)
         #expect(await ready(.deleteAccount).account == .signedIn)
+        let deleting = await ready(.settingsDeleting)
+        #expect(deleting.account == .signedIn)
+        #expect(deleting.isDeletingAccount)
 
         let detail = await ready(.macDetail)
         #expect(detail.pairedMac(SampleMacs.studioID) == .studio)

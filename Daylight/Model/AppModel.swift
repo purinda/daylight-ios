@@ -23,7 +23,7 @@ final class AppModel {
     private(set) var accountProblem: AccountProblem?
     private(set) var isSigningIn = false
     /// Whether Delete Account is under way. Until it ends, Sign Out and
-    /// Delete Account do nothing, and nothing shows it.
+    /// Delete Account do nothing, and Settings dims them.
     private(set) var isDeletingAccount = false
 
     /// What Macs shows.

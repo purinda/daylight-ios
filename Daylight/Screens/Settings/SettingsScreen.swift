@@ -70,6 +70,8 @@ struct SettingsScreen: View {
                     SettingsRow { Text("Sign Out").foregroundStyle(Color(.link)) }
                 }
                 .buttonStyle(.settingsRow)
+                // Pending approval: proposed, not yet in the design.
+                .disabled(model.isDeletingAccount)
                 RowDivider()
                 Button {
                     // While a delete runs, this does nothing, as Sign Out does.
@@ -80,6 +82,8 @@ struct SettingsScreen: View {
                     SettingsRow { Text("Delete Account…").foregroundStyle(Color(.warning)) }
                 }
                 .buttonStyle(.settingsRow)
+                // Pending approval: proposed, not yet in the design.
+                .disabled(model.isDeletingAccount)
             }
         case .signedOut, .expired:
             // An expired session signs in again here, as on Macs.
