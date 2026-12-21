@@ -16,6 +16,7 @@ struct PairPINView: View {
         let name = request.mac.name
         Page {
             NavigationRow(title: Text("Pair"), cancel: onCancel)
+        } content: {
             VStack(spacing: 20) {
                 Text("Enter this PIN on \(name)")
                     .daylightFont(.title)

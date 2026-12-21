@@ -1,33 +1,48 @@
 import SwiftUI
 
 /// A full screen with its content at the top and its actions at the
-/// bottom, as on Pair's steps and Enter Address. It scrolls when the content doesn't fit,
-/// as at large text sizes, and keeps a readable width on wide screens.
-struct Page<Content: View, Actions: View>: View {
+/// bottom, as on Pair's steps and Enter Address. It scrolls when the
+/// content doesn't fit, as at large text sizes or with the keyboard up,
+/// and keeps a readable width on wide screens. Its bar, such as Cancel and
+/// the title, stays at the top while the rest scrolls, as the system's bars
+/// do.
+struct Page<Bar: View, Content: View, Actions: View>: View {
+    @ViewBuilder var bar: Bar
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
 
     var body: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(spacing: 0) {
-                    content
-                    Spacer(minLength: 24)
-                    actions
-                        // Above the home indicator, or clear of the edge
-                        // where there is none.
-                        .padding(.bottom, proxy.safeAreaInsets.bottom > 0 ? 0 : 16)
-                }
+        VStack(spacing: 0) {
+            bar
                 .frame(maxWidth: Layout.readableWidth)
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        content
+                        Spacer(minLength: 24)
+                        actions
+                            // Above the home indicator, or clear of the
+                            // edge where there is none.
+                            .padding(.bottom, proxy.safeAreaInsets.bottom > 0 ? 0 : 16)
+                    }
+                    .frame(maxWidth: Layout.readableWidth)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
         .background(Color(.panel))
     }
 }
 
-/// The row at the top of Pair and Enter Address: Cancel and the title.
+extension Page where Bar == EmptyView {
+    /// A page with no bar, as Connecting and the end of Pair have.
+    init(@ViewBuilder content: () -> Content, @ViewBuilder actions: () -> Actions) {
+        self.init(bar: { EmptyView() }, content: content, actions: actions)
+    }
+}
+
+/// The bar at the top of Pair and Enter Address: Cancel and the title.
 /// Like the system's bars, it stops growing at the largest standard text
 /// size, and Cancel shows in the large content viewer beyond that.
 struct NavigationRow: View {

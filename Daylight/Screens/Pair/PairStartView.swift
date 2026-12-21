@@ -11,6 +11,7 @@ struct PairStartView: View {
     var body: some View {
         Page {
             NavigationRow(title: Text("Pair"), cancel: onCancel)
+        } content: {
             macCard
                 .padding(.horizontal, 16)
                 .padding(.top, 16)

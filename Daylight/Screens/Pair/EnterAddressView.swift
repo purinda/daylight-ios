@@ -12,6 +12,7 @@ struct EnterAddressView: View {
     var body: some View {
         Page {
             NavigationRow(title: Text("Enter Address"), cancel: onCancel)
+        } content: {
             Text("If your Mac isn’t listed, enter its address. You’ll pair with it next.")
                 .daylightFont(.body)
                 .foregroundStyle(Color(.text))
