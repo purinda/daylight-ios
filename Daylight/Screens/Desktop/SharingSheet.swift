@@ -169,7 +169,7 @@ struct SharingSheet: View {
                 NotAllowed(Text("\(macName) doesn’t accept files from this \(device.rawValue)."))
             }
             ForEach(sharing.transfers) { transfer in
-                TransferRow(transfer: transfer,
+                TransferRow(transfer: transfer, macName: macName,
                             cancel: { sharing.cancel(transfer.id) },
                             show: { preview = transfer.savedAt })
             }
@@ -243,6 +243,7 @@ private struct SharingCard<Content: View>: View {
 /// arrived, with Show.
 private struct TransferRow: View {
     let transfer: FileTransfer
+    let macName: String
     let cancel: () -> Void
     let show: () -> Void
 
@@ -290,16 +291,18 @@ private struct TransferRow: View {
         }
     }
 
-    /// What the boards say of a file: "Sending · 62%" and "Received ·
-    /// Saved in Files".
+    /// What the boards say of a file, "Sending · 62%" and "Received ·
+    /// Saved in Files", and the same of a file going the other way.
     private var status: Text? {
         switch (transfer.direction, transfer.state) {
         case (.sending, .moving(let fraction)):
             Text("Sending · \(fraction, format: .percent.precision(.fractionLength(0)))")
+        case (.receiving, .moving(let fraction)):
+            Text("Receiving · \(fraction, format: .percent.precision(.fractionLength(0)))")
+        case (.sending, .done):
+            Text("Sent to \(macName)")
         case (.receiving, .done):
             Text("Received · Saved in Files")
-        default:
-            nil
         }
     }
 }
