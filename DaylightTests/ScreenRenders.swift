@@ -15,10 +15,10 @@ private let renderedScenarios: [Scenario] = {
 }()
 
 /// Renders each scenario's screens to PNG files, in light and dark and at
-/// a large text size, for comparing with the canvas board by board, and a
-/// few with as little room as a 375-point iPhone has. It checks nothing,
-/// so it runs only when asked, with the folder to write to and,
-/// optionally, the scenarios to render:
+/// a large text size, for comparing with the canvas board by board, with
+/// the end of each that scrolls, and a few with as little room as a
+/// 375-point iPhone has. It checks nothing, so it runs only when asked,
+/// with the folder to write to and, optionally, the scenarios to render:
 ///
 ///     TEST_RUNNER_DAYLIGHT_RENDER_DIR=/path/to/folder \
 ///     TEST_RUNNER_DAYLIGHT_RENDER_SCENARIOS=macFound,away xcodebuild test … \
@@ -37,7 +37,13 @@ struct ScreenRenders {
         let folder = try #require(renderFolder)
         let shown = try await show(scenario, variant)
         defer { shown.close() }
-        try shown.picture().write(to: folder.appending(path: "\(scenario.rawValue)-\(variant.rawValue).png"))
+        let name = "\(scenario.rawValue)-\(variant.rawValue)"
+        try shown.picture().write(to: folder.appending(path: "\(name).png"))
+        // Where the screen scrolls, as at large text sizes, its end too.
+        if scrollToEnd(in: shown.window) {
+            try await Task.sleep(for: .seconds(0.5))
+            try shown.picture().write(to: folder.appending(path: "\(name)-end.png"))
+        }
     }
 
     /// A screen on a 375-point iPhone, the narrowest Daylight runs on.
@@ -142,15 +148,22 @@ struct ScreenRenders {
         static let keyboard: CGFloat = 260
     }
 
-    /// Scrolls each scroll view in `view` that has more to show to its end.
-    private func scrollToEnd(in view: UIView) {
+    /// Scrolls each scroll view in `view` that has more to show to its end,
+    /// returning whether any had.
+    @discardableResult
+    private func scrollToEnd(in view: UIView) -> Bool {
+        var scrolled = false
         if let scrollView = view as? UIScrollView {
             let end = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
-            if end > -scrollView.adjustedContentInset.top {
+            if end > scrollView.contentOffset.y + 1 {
                 scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: end), animated: false)
+                scrolled = true
             }
         }
-        view.subviews.forEach(scrollToEnd)
+        for subview in view.subviews where scrollToEnd(in: subview) {
+            scrolled = true
+        }
+        return scrolled
     }
 
     /// Turns the scene upright, if it isn't, and waits up to two seconds
