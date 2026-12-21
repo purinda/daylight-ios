@@ -56,13 +56,13 @@ struct MacSettingsView: View {
         .onChange(of: model.pairedMac(id)) { _, mac in
             if let mac { lastSeen = mac }
         }
-        .onChange(of: draft.text) {
-            if isManual, let bitrate = draft.bitrate {
-                model.setBitrate(bitrate, for: id)
-            }
-        }
+        // What's typed is saved when typing ends: on leaving the field, or
+        // this page or Settings while typing.
         .onChange(of: typingMbps) { _, typing in
-            if !typing { draft.finishTyping(saved: settings.bitrate) }
+            if !typing { model.finishTypingBitrate(&draft, for: id) }
+        }
+        .onDisappear {
+            model.finishTypingBitrate(&draft, for: id)
         }
     }
 

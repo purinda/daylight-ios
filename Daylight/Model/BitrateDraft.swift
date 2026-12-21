@@ -1,6 +1,6 @@
-/// A manual bitrate as a Mac's settings edit it. What is typed stays apart
-/// from the saved bitrate until it is whole Mbps from 5 to 150, as in the
-/// Mac app.
+/// A manual bitrate as a Mac's settings edit it. What is typed is a draft,
+/// apart from the saved bitrate, until typing ends. Then it's saved if it
+/// is whole Mbps from 5 to 150, as in the Mac app.
 struct BitrateDraft: Equatable, Sendable {
     /// What the Mbps field shows.
     var text: String
@@ -32,10 +32,16 @@ struct BitrateDraft: Equatable, Sendable {
         return .manual(mbps: Bitrate.manualStart)
     }
 
-    /// Typing has ended: text that isn't valid goes back to the saved
-    /// bitrate.
-    mutating func finishTyping(saved: Bitrate) {
-        guard bitrate == nil else { return }
-        self = BitrateDraft(saved)
+    /// Typing has ended: returns the bitrate typed, to save, if it's valid
+    /// and isn't `saved` already, and shows it as it will be saved. Text
+    /// that isn't valid goes back to `saved`, the bitrate saved before
+    /// typing began.
+    mutating func finishTyping(saved: Bitrate) -> Bitrate? {
+        guard let bitrate else {
+            self = BitrateDraft(saved)
+            return nil
+        }
+        self = BitrateDraft(bitrate)
+        return bitrate == saved ? nil : bitrate
     }
 }

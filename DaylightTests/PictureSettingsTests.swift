@@ -57,11 +57,19 @@ struct PictureSettingsTests {
     @Test func typingThatIsNotValidGoesBackToTheSavedMbpsWhenItEnds() {
         var draft = BitrateDraft(.manual(mbps: 40))
         draft.text = "4"
-        draft.finishTyping(saved: .manual(mbps: 40))
+        #expect(draft.finishTyping(saved: .manual(mbps: 40)) == nil)
         #expect(draft.text == "40")
+    }
 
+    @Test func validTypingIsSavedWhenItEndsAsItWillBeShown() {
+        var draft = BitrateDraft(.manual(mbps: 40))
+        draft.text = "060"
+        #expect(draft.finishTyping(saved: .manual(mbps: 40)) == .manual(mbps: 60))
+        #expect(draft.text == "60")
+
+        // Nothing to save when it's what's saved.
         draft.text = "60"
-        draft.finishTyping(saved: .manual(mbps: 60))
+        #expect(draft.finishTyping(saved: .manual(mbps: 60)) == nil)
         #expect(draft.text == "60")
     }
 

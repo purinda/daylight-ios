@@ -509,6 +509,19 @@ final class AppModel {
         changePictureSettings(of: id) { $0.bitrate = bitrate }
     }
 
+    /// Typing a paired Mac's Mbps has ended: on leaving the field, the
+    /// Mac's page or Settings. Saves what was typed if it's whole Mbps from
+    /// 5 to 150. Otherwise the field goes back to the bitrate saved before
+    /// typing began. Typing itself saves nothing.
+    func finishTypingBitrate(_ draft: inout BitrateDraft, for id: MacID) {
+        let saved = pictureSettings(for: id).bitrate
+        // Automatic was chosen while typing.
+        guard saved != .automatic else { return }
+        if let bitrate = draft.finishTyping(saved: saved) {
+            setBitrate(bitrate, for: id)
+        }
+    }
+
     /// Pointer in Settings: the mode a desktop opens in.
     func setPointerMode(_ mode: PointerMode) {
         pointerMode = mode

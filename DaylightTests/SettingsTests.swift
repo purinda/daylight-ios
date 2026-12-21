@@ -143,3 +143,49 @@ struct SettingsTests {
         #expect(preferences.pointerMode == .trackpad)
     }
 }
+
+/// Typing a paired Mac's Mbps. What's typed is a draft, saved only when
+/// typing ends: on leaving the field with Done or a tap elsewhere, or on
+/// leaving the Mac's page or Settings while typing. All of these end it
+/// through `finishTypingBitrate`.
+@MainActor
+struct BitrateTypingTests {
+    private let id = SampleMacs.studioID
+
+    @Test(arguments: [
+        // 50, type 200, typing ends: 50 stays saved and shown.
+        ("200", 50, "50"),
+        // 50, type 120, typing ends: 120 is saved.
+        ("120", 120, "120"),
+        // Leaving while 80 is typed: 80 is saved.
+        ("80", 80, "80"),
+        // Leaving while 2 is typed: 50 stays.
+        ("2", 50, "50"),
+    ])
+    func savesWhatWasTypedOnlyWhenTypingEndsIfItIsValid(_ typed: String, _ savedMbps: Int, _ shown: String) {
+        let harness = Harness(pairs: [SampleMacs.pairedStudio],
+                              pictureSettings: [id: PictureSettings(bitrate: .manual(mbps: 50))])
+        var draft = BitrateDraft(harness.model.pictureSettings(for: id).bitrate)
+        // A keystroke at a time, which saves nothing, though "20" and "12"
+        // are valid on the way.
+        for end in typed.indices {
+            draft.text = String(typed[...end])
+        }
+        #expect(harness.model.pictureSettings(for: id).bitrate == .manual(mbps: 50))
+
+        harness.model.finishTypingBitrate(&draft, for: id)
+        #expect(harness.model.pictureSettings(for: id).bitrate == .manual(mbps: savedMbps))
+        #expect(harness.preferences.pictureSettings[id]?.bitrate == .manual(mbps: savedMbps))
+        #expect(draft.text == shown)
+    }
+
+    @Test func choosingAutomaticWhileTypingSavesNothingTyped() {
+        let harness = Harness(pairs: [SampleMacs.pairedStudio],
+                              pictureSettings: [id: PictureSettings(bitrate: .manual(mbps: 50))])
+        var draft = BitrateDraft(harness.model.pictureSettings(for: id).bitrate)
+        draft.text = "80"
+        harness.model.setBitrate(.automatic, for: id)
+        harness.model.finishTypingBitrate(&draft, for: id)
+        #expect(harness.model.pictureSettings(for: id).bitrate == .automatic)
+    }
+}
