@@ -1,10 +1,18 @@
 # Daylight for iPhone and iPad: design
 
-Draft for approval, 21 December 2026, revised the same day after the
-first screen review: sign-in is optional, and the screens use the Mac
-app's design. The screens and a clickable prototype are in the design
-canvas linked from the README. This document records what was decided,
-what is assumed and how the app is built.
+Status on 22 December 2026:
+
+- The design and its screens are approved, and the app's screens are
+  built. Finding and pairing with Macs use the kit. The account,
+  connections and sharing are still stand-ins.
+- Section 6 says where each change outside this repository stands.
+- Sunshine and other GameStream computers are now in scope (D6), once
+  Daylight Macs work. Their screens are still to be approved.
+- The licence for the kit and app is still Purinda's decision (D3).
+
+The screens and a clickable prototype are in the design canvas linked
+from the README. This document records what was decided, what is assumed
+and how the app is built.
 
 ## 1. What it is
 
@@ -12,7 +20,8 @@ A client-only app that opens the desktop of a Mac you have paired with.
 
 On the same Wi-Fi it needs no account:
 
-1. The app finds Macs that are hosting with Bonjour.
+1. The app finds Macs that are hosting with Bonjour, through the
+   `_nvstream._tcp` service they already advertise.
 2. Pairing happens once, with a PIN entered on the Mac.
 3. The app connects straight to the Mac over the local network with the
    direct connection's encrypted QUIC link. TLS 1.3 pins both pairing
@@ -32,12 +41,13 @@ uses:
 The Mac's per-device permissions apply to every connection. Neither a
 Bonjour advertisement nor a listing in the directory grants anything.
 
-The app never hosts, and it does not connect to Sunshine or Linux
-computers.
+The app never hosts. Once Daylight Macs work, it will also connect to
+computers running Sunshine or another GameStream host, without Clipboard
+& Files (D6).
 
 ## 2. Decisions
 
-Agreed with Purinda on 21 December 2026.
+D1 to D5 were agreed with Purinda on 21 December 2026, and D6 after them.
 
 | | Decision | Consequence |
 |---|---|---|
@@ -46,6 +56,7 @@ Agreed with Purinda on 21 December 2026.
 | D3 | App Store distribution. The app and kit contain only Nerdstorm's own code plus permissively licensed libraries. | Nothing from moonlight-common-c, Sunshine or other third-party GPL code. Pairing, input encoding and media handling are written for the kit. The licence for the kit and app is Purinda's call before release. |
 | D4 | First release: the core desktop plus clipboard and files. | iPhone and iPad. Find and pair Macs on the same network, connect, see and hear the desktop, control it by touch, keyboard and pointer, share text and files, and optionally sign in to connect over the internet. |
 | D5 | The app uses the Mac app's design language: the Daylight icon, the Alpine Dawn artwork for each Mac, and the Mac's colours, type and wording. | Requested in the first screen review. The app's look follows `docs/mockups/daylight.css` and the computer picker in the Mac app. |
+| D6 | The app also connects to computers running Sunshine or another GameStream host, once Daylight Macs work, and without Clipboard & Files. | They have no direct link, so the kit needs its own GameStream client. D3 still holds: it's our own code, with nothing from moonlight-common-c or Sunshine. |
 
 ## 3. Assumptions
 
@@ -55,7 +66,7 @@ are wrong.
 | | Assumption |
 |---|---|
 | A1 | iOS and iPadOS 18 or later. The kit also supports macOS 14, the Mac app's floor, so the Mac app can adopt it. |
-| A2 | Bundle identifier `app.daylight.ios`, display name Daylight, same Apple team as the Mac app. Sign in with Apple is grouped with the primary App ID `app.daylight.mac`, so both apps see one account. |
+| A2 | Display name Daylight. The bundle identifier is still to be chosen: the project uses `app.daylight.ios`, which isn't available (C4). Same Apple team as the Mac app. Sign in with Apple is grouped with the primary App ID `app.daylight.mac`, so both apps see one account. |
 | A3 | One universal app. Lists and settings follow the system's portrait and landscape layouts. The desktop prefers landscape on iPhone and follows the device on iPad. |
 | A4 | Pairing stays local, exactly as on the Mac: the device shows a four-digit PIN and the Mac's owner enters it in Daylight's pairing request, then chooses Pair & Allow or Pair Only. |
 | A5 | The device's pairing identity is an RSA-2048 key and self-signed certificate, made on the device and kept in its Keychain. It never leaves the device or syncs to iCloud. |
@@ -279,9 +290,9 @@ stay on each device until forgotten there.
 |---|---|---|
 | `DaylightWire` | Byte reading and writing, shared errors. | New. |
 | `DaylightIdentity` | Device key, self-signed certificate, RSA-PSS signatures with per-purpose contexts, pair ID. | The Mac's `DirectPeerIdentity`. Key and certificate creation, which the Mac does through moonlight-common-c, is written for the kit. |
-| `DaylightPairing` | Bonjour search for `_nvstream._tcp` and for the Mac's local direct listener (C3), the PIN pairing exchange with the Mac host, server certificate pinning. | Written for the kit against the Daylight host's pairing routes. The Mac client pairs through moonlight-common-c, which D3 rules out. |
+| `DaylightPairing` | Bonjour search for `_nvstream._tcp`, which also leads to the Mac's local direct connections (C3), the PIN pairing exchange with the Mac host, server certificate pinning. | Written for the kit against the Daylight host's pairing routes. The Mac client pairs through moonlight-common-c, which D3 rules out. |
 | `DaylightAccount` | Native Apple sign-in exchange, session storage, the host directory, signed wake requests, account deletion. | The Mac's `AccountDiscovery` and `DirectWake`. |
-| `DaylightDirect` | Local connections to a paired Mac (C3), rendezvous through the coordinator when signed in, signed claims, QUIC with pinned TLS 1.3, the control protocol, keep-alive and endings. | The Mac's `DirectRendezvous`, `DirectTransport`, `DirectControl` and `DirectClientSession`. |
+| `DaylightDirect` | Local connections to a paired Mac, asked for on UDP port 47989 (C3), rendezvous through the coordinator when signed in, signed claims, QUIC with pinned TLS 1.3, the control protocol, keep-alive and endings. | The Mac's `DirectRendezvous`, `DirectTransport`, `DirectControl` and `DirectClientSession`. |
 | `DaylightMedia` | Video reassembly and parity repair, VideoToolbox decoding, audio repair, Opus decoding and playback, keyframe requests, adaptive bitrate feedback. | The Mac's direct media receivers, with the parity code written for the kit. |
 | `DaylightInput` | Input payloads for pointer, buttons, scroll, keys and text, plus keyboard mapping from iOS key codes. | Written for the kit against the Daylight host's input decoder. |
 | `DaylightSharing` | The clipboard and file protocol on the connection's extra stream. | The Mac's sharing protocol. |
@@ -313,24 +324,24 @@ use loopback only.
 
 ## 6. Changes needed outside this repository
 
-These need Purinda's approval before any work starts.
+Where each stands on 22 December 2026.
 
-| | Change | Why |
-|---|---|---|
-| C1 | Coordinator: a native Sign in with Apple route. The app asks for a one-use nonce, runs the native sheet with it, and sends the authorisation code. The coordinator exchanges the code with the iOS identifier as client ID, checks the identity token's issuer, audience and nonce, and issues a device session as today. | D2. The web flow's callback and Services ID stay unchanged for the Mac. |
-| C2 | Coordinator: account deletion. After a fresh Sign in with Apple, delete every session and listing for the account and revoke Daylight's Apple tokens. | App Review guideline 5.1.1(v). |
-| C3 | Mac host: local direct connections with no account. While hosting, the Mac advertises its direct listener on the local network with Bonjour. A paired device sends its signed wake request straight to it and opens the same pinned QUIC link, with no coordinator, rendezvous or account. The host checks the signature, pair ID, nonce and 60-second window exactly as on the internet path, and drops anything else before doing work. A signed-in device on the same network uses this path too. The Mac client can adopt it later. | D2: without it, the iPhone can't connect on the same network unless it signs in, and then only where the router loops traffic back to its own public address. The alternative, a GameStream client written for the kit, would add a second protocol stack and provenance risk under D3. |
-| C4 | Apple Developer: the iOS App ID with Sign in with Apple grouped with `app.daylight.mac`, and the coordinator's key enabled for it. | D2, A2. |
+| | Change | Why | Status |
+|---|---|---|---|
+| C1 | Coordinator: a native Sign in with Apple route. The app asks for a one-use nonce, runs the native sheet with it, and sends the authorisation code. The coordinator exchanges the code with the iOS identifier as client ID, checks the identity token's issuer, audience and nonce, and issues a device session as today. | D2. The web flow's callback and Services ID stay unchanged for the Mac. | Approved. Being built in the coordinator. |
+| C2 | Coordinator: account deletion. After a fresh Sign in with Apple, delete every session and listing for the account and revoke Daylight's Apple tokens. | App Review guideline 5.1.1(v). | Approved. Being built in the coordinator. |
+| C3 | Mac host: local direct connections with no account. While hosting, the Mac hears connection requests on UDP port 47989, the number of its GameStream HTTP port. There is no new Bonjour service: the app finds the Mac through `_nvstream._tcp`, or by its address, and sends its signed wake request to that port. The host checks the signature, pair ID, nonce and 60-second window exactly as on the internet path, and drops anything else with no reply. It then listens for that device alone for six seconds on a new port, which its signed answer names, and the device opens the same pinned QUIC link there, with no coordinator, rendezvous or account. A signed-in device on the same network uses this path too. The Mac client can adopt it later. | D2: without it, the iPhone can't connect on the same network unless it signs in, and then only where the router loops traffic back to its own public address. The alternative, a GameStream client written for the kit, would add a second protocol stack and provenance risk under D3. D6 now needs that client for other computers, but Daylight Macs don't depend on it. | Built on the Mac's local branch `feature/local-direct`. Tested only on loopback, and not merged. |
+| C4 | Apple Developer: the iOS App ID with Sign in with Apple grouped with `app.daylight.mac`, and the coordinator's key enabled for it. | D2, A2. | `app.daylight.ios` isn't available. Waiting for Purinda to choose another identifier. |
 
 ## 7. Risks
 
 | Risk | Mitigation |
 |---|---|
 | Some mobile and corporate networks block direct UDP connections. There is no relay. | Clear advice to try another network. Measure success rates in testing. A relay would be a separate product decision. |
-| Connecting on the same network without an account needs C3 in the Mac host. | Schedule C3 before the app's screens. Until it lands, the app connects only when signed in, and only where the router loops traffic back. |
+| Connecting on the same network without an account needs C3 in the Mac host, which has been tested only on loopback. | Test it between real devices, and release a Mac app that has it before this app. The app can't connect to a Mac without it on the same network. |
 | Local Network access is declined. | Nothing works without it, so Welcome says what it is for, and the app explains how to turn it on with Open Settings. |
 | App Review needs a Mac to test with. | A demo video and review notes. Optionally a review Mac reachable over the internet. |
-| Code provenance for D3. | The kit is written fresh against the Daylight host's behaviour. Purinda confirms the licence and provenance before release. |
+| Code provenance for D3. | The kit is written fresh against the Daylight host's behaviour, and D6's GameStream client will be our own code too. Purinda confirms the licence and provenance before release. |
 | Video at high resolutions on older iPhones. | Resolution defaults to 1080p Full HD and bitrate to Automatic, as on the Mac. HEVC only where hardware decodes it. |
 
 ## 8. Milestones
@@ -347,6 +358,9 @@ Each milestone is a set of focused commits with tests.
    and the coordinator.
 5. Media: video and audio receive, repair and decode.
 6. Input encoding and keyboard mapping.
-7. The app's screens, once this design is approved.
+7. The app's screens.
 8. Clipboard and files.
 9. TestFlight build, privacy details and App Review notes.
+
+Sunshine and other GameStream computers (D6) follow once Daylight Macs
+work.
