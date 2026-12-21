@@ -46,6 +46,13 @@ protocol PairingService: AnyObject {
     /// Throws `PairingFailure`, `.expired` once the request runs out,
     /// `LocalNetworkDenied`, or `CancellationError` when cancelled, which
     /// withdraws the request.
+    ///
+    /// Once the pairing is saved, the service tells discovery, through
+    /// `LiveDiscoveryService.pairingMade(_:)` in the app, so that the Mac
+    /// is reported as paired where it paired, since pairing proved it
+    /// there. Discovery reads the saved pairing to decide whether a check
+    /// still running counts as proof, so telling it sooner would leave the
+    /// Mac unproven.
     func pair(_ request: PairingRequest) async throws -> PairedMac
 
     /// Removes the pairing from this device. The Mac keeps its record of
