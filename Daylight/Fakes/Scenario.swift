@@ -1,11 +1,11 @@
 import Foundation
 
 /// The states the screens are shown in, made of fakes and the sample
-/// Macs, for previews, screenshots and running the app before the kit's
-/// services exist. Nothing here touches a real Mac, account or network.
+/// Macs, for previews, tests, screenshots and debug builds launched with
+/// `-scenario`. Nothing here touches a real Mac, account or network.
 enum Scenario: String, CaseIterable, Sendable {
-    /// Running the app: Welcome on the first launch, then Studio Mac on this
-    /// network, which pairs and connects after a moment.
+    /// The whole app on sample Macs: Welcome on the first launch, then
+    /// Studio Mac on this network, which pairs and connects after a moment.
     case demo
     /// Welcome (Main).
     case firstRun
@@ -110,17 +110,6 @@ enum Scenario: String, CaseIterable, Sendable {
     /// Clipboard & Files once sharing has stopped, with the Sharing
     /// board's files, which no board draws.
     case sharingStopped
-
-    /// The scenario a debug build was launched with, as `-scenario name`,
-    /// or `demo`.
-    static var launch: Scenario {
-        #if DEBUG
-        if let name = UserDefaults.standard.string(forKey: "scenario"), let scenario = Scenario(rawValue: name) {
-            return scenario
-        }
-        #endif
-        return .demo
-    }
 
     /// An app model in this scenario's state.
     @MainActor

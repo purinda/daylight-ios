@@ -14,8 +14,10 @@ the only thing it connects to.
 
 ## Status
 
-The design and screens are approved. The app is being built with fake
-services in place of the kit, which is wired in later through adapters.
+The design and screens are approved. The app finds and pairs with Macs on
+this network through the kit. The account, connections and sharing are
+still stand-ins, so for now Sign in with Apple and Connect always end in
+an alert.
 
 - [docs/design.md](docs/design.md): decisions, assumptions, journeys,
   architecture, changes needed elsewhere, risks and milestones.
@@ -36,10 +38,12 @@ xcodebuild test -project Daylight.xcodeproj -scheme Daylight \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
 
-Until the kit's services are wired in, the app runs on fakes and sample
-Macs. A debug build opens in one of the canvas's states when launched
-with `-scenario` and a name from `Daylight/Fakes/Scenario.swift`, such as
-`-scenario away`. To render every scenario's screens to PNG files, in
+The app looks for real Macs on this network, and keeps its pairings in the
+Keychain. A debug build launched with `-scenario` and a name from
+`Daylight/Fakes/Scenario.swift`, such as `-scenario away`, opens in one of
+the canvas's states on sample Macs instead, and `-scenario demo` runs the
+whole app on them. Scenarios, tests and previews never use the network or
+the app's pairings. To render every scenario's screens to PNG files, in
 light and dark and at a large text size, for comparing with the canvas:
 
 ```
