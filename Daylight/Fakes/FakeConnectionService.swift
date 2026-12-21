@@ -1,3 +1,5 @@
+import Foundation
+
 /// Connections that answer as they are told, for previews and tests. They
 /// never contact a Mac.
 @MainActor
@@ -13,6 +15,9 @@ final class FakeConnectionService: ConnectionService {
     }
 
     var outcome: Outcome
+    /// What sessions report when sharing starts: by default, clipboard
+    /// and files both ways.
+    var sharing: [SharingUpdate] = [.permissions(.all)]
     private(set) var routes: [ConnectionRoute] = []
     /// The picture asked for by each connection, in order.
     private(set) var pictures: [PictureSettings] = []
@@ -37,28 +42,65 @@ final class FakeConnectionService: ConnectionService {
         case .wait:
             try await suspendUntilCancelled()
         }
-        let session = FakeDesktopSession(ended: ended)
+        let session = FakeDesktopSession(sharing: sharing, ended: ended)
         self.session = session
         return session
     }
 }
 
-/// A desktop session that ends when told to, and keeps what the keyboard
-/// sent.
+/// A desktop session that ends when told to, keeps what it was asked to
+/// send, and reports sharing as told. It never touches the clipboard or a
+/// file.
 @MainActor
 final class FakeDesktopSession: DesktopSession {
     private let ended: @MainActor (SessionEnd) -> Void
+    private let sharingStart: [SharingUpdate]
+    private var sharingUpdate: (@MainActor (SharingUpdate) -> Void)?
     private(set) var isOpen = true
     /// What the keyboard sent, in order.
     private(set) var inputs: [KeyboardInput] = []
+    /// The text of each Paste to Mac.
+    private(set) var pastes: [String] = []
+    /// The files asked to be sent.
+    private(set) var sentFiles: [URL] = []
+    /// The transfers asked to be cancelled.
+    private(set) var cancelledTransfers: [FileTransfer.ID] = []
 
-    init(ended: @escaping @MainActor (SessionEnd) -> Void) {
+    init(sharing: [SharingUpdate] = [.permissions(.all)], ended: @escaping @MainActor (SessionEnd) -> Void) {
+        sharingStart = sharing
         self.ended = ended
     }
 
     func send(_ input: KeyboardInput) {
         guard isOpen else { return }
         inputs.append(input)
+    }
+
+    func startSharing(_ update: @escaping @MainActor (SharingUpdate) -> Void) {
+        sharingUpdate = update
+        sharingStart.forEach(report)
+    }
+
+    func pasteToMac(_ text: String) {
+        guard isOpen else { return }
+        pastes.append(text)
+    }
+
+    func sendFile(at url: URL) {
+        guard isOpen else { return }
+        sentFiles.append(url)
+    }
+
+    func cancelTransfer(_ id: FileTransfer.ID) {
+        guard isOpen else { return }
+        cancelledTransfers.append(id)
+        report(.transferGone(id))
+    }
+
+    /// Reports a change in sharing, as the Mac would.
+    func report(_ update: SharingUpdate) {
+        guard isOpen else { return }
+        sharingUpdate?(update)
     }
 
     func disconnect() {

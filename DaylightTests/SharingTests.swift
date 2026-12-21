@@ -1,0 +1,80 @@
+import Foundation
+import Testing
+@testable import Daylight
+
+/// Clipboard & Files over a desktop session (section 4.5, A10, A11). The
+/// fake session never touches the clipboard or a file.
+@MainActor
+struct SharingTests {
+    private let studio = SampleMacs.studio
+    private let file = URL(filePath: "/Fake/Budget 2027.xlsx")
+    private let sending = FileTransfer(id: 1, name: "Budget 2027.xlsx", direction: .sending, state: .moving(0.1))
+
+    private func openDesktop(sharing: [SharingUpdate]) async throws -> (Harness, FakeDesktopSession, DesktopSharing) {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio])
+        harness.connections.sharing = sharing
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        let session = try #require(harness.connections.session)
+        let sharing = try #require(harness.model.sharing)
+        return (harness, session, sharing)
+    }
+
+    @Test func knowsWhatTheMacAllowsOnceItSays() async throws {
+        let (_, session, sharing) = try await openDesktop(sharing: [])
+        #expect(sharing.permissions == nil)
+        session.report(.permissions([.textFromMac, .filesFromMac]))
+        #expect(sharing.permissions == [.textFromMac, .filesFromMac])
+        session.report(.permissions(.all))
+        #expect(sharing.permissions == .all)
+    }
+
+    @Test func pastesAndSendsOnlyWhatTheMacAllows() async throws {
+        let (_, session, sharing) = try await openDesktop(sharing: [.permissions([.textFromMac, .filesFromMac])])
+        sharing.pasteToMac("Hello")
+        sharing.sendFile(at: file)
+        #expect(session.pastes.isEmpty && session.sentFiles.isEmpty)
+
+        session.report(.permissions(.all))
+        sharing.pasteToMac("Hello")
+        sharing.sendFile(at: file)
+        #expect(session.pastes == ["Hello"])
+        #expect(session.sentFiles == [file])
+    }
+
+    @Test func listsTransfersAsTheyMoveOnInTheOrderTheyStarted() async throws {
+        let received = FileTransfer(id: 2, name: "Screenshot 10.42.png", direction: .receiving, state: .moving(0.5))
+        let (_, session, sharing) = try await openDesktop(sharing: [.permissions(.all), .transfer(sending)])
+        session.report(.transfer(received))
+        var moved = sending
+        moved.state = .moving(0.62)
+        session.report(.transfer(moved))
+        #expect(sharing.transfers == [moved, received])
+    }
+
+    @Test func cancelsATransferOnItsWayAndDropsIt() async throws {
+        var arrived = FileTransfer(id: 2, name: "Screenshot 10.42.png", direction: .receiving, state: .done)
+        arrived.savedAt = URL(filePath: "/Fake/Received/Screenshot 10.42.png")
+        let (_, session, sharing) = try await openDesktop(sharing: [.permissions(.all), .transfer(sending), .transfer(arrived)])
+
+        sharing.cancel(arrived.id)
+        #expect(session.cancelledTransfers.isEmpty)
+        sharing.cancel(sending.id)
+        #expect(session.cancelledTransfers == [sending.id])
+        #expect(sharing.transfers == [arrived])
+    }
+
+    @Test func sharingEndsWithTheSession() async throws {
+        let (harness, session, _) = try await openDesktop(sharing: [.permissions(.all)])
+        session.end(.endedByHost)
+        #expect(harness.model.sharing == nil)
+
+        harness.model.dismissAlert()
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        #expect(harness.model.sharing?.permissions == .all)
+        harness.model.disconnect()
+        #expect(harness.model.sharing == nil)
+    }
+}

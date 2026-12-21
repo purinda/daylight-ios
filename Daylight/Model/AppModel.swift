@@ -75,7 +75,11 @@ final class AppModel {
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var isLooking = false
     @ObservationIgnored private var isWatchingAccount = false
-    @ObservationIgnored private var session: (any DesktopSession)?
+    @ObservationIgnored private var session: (any DesktopSession)? {
+        didSet { sharing = session.map(DesktopSharing.init) }
+    }
+    /// What the open desktop shares with its Mac, while one is open.
+    private(set) var sharing: DesktopSharing?
     /// Counts connection attempts, so a late report from an earlier attempt
     /// changes nothing.
     @ObservationIgnored private var attempt = 0

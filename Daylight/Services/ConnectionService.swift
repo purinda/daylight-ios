@@ -40,12 +40,25 @@ enum SessionEnd: Equatable, Sendable {
     case background
 }
 
+import Foundation
+
 /// A desktop session that is open.
 @MainActor
 protocol DesktopSession: AnyObject {
     /// Types or presses on the Mac what this device's keyboard or the
     /// desktop's key row sent.
     func send(_ input: KeyboardInput)
+    /// Starts reporting what the Mac allows this device to share and how
+    /// files move, until the session ends (section 4.5).
+    func startSharing(_ update: @escaping @MainActor (SharingUpdate) -> Void)
+    /// Paste to Mac: puts `text` on the Mac's clipboard.
+    func pasteToMac(_ text: String)
+    /// Send a File: sends the file the document picker gave, opening it
+    /// with security-scoped access, and reports its transfer. Files over
+    /// 8 GB aren't sent (A11).
+    func sendFile(at url: URL)
+    /// Cancels a transfer on its way, and reports it gone.
+    func cancelTransfer(_ id: FileTransfer.ID)
     /// Ends the session from this device. Nothing is reported after this.
     func disconnect()
 }
