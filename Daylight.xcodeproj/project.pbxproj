@@ -138,6 +138,11 @@
 			);
 			dependencies = (
 				D1A000000000000000000024 /* PBXTargetDependency */,
+				D1A000000000000000000071 /* PBXTargetDependency */,
+				D1A000000000000000000072 /* PBXTargetDependency */,
+				D1A000000000000000000073 /* PBXTargetDependency */,
+				D1A000000000000000000074 /* PBXTargetDependency */,
+				D1A000000000000000000075 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				D1A000000000000000000005 /* DaylightTests */,
@@ -230,6 +235,26 @@
 			isa = PBXTargetDependency;
 			target = D1A000000000000000000010 /* Daylight */;
 			targetProxy = D1A000000000000000000025 /* PBXContainerItemProxy */;
+		};
+		D1A000000000000000000071 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			productRef = D1A000000000000000000061 /* DaylightPairing */;
+		};
+		D1A000000000000000000072 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			productRef = D1A000000000000000000062 /* DaylightInput */;
+		};
+		D1A000000000000000000073 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			productRef = D1A000000000000000000063 /* DaylightAccount */;
+		};
+		D1A000000000000000000074 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			productRef = D1A000000000000000000064 /* DaylightIdentity */;
+		};
+		D1A000000000000000000075 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			productRef = D1A000000000000000000065 /* DaylightWire */;
 		};
 /* End PBXTargetDependency section */
 
@@ -508,6 +533,26 @@
 			productName = DaylightIdentity;
 		};
 		D1A000000000000000000045 /* DaylightWire */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DaylightWire;
+		};
+		D1A000000000000000000061 /* DaylightPairing */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DaylightPairing;
+		};
+		D1A000000000000000000062 /* DaylightInput */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DaylightInput;
+		};
+		D1A000000000000000000063 /* DaylightAccount */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DaylightAccount;
+		};
+		D1A000000000000000000064 /* DaylightIdentity */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DaylightIdentity;
+		};
+		D1A000000000000000000065 /* DaylightWire */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = DaylightWire;
 		};
