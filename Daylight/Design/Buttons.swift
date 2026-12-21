@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The canvas's rounded buttons: white on the button colour, or text on
-/// the select colour for a secondary action such as Cancel.
+/// The canvas's rounded buttons: white on the button colour, text on the
+/// select colour for a secondary action such as Cancel, or the link colour
+/// on a tint of it, as Send a File is.
 struct PillButtonStyle: ButtonStyle {
     enum Size {
         /// 44 points tall, 15-point semibold: Pair, Connect, Try Again.
@@ -15,6 +16,7 @@ struct PillButtonStyle: ButtonStyle {
     enum Kind {
         case prominent
         case secondary
+        case tinted
     }
 
     var size: Size = .regular
@@ -35,15 +37,32 @@ struct PillButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .daylightFont(style.size == .regular ? .subheadline.weight(.semibold) : .headline)
-                .foregroundStyle(style.kind == .prominent ? Color.white : Color(.text))
+                .foregroundStyle(foreground)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, style.horizontalPadding ?? 16)
                 .padding(.vertical, 6)
                 .frame(maxWidth: style.horizontalPadding == nil ? .infinity : nil)
                 .frame(minHeight: style.size == .large ? 50 : 44)
-                .background(Capsule().fill(style.kind == .prominent ? Color(.button) : Color(.select)))
+                .background(Capsule().fill(background))
                 .contentShape(Capsule())
                 .opacity(configuration.isPressed ? 0.7 : isEnabled ? 1 : 0.45)
+        }
+
+        private var foreground: Color {
+            switch style.kind {
+            case .prominent: .white
+            case .secondary: Color(.text)
+            case .tinted: Color(.link)
+            }
+        }
+
+        private var background: Color {
+            switch style.kind {
+            case .prominent: Color(.button)
+            case .secondary: Color(.select)
+            // #E6EFFA on a white card, as drawn.
+            case .tinted: Color(.link).opacity(0.1)
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 @testable import Daylight
 
 /// Clipboard & Files over a desktop session (section 4.5, A10, A11). The
@@ -63,6 +64,18 @@ struct SharingTests {
         sharing.cancel(sending.id)
         #expect(session.cancelledTransfers == [sending.id])
         #expect(sharing.transfers == [arrived])
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func pasteToMacPassesOnTheTextThePasteButtonGives() async {
+        // Item providers made here, as the paste button would give them.
+        // Nothing reads the clipboard.
+        let image = NSItemProvider(item: Data([0x89, 0x50]) as NSData, typeIdentifier: UTType.png.identifier)
+        let text = await withCheckedContinuation { (pasted: CheckedContinuation<String, Never>) in
+            PasteTarget { pasted.resume(returning: $0) }
+                .paste(itemProviders: [image, NSItemProvider(object: "Hello" as NSString)])
+        }
+        #expect(text == "Hello")
     }
 
     @Test func sharingEndsWithTheSession() async throws {

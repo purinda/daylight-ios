@@ -27,6 +27,7 @@ struct DesktopView: View {
                     DesktopToolbar(pointerMode: model.desktopPointerMode,
                                    startTyping: { chrome.startTyping() },
                                    switchPointerMode: switchPointerMode,
+                                   openSharing: { chrome.open(.sharing) },
                                    openControls: { chrome.open(.controls) },
                                    disconnect: { model.disconnect() })
                         .padding(.top, 10)
@@ -63,6 +64,8 @@ struct DesktopView: View {
         .persistentSystemOverlays(.hidden)
         .sheet(item: $chrome.sheet, onDismiss: { chrome.sheetClosed() }) { sheet in
             switch sheet {
+            case .sharing:
+                SharingSheet(sharing: model.sharing, macName: macName, device: model.device)
             case .controls:
                 TouchControlsSheet(pointerMode: model.desktopPointerMode) { model.switchDesktopPointerMode(to: $0) }
             }
@@ -85,20 +88,29 @@ struct DesktopView: View {
         }
     }
 
+    /// The name of the Mac whose desktop this is.
+    private var macName: String {
+        switch model.connection {
+        case .connecting(let mac), .connected(let mac), .ended(let mac): mac.name
+        case .idle: ""
+        }
+    }
+
     private func switchPointerMode() {
         model.switchDesktopPointerMode(to: model.desktopPointerMode == .trackpad ? .touch : .trackpad)
         chrome.used()
     }
 }
 
-/// The toolbar over the desktop: Keyboard, Pointer mode, Touch Controls and
-/// Disconnect. Like the system's bars, its labels stop growing at the
-/// largest standard text size, and each shows in the large content viewer
-/// beyond that.
+/// The toolbar over the desktop: Keyboard, Pointer mode, Clipboard & Files,
+/// Touch Controls and Disconnect. Like the system's bars, its labels stop
+/// growing at the largest standard text size, and each shows in the large
+/// content viewer beyond that.
 struct DesktopToolbar: View {
     let pointerMode: PointerMode
     let startTyping: () -> Void
     let switchPointerMode: () -> Void
+    let openSharing: () -> Void
     let openControls: () -> Void
     let disconnect: () -> Void
 
@@ -108,6 +120,7 @@ struct DesktopToolbar: View {
             ToolbarButton(title: Text(pointerMode.name), symbol: "cursorarrow", width: 76,
                           action: switchPointerMode)
                 .accessibilityLabel(Text("Pointer mode: \(pointerMode.name)"))
+            ToolbarButton(title: Text("Clipboard & Files"), symbol: "clipboard", width: 104, action: openSharing)
             ToolbarButton(title: Text("Controls"), symbol: "hand.raised", width: 76, action: openControls)
             Rectangle()
                 .fill(.white.opacity(0.27))

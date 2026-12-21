@@ -69,6 +69,9 @@ enum Scenario: String, CaseIterable, Sendable {
     case touchControls
     /// The keyboard and its key row, with Command latched (DesktopKeyboard).
     case desktopKeyboard
+    /// Clipboard & Files over the desktop, with a file on its way and one
+    /// arrived (Sharing).
+    case sharing
 
     /// The scenario a debug build was launched with, as `-scenario name`,
     /// or `demo`.
@@ -103,6 +106,8 @@ enum Scenario: String, CaseIterable, Sendable {
             return AppNavigation(desktop: DesktopChrome(sheet: .controls, sleep: { _ in try await suspendUntilCancelled() }))
         case .desktopKeyboard:
             return AppNavigation(desktop: DesktopChrome(isTyping: true, keyRow: KeyRow(latched: .command)))
+        case .sharing:
+            return AppNavigation(desktop: DesktopChrome(sheet: .sharing, sleep: { _ in try await suspendUntilCancelled() }))
         case .settings, .settingsSignedIn:
             return AppNavigation(showsSettings: true)
         case .deleteAccount:
@@ -171,6 +176,12 @@ enum Scenario: String, CaseIterable, Sendable {
 
     private static let stillForADay: Duration = .seconds(86_400)
     private static let bothPaired = [SampleMacs.pairedStudio, SampleMacs.pairedAir]
+    /// A file on its way to the Mac, as on the Sharing board.
+    static let sending = FileTransfer(id: 1, name: "Budget 2027.xlsx", direction: .sending, state: .moving(0.62))
+    /// A file that arrived from the Mac, as on the Sharing board. Nothing is
+    /// saved there.
+    static let received = FileTransfer(id: 2, name: "Screenshot 10.42.png", direction: .receiving, state: .done,
+                                       savedAt: URL.documentsDirectory.appending(path: "Received/Screenshot 10.42.png"))
 
     private var setup: Setup {
         let studio = SampleMacs.studio
@@ -242,6 +253,12 @@ enum Scenario: String, CaseIterable, Sendable {
             })
         case .desktop, .touchControls, .desktopKeyboard:
             return Setup(pairs: Self.bothPaired, start: { model, _ in
+                model.connect(to: studio.id)
+                return model.connectTask
+            })
+        case .sharing:
+            return Setup(pairs: Self.bothPaired, start: { model, connections in
+                connections.sharing = [.permissions(.all), .transfer(Self.sending), .transfer(Self.received)]
                 model.connect(to: studio.id)
                 return model.connectTask
             })

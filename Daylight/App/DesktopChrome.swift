@@ -152,6 +152,8 @@ final class DesktopChrome {
 
 /// A sheet over the desktop.
 enum DesktopSheet: String, Identifiable, Sendable {
+    /// Clipboard & Files (Sharing).
+    case sharing
     /// Touch Controls (Gestures).
     case controls
 

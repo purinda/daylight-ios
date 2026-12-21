@@ -1,0 +1,232 @@
+import QuickLook
+import SwiftUI
+
+/// Clipboard & Files (Sharing): what the Mac allows this device to share,
+/// Paste to Mac, which uses the system paste button (A10), Send a File,
+/// which uses the document picker (A11), and the files on their way or
+/// arrived. Each card shows only what the Mac allows.
+struct SharingSheet: View {
+    /// Nil once the session has ended, as the sheet goes.
+    let sharing: DesktopSharing?
+    let macName: String
+    let device: DeviceKind
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var picksFile = false
+    @State private var preview: URL?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let sharing {
+                    content(sharing)
+                }
+            }
+            .background(Color(.panel))
+            .navigationTitle("Clipboard & Files")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        // A sheet in landscape too, over the desktop, rather than the whole
+        // screen.
+        .presentationCompactAdaptation(.none)
+        .fileImporter(isPresented: $picksFile, allowedContentTypes: [.item]) { result in
+            if case .success(let url) = result {
+                sharing?.sendFile(at: url)
+            }
+        }
+        .quickLookPreview($preview)
+    }
+
+    @ViewBuilder
+    private func content(_ sharing: DesktopSharing) -> some View {
+        if let permissions = sharing.permissions {
+            VStack(spacing: 0) {
+                if permissions == .all {
+                    Text("\(macName) allows clipboard and files both ways for this \(device.rawValue).")
+                        .daylightFont(.footnote)
+                        .foregroundStyle(Color(.detail))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
+                }
+                columns {
+                    if !permissions.isDisjoint(with: [.textToMac, .textFromMac]) {
+                        clipboard(permissions, sharing)
+                    }
+                    // Files from the Mac show here only as they arrive.
+                    if permissions.contains(.filesToMac) || !sharing.transfers.isEmpty {
+                        files(permissions, sharing)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .frame(maxWidth: Layout.readableWidth)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 24)
+        } else {
+            ProgressView()
+                .padding(.top, 40)
+        }
+    }
+
+    /// Two columns, as on the board, or one at the accessibility sizes.
+    private var columns: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 16))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+    }
+
+    private func clipboard(_ permissions: SharingPermissions, _ sharing: DesktopSharing) -> some View {
+        SharingCard(title: "Clipboard", spacing: 10) {
+            if permissions.contains(.textFromMac) {
+                Text("Text you copy on \(macName) is ready to paste on this \(device.rawValue).")
+                    .daylightFont(.subheadline)
+                    .foregroundStyle(Color(.text))
+            }
+            if permissions.contains(.textToMac) {
+                PasteToMacButton { sharing.pasteToMac($0) }
+                Text("Sends the text on this \(device.rawValue)’s clipboard to \(macName).")
+                    .daylightFont(.footnote)
+                    .foregroundStyle(Color(.detail))
+            }
+        }
+    }
+
+    private func files(_ permissions: SharingPermissions, _ sharing: DesktopSharing) -> some View {
+        SharingCard(title: "Files", spacing: 8) {
+            if permissions.contains(.filesToMac) {
+                Button {
+                    picksFile = true
+                } label: {
+                    HStack(spacing: 8) {
+                        SymbolIcon("arrow.up", size: 17, box: 20, weight: .semibold, relativeTo: .headline)
+                        Text("Send a File…")
+                    }
+                }
+                .buttonStyle(.pill(.medium, .tinted, padding: nil))
+                Text("Choose a file of 8 GB or less.")
+                    .daylightFont(.footnote)
+                    .foregroundStyle(Color(.detail))
+            }
+            ForEach(sharing.transfers) { transfer in
+                TransferRow(transfer: transfer,
+                            cancel: { sharing.cancel(transfer.id) },
+                            show: { preview = transfer.savedAt })
+            }
+        }
+    }
+}
+
+/// A card under its heading, as Clipboard and Files are.
+private struct SharingCard<Content: View>: View {
+    let title: LocalizedStringKey
+    let spacing: CGFloat
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: title, top: 0, bottom: 7, inset: 4)
+            VStack(alignment: .leading, spacing: spacing) {
+                content
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card(cornerRadius: 13)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// A file on its way, with its progress and a cancel button, or one that
+/// arrived, with Show.
+private struct TransferRow: View {
+    let transfer: FileTransfer
+    let cancel: () -> Void
+    let show: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: transfer.name)
+                    .daylightFont(.subheadline)
+                    .foregroundStyle(Color(.text))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if case .moving(let fraction) = transfer.state {
+                    ProgressBar(fraction: fraction)
+                        .padding(.top, 5)
+                        .padding(.bottom, 4)
+                }
+                if let status {
+                    status
+                        .daylightFont(.footnote)
+                        .foregroundStyle(Color(.detail))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+
+            if case .moving = transfer.state {
+                Button(action: cancel) {
+                    SymbolIcon("xmark", size: 15, box: 18, weight: .semibold, relativeTo: .subheadline)
+                        .foregroundStyle(Color(.detail))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Cancel transfer of \(transfer.name)"))
+            } else if transfer.direction == .receiving, transfer.savedAt != nil {
+                Button("Show", action: show)
+                    .buttonStyle(.text(.subheadline.weight(.medium), padding: 6))
+            }
+        }
+        .padding(.top, 8)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Color(.line))
+                .frame(height: 1)
+        }
+    }
+
+    /// What the boards say of a file: "Sending · 62%" and "Received ·
+    /// Saved in Files".
+    private var status: Text? {
+        switch (transfer.direction, transfer.state) {
+        case (.sending, .moving(let fraction)):
+            Text("Sending · \(fraction, format: .percent.precision(.fractionLength(0)))")
+        case (.receiving, .done):
+            Text("Received · Saved in Files")
+        default:
+            nil
+        }
+    }
+}
+
+/// How much of a file has arrived. The status under it says the same, so
+/// VoiceOver skips it.
+private struct ProgressBar: View {
+    let fraction: Double
+
+    var body: some View {
+        Capsule()
+            .fill(Color(.line))
+            .frame(height: 4)
+            .overlay(alignment: .leading) {
+                GeometryReader { bar in
+                    Capsule()
+                        .fill(Color(.button))
+                        .frame(width: bar.size.width * min(max(fraction, 0), 1))
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+#Preview("Clipboard & Files") {
+    RootView(model: Scenario.sharing.makeModel(), navigation: Scenario.sharing.makeNavigation())
+}

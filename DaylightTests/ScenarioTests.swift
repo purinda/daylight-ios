@@ -117,6 +117,14 @@ struct ScenarioTests {
         #expect(typing.isTyping && !typing.showsToolbar && typing.keyRow.latched == .command)
     }
 
+    @Test func sharingBoard() async {
+        let model = await ready(.sharing)
+        #expect(model.connection == .connected(.studio))
+        #expect(model.sharing?.permissions == .all)
+        #expect(model.sharing?.transfers == [Scenario.sending, Scenario.received])
+        #expect(Scenario.sharing.makeNavigation().desktop.sheet == .sharing)
+    }
+
     @Test func settingsBoardsOpenTheirPages() {
         let studio = SampleMacs.studioID
         let settings = Scenario.settings.makeNavigation()

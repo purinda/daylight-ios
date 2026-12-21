@@ -29,17 +29,22 @@ struct SectionHeader: View {
     let title: LocalizedStringKey
     let top: CGFloat
     let bottom: CGFloat
+    /// The space at each side, which puts the heading 4 points inside the
+    /// cards under it.
+    let inset: CGFloat
 
     /// A heading on Macs, spaced as its boards space them.
     init(title: LocalizedStringKey, isFirst: Bool = false) {
         self.init(title: title, top: isFirst ? 22 : 26, bottom: 8)
     }
 
-    /// A heading with its own space above and below, as in Settings.
-    init(title: LocalizedStringKey, top: CGFloat, bottom: CGFloat) {
+    /// A heading with its own space above and below, as in Settings, and
+    /// inset as its cards are.
+    init(title: LocalizedStringKey, top: CGFloat, bottom: CGFloat, inset: CGFloat = 20) {
         self.title = title
         self.top = top
         self.bottom = bottom
+        self.inset = inset
     }
 
     var body: some View {
@@ -47,7 +52,7 @@ struct SectionHeader: View {
             .daylightFont(.footnote.weight(.semibold))
             .foregroundStyle(Color(.detail))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, inset)
             .padding(.top, top)
             .padding(.bottom, bottom)
             .accessibilityAddTraits(.isHeader)
