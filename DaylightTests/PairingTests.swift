@@ -195,6 +195,28 @@ struct EnterAddressTests {
         #expect(harness.connections.routes == [.local(studio.proved)])
     }
 
+    @Test func returnsToMacsWhenTheAddressIsAPairedMac() async {
+        let harness = Harness(nearby: .found([]), macsAtAddresses: [address: studio], pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        harness.model.enterAddress()
+        harness.model.findMac(at: address)
+        await harness.model.lookupTask?.value
+        #expect(harness.model.pairingStep == nil)
+        #expect(harness.model.macs.network == .macs([.studio(.online)]))
+        #expect(harness.pairing.requests.isEmpty)
+    }
+
+    @Test func offersPairingWhenTheMacAtTheAddressDoesNotProveItsPairing() async {
+        let harness = Harness(nearby: .found([]), macsAtAddresses: [address: studio], pairs: [SampleMacs.pairedStudio])
+        // Studio Mac removed this device.
+        harness.pairing.removedThisDevice = [studio.id]
+        harness.model.becameActive()
+        harness.model.enterAddress()
+        harness.model.findMac(at: address)
+        await harness.model.lookupTask?.value
+        #expect(harness.model.pairingStep == .start(studio))
+    }
+
     @Test func saysWhenNothingAnswersAtTheAddress() async {
         let harness = Harness(nearby: .found([]), macsAtAddresses: [address: studio])
         harness.model.becameActive()

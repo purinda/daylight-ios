@@ -313,7 +313,8 @@ final class AppModel {
     }
 
     /// Pair on Enter Address: asks what answers at `address`, then explains
-    /// pairing with the Mac found there.
+    /// pairing with the Mac found there. If it's a paired Mac that proves
+    /// it, Pair closes, and Macs lists it.
     func findMac(at address: String) {
         guard pairingStep == .address(.editing) else { return }
         let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -384,7 +385,17 @@ final class AppModel {
     private func lookupFinished(_ address: String, found mac: NearbyMac?) {
         guard pairingStep == .address(.lookingUp(address)) else { return }
         lookupTask = nil
-        pairingStep = mac.map { .start($0) } ?? .address(.noAnswer(address))
+        guard let mac else {
+            pairingStep = .address(.noAnswer(address))
+            return
+        }
+        if mac.isPaired && pairs.contains(where: { $0.id == mac.id }) {
+            // Already paired, and listed on Macs from now on: there's
+            // nothing new to show.
+            closePairing()
+        } else {
+            pairingStep = .start(mac)
+        }
     }
 
     private func requestPairing(with mac: NearbyMac) {
