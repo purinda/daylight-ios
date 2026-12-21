@@ -50,5 +50,12 @@ protocol PairingService: AnyObject {
 
     /// Removes the pairing from this device. The Mac keeps its record of
     /// this device until it is removed there.
+    ///
+    /// Once the pairing is gone, the service tells discovery, through
+    /// `LiveDiscoveryService.pairingRemoved(_:)` in the app, so that a
+    /// host that claimed the Mac's ID is one to pair with from then on:
+    /// Forget, then pairing again, is the way back from a Mac that removed
+    /// this device (see `NearbyMac.isPaired`). Otherwise the Mac would
+    /// vanish from Macs until looking started again.
     func forget(_ mac: MacID)
 }
