@@ -112,6 +112,9 @@ struct ScenarioTests {
         #expect(await ready(.touchControls).connection == .connected(.studio))
         #expect(Scenario.touchControls.makeNavigation().desktop.sheet == .controls)
         #expect(Scenario.desktop.makeNavigation().desktop.sheet == nil)
+        #expect(await ready(.desktopKeyboard).connection == .connected(.studio))
+        let typing = Scenario.desktopKeyboard.makeNavigation().desktop
+        #expect(typing.isTyping && !typing.showsToolbar && typing.keyRow.latched == .command)
     }
 
     @Test func settingsBoardsOpenTheirPages() {

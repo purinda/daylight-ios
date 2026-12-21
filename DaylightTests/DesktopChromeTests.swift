@@ -90,6 +90,24 @@ struct DesktopChromeTests {
         #expect(!chrome.showsToolbar)
     }
 
+    @Test func theKeyRowLetsGoWhenTheKeyboardGoes() {
+        let chrome = makeChrome()
+        chrome.startTyping()
+        chrome.toggle(.command)
+        chrome.toggleFunctionKeys()
+        #expect(chrome.keyRow == KeyRow(latched: .command, showsFunctionKeys: true))
+        #expect(chrome.type("c") == .key(.character("c"), .command))
+        chrome.toggle(.option)
+
+        chrome.stopTyping()
+        #expect(chrome.keyRow == KeyRow())
+
+        chrome.startTyping()
+        chrome.toggle(.control)
+        chrome.close()
+        #expect(chrome.keyRow == KeyRow())
+    }
+
     @Test func closesEverythingWhenTheSessionEnds() {
         let chrome = makeChrome(sheet: .controls)
         chrome.opened()

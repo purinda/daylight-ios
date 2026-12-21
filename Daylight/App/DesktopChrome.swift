@@ -15,6 +15,8 @@ final class DesktopChrome {
     private(set) var showsHint = true
     /// Whether the system keyboard and its extra key row are up.
     private(set) var isTyping = false
+    /// The key row's latched modifiers and fn, until the keyboard goes.
+    private(set) var keyRow: KeyRow
     /// The sheet over the desktop. Set it to open one; `sheetClosed()` once
     /// it has gone.
     var sheet: DesktopSheet?
@@ -33,11 +35,12 @@ final class DesktopChrome {
     @ObservationIgnored private(set) var hideTask: Task<Void, Never>?
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
 
-    init(sheet: DesktopSheet? = nil, isTyping: Bool = false,
+    init(sheet: DesktopSheet? = nil, isTyping: Bool = false, keyRow: KeyRow = KeyRow(),
          sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.sheet = sheet
         isSheetUp = sheet != nil
         self.isTyping = isTyping
+        self.keyRow = keyRow
         showsToolbar = !isTyping
         showsHint = !isTyping
         self.sleep = sleep
@@ -88,12 +91,34 @@ final class DesktopChrome {
         hideTask?.cancel()
     }
 
-    /// The keyboard has gone: the toolbar comes back, then hides.
+    /// The keyboard has gone: the toolbar comes back, then hides, and the
+    /// key row lets go of its modifiers and fn.
     func stopTyping() {
         guard isTyping else { return }
         isTyping = false
+        keyRow = KeyRow()
         showsToolbar = true
         scheduleHide()
+    }
+
+    /// ⌃, ⌥ or ⌘ in the key row.
+    func toggle(_ modifier: KeyModifiers) {
+        keyRow.toggle(modifier)
+    }
+
+    /// fn in the key row.
+    func toggleFunctionKeys() {
+        keyRow.toggleFunctionKeys()
+    }
+
+    /// What a key from the row, or Delete from the keyboard, sends.
+    func press(_ key: MacKey) -> KeyboardInput {
+        keyRow.press(key)
+    }
+
+    /// What the keyboard's typing sends.
+    func type(_ text: String) -> KeyboardInput {
+        keyRow.type(text)
     }
 
     /// The session has ended: the toolbar, the sheet and the keyboard
@@ -102,6 +127,7 @@ final class DesktopChrome {
         hideTask?.cancel()
         sheet = nil
         isTyping = false
+        keyRow = KeyRow()
         showsToolbar = false
         showsHint = false
     }

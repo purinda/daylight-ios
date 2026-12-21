@@ -61,8 +61,13 @@ struct ScreenRenders {
         // desktop to turn. Not a test: nothing waits on this but the picture.
         try await Task.sleep(for: .seconds(1.5))
 
+        // With the windows over it, which show the keyboard's accessory.
+        let windows = [window] + scene.windows.filter { !$0.isHidden && $0.windowLevel > window.windowLevel }
+            .sorted { $0.windowLevel < $1.windowLevel }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            for each in windows {
+                each.drawHierarchy(in: each.frame, afterScreenUpdates: true)
+            }
         }
         let png = try #require(image.pngData())
         try png.write(to: folder.appending(path: "\(scenario.rawValue)-\(variant.rawValue).png"))

@@ -67,6 +67,8 @@ enum Scenario: String, CaseIterable, Sendable {
     case desktop
     /// Touch Controls over the desktop (Gestures).
     case touchControls
+    /// The keyboard and its key row, with Command latched (DesktopKeyboard).
+    case desktopKeyboard
 
     /// The scenario a debug build was launched with, as `-scenario name`,
     /// or `demo`.
@@ -99,6 +101,8 @@ enum Scenario: String, CaseIterable, Sendable {
             return AppNavigation(desktop: DesktopChrome(sleep: { _ in try await suspendUntilCancelled() }))
         case .touchControls:
             return AppNavigation(desktop: DesktopChrome(sheet: .controls, sleep: { _ in try await suspendUntilCancelled() }))
+        case .desktopKeyboard:
+            return AppNavigation(desktop: DesktopChrome(isTyping: true, keyRow: KeyRow(latched: .command)))
         case .settings, .settingsSignedIn:
             return AppNavigation(showsSettings: true)
         case .deleteAccount:
@@ -236,7 +240,7 @@ enum Scenario: String, CaseIterable, Sendable {
                 model.connect(to: studio.id)
                 return waits ? nil : model.connectTask
             })
-        case .desktop, .touchControls:
+        case .desktop, .touchControls, .desktopKeyboard:
             return Setup(pairs: Self.bothPaired, start: { model, _ in
                 model.connect(to: studio.id)
                 return model.connectTask

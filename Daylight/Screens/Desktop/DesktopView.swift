@@ -2,8 +2,10 @@ import SwiftUI
 
 /// The Mac's desktop (section 4.4). The artwork stands in for the Mac's
 /// picture until the kit's media arrive. Over it are the toolbar, which
-/// hides a few seconds after its last use, and its sheets. On iPhone the
-/// desktop holds landscape while it is open.
+/// hides a few seconds after its last use, and its sheets; the keyboard,
+/// with its key row, takes the toolbar's place while it is up and the
+/// picture shrinks to the space above it. On iPhone the desktop holds
+/// landscape while it is open.
 struct DesktopView: View {
     let model: AppModel
     @Bindable var chrome: DesktopChrome
@@ -18,11 +20,12 @@ struct DesktopView: View {
     var body: some View {
         ZStack(alignment: .top) {
             MacArtwork()
-                .ignoresSafeArea()
+                .ignoresSafeArea(.container)
             // A sheet covers the toolbar, which shows again as it goes.
             if chrome.sheet == nil {
                 if chrome.showsToolbar {
                     DesktopToolbar(pointerMode: model.desktopPointerMode,
+                                   startTyping: { chrome.startTyping() },
                                    switchPointerMode: switchPointerMode,
                                    openControls: { chrome.open(.controls) },
                                    disconnect: { model.disconnect() })
@@ -41,6 +44,19 @@ struct DesktopView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black)
+        .background {
+            DesktopKeyboard(isTyping: chrome.isTyping,
+                            row: KeyRowView(row: chrome.keyRow,
+                                            press: { model.send(chrome.press($0)) },
+                                            toggle: { chrome.toggle($0) },
+                                            toggleFunctionKeys: { chrome.toggleFunctionKeys() },
+                                            hideKeyboard: { chrome.stopTyping() }),
+                            type: { model.send(chrome.type($0)) },
+                            deleteBackward: { model.send(chrome.press(.delete)) },
+                            keyboardGone: { chrome.stopTyping() })
+                .frame(width: 1, height: 1)
+                .accessibilityHidden(true)
+        }
         .animation(.easeInOut(duration: 0.25), value: chrome.showsToolbar)
         .animation(.easeInOut(duration: 0.25), value: chrome.showsHint)
         .animation(.easeInOut(duration: 0.25), value: chrome.sheet)
@@ -75,18 +91,20 @@ struct DesktopView: View {
     }
 }
 
-/// The toolbar over the desktop: Pointer mode, Touch Controls and
+/// The toolbar over the desktop: Keyboard, Pointer mode, Touch Controls and
 /// Disconnect. Like the system's bars, its labels stop growing at the
 /// largest standard text size, and each shows in the large content viewer
 /// beyond that.
 struct DesktopToolbar: View {
     let pointerMode: PointerMode
+    let startTyping: () -> Void
     let switchPointerMode: () -> Void
     let openControls: () -> Void
     let disconnect: () -> Void
 
     var body: some View {
         HStack(spacing: 2) {
+            ToolbarButton(title: Text("Keyboard"), symbol: "keyboard", width: 76, action: startTyping)
             ToolbarButton(title: Text(pointerMode.name), symbol: "cursorarrow", width: 76,
                           action: switchPointerMode)
                 .accessibilityLabel(Text("Pointer mode: \(pointerMode.name)"))
