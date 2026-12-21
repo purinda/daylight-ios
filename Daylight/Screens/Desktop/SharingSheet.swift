@@ -158,8 +158,9 @@ struct SharingSheet: View {
         }
     }
 
-    /// The Files card, with Send a File where the Mac allows it, or only
-    /// the transfers under a message.
+    /// The Files card, with Send a File where the Mac allows it, or where
+    /// files from the Mac go where it allows only those, or only the
+    /// transfers under a message.
     private func files(_ permissions: SharingPermissions?, _ sharing: DesktopSharing) -> some View {
         SharingCard(title: "Files", spacing: 8) {
             if permissions?.contains(.filesToMac) == true {
@@ -175,7 +176,13 @@ struct SharingSheet: View {
                 Text("Choose a file of 8 GB or less.")
                     .daylightFont(.footnote)
                     .foregroundStyle(Color(.detail))
-            } else if permissions != nil {
+            } else if let permissions {
+                if permissions.contains(.filesFromMac) {
+                    // Pending approval: proposed wording, not yet in the design.
+                    Text("Files from \(macName) are saved in Files.")
+                        .daylightFont(.subheadline)
+                        .foregroundStyle(Color(.text))
+                }
                 // Pending approval: proposed wording, not yet in the design.
                 NotAllowed(Text("\(macName) doesn’t accept files from this \(device.rawValue)."))
             }
