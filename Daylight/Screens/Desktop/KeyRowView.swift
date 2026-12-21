@@ -2,10 +2,10 @@ import SwiftUI
 
 /// The extra key row above the keyboard (DesktopKeyboard): esc, tab, ⌃, ⌥
 /// and ⌘, which latch, the arrows or F1 to F12, fn, and Hide Keyboard. The
-/// keys scroll sideways when they don't fit, and stop with a whole key at
-/// the start of the row. Like the system keyboard's,
-/// its labels stop growing at the largest standard text size, and each key
-/// shows in the large content viewer beyond that.
+/// keys scroll sideways when they don't fit, stop with a whole key at the
+/// start of the row, and keep their place as its width changes. Like the
+/// system keyboard's, its labels stop growing at the largest standard text
+/// size, and each key shows in the large content viewer beyond that.
 struct KeyRowView: View {
     let row: KeyRow
     let press: (MacKey) -> Void
@@ -15,6 +15,9 @@ struct KeyRowView: View {
 
     /// The width the keys show in, or zero before the row is laid out.
     @State private var visibleWidth: CGFloat = 0
+    /// Where the keys were last scrolled to. It changes with every frame of
+    /// scrolling, so it's kept out of the view's updates.
+    @State private var scroll = ScrollMemory()
 
     var body: some View {
         HStack(spacing: 6) {
@@ -41,19 +44,22 @@ struct KeyRowView: View {
                     }
                     .scrollTargetLayout()
                     .id(Self.keys)
+                    .onGeometryChange(for: KeyRowScroll.self) { keys in
+                        KeyRowScroll(keys, in: .named(Self.scrollView))
+                    } action: { scrolled($0) }
                     .padding(.vertical, 6)
                 }
+                .coordinateSpace(.named(Self.scrollView))
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .scrollTargetBehavior(.viewAligned)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { visibleWidth = $0 }
-                // fn stays in view, at the row's end, as the function keys
-                // come and go, and while they show.
-                .onChange(of: row.showsFunctionKeys) {
-                    withAnimation { scroller.scrollTo(Self.keys, anchor: .trailing) }
+                // fn comes into view, at the row's end, as it turns on. As it
+                // turns off, the shorter row keeps fn in view by itself.
+                .onChange(of: row.showsFunctionKeys) { _, isOn in
+                    if isOn { withAnimation { scroller.scrollTo(Self.keys, anchor: .trailing) } }
                 }
                 .onChange(of: visibleWidth) {
-                    if row.showsFunctionKeys { scroller.scrollTo(Self.keys, anchor: .trailing) }
+                    if scroll.goesToEnd { scroller.scrollTo(Self.keys, anchor: .trailing) }
                 }
             }
             Button(action: hideKeyboard) {
@@ -75,12 +81,68 @@ struct KeyRowView: View {
     }
 
     private static let keys = "keys"
+    private nonisolated static let scrollView = "keyRow"
+
+    /// Keeps where the keys are scrolled to and, as the row's width changes,
+    /// lays them out for it and decides where the row goes.
+    private func scrolled(_ now: KeyRowScroll) {
+        let before = scroll.latest
+        scroll.latest = now
+        guard now.visibleWidth != before?.visibleWidth else { return }
+        scroll.goesToEnd = KeyRowScroll.goesToEnd(afterWidthChangeFrom: before,
+                                                  showsFunctionKeys: row.showsFunctionKeys)
+        visibleWidth = now.visibleWidth
+    }
 
     private func modifier(_ symbol: String, label: LocalizedStringKey, _ modifier: KeyModifiers) -> some View {
         KeyButton(title: symbol, label: label, isOn: row.latched.contains(modifier), font: .body) {
             toggle(modifier)
         }
     }
+}
+
+/// How far the key row is scrolled, how wide it shows, and how wide its
+/// keys are, with the room after them.
+struct KeyRowScroll: Equatable, Sendable {
+    var offset: CGFloat
+    var visibleWidth: CGFloat
+    var contentWidth: CGFloat
+
+    /// From the keys' geometry, and the scroll view's coordinate space.
+    init(_ keys: GeometryProxy, in scrollView: NamedCoordinateSpace) {
+        let shown = keys.bounds(of: scrollView) ?? .zero
+        self.init(offset: shown.minX, visibleWidth: shown.width, contentWidth: keys.size.width)
+    }
+
+    init(offset: CGFloat, visibleWidth: CGFloat, contentWidth: CGFloat) {
+        self.offset = offset
+        self.visibleWidth = visibleWidth
+        self.contentWidth = contentWidth
+    }
+
+    /// Whether the keys scroll, being wider than the row, and the row shows
+    /// their end, to within half a point. Where every key fits, the row is
+    /// at its start, as nothing was scrolled to.
+    var isAtEnd: Bool {
+        contentWidth > visibleWidth + 0.5 && offset + visibleWidth >= contentWidth - 0.5
+    }
+
+    /// Whether the row goes to its end as its width changes from
+    /// `previous`: as it first gets a width with fn on, and where it was at
+    /// its end. Otherwise it keeps its place, with the same key at its
+    /// start: a resize isn't the person asking to see fn.
+    static func goesToEnd(afterWidthChangeFrom previous: KeyRowScroll?, showsFunctionKeys: Bool) -> Bool {
+        guard let previous, previous.visibleWidth > 0 else { return showsFunctionKeys }
+        return previous.isAtEnd
+    }
+}
+
+/// Where the key row's keys were last scrolled to, and where the row goes
+/// as its width changes, outside SwiftUI's updates.
+@MainActor
+private final class ScrollMemory {
+    var latest: KeyRowScroll?
+    var goesToEnd = false
 }
 
 /// Lays the keys out in a row as HStack does and, where they don't all fit
