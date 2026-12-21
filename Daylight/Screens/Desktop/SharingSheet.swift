@@ -52,20 +52,18 @@ struct SharingSheet: View {
                         .padding(.top, 16)
                 }
             } else if let permissions = sharing.permissions {
-                if permissions == .all {
-                    Text("\(macName) allows clipboard and files both ways for this \(device.rawValue).")
-                        .daylightFont(.footnote)
-                        .foregroundStyle(Color(.detail))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 12)
-                }
+                summary(permissions)
+                    .daylightFont(.footnote)
+                    .foregroundStyle(Color(.detail))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
                 columns {
                     if !permissions.isDisjoint(with: [.textToMac, .textFromMac]) {
                         clipboard(permissions, sharing)
                     }
-                    // Files from the Mac show here only as they arrive.
-                    if permissions.contains(.filesToMac) || !sharing.transfers.isEmpty {
+                    // Files from the Mac show here as they arrive.
+                    if !permissions.isDisjoint(with: [.filesToMac, .filesFromMac]) || !sharing.transfers.isEmpty {
                         files(permissions, sharing)
                     }
                 }
@@ -88,6 +86,21 @@ struct SharingSheet: View {
         .padding(.bottom, 24)
     }
 
+    /// What the Mac allows, over the cards: all of it, as on the board, or
+    /// some, with where to change it.
+    @ViewBuilder
+    private func summary(_ permissions: SharingPermissions) -> some View {
+        if permissions == .all {
+            Text("\(macName) allows clipboard and files both ways for this \(device.rawValue).")
+        } else {
+            VStack(spacing: 2) {
+                Text("\(macName) allows some sharing for this \(device.rawValue).")
+                Text("Change access for this \(device.rawValue) in Paired Devices on \(macName).")
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
     /// Two columns, as on the board, or one at the accessibility sizes.
     private var columns: AnyLayout {
         typeSize.isAccessibilitySize
@@ -101,12 +114,16 @@ struct SharingSheet: View {
                 Text("Text you copy on \(macName) is ready to paste on this \(device.rawValue).")
                     .daylightFont(.subheadline)
                     .foregroundStyle(Color(.text))
+            } else {
+                NotAllowed(Text("Text you copy on \(macName) stays on \(macName)."))
             }
             if permissions.contains(.textToMac) {
                 PasteToMacButton { sharing.pasteToMac($0) }
                 Text("Sends the text on this \(device.rawValue)’s clipboard to \(macName).")
                     .daylightFont(.footnote)
                     .foregroundStyle(Color(.detail))
+            } else {
+                NotAllowed(Text("\(macName) doesn’t accept text from this \(device.rawValue)."))
             }
         }
     }
@@ -128,6 +145,8 @@ struct SharingSheet: View {
                 Text("Choose a file of 8 GB or less.")
                     .daylightFont(.footnote)
                     .foregroundStyle(Color(.detail))
+            } else if permissions != nil {
+                NotAllowed(Text("\(macName) doesn’t accept files from this \(device.rawValue)."))
             }
             ForEach(sharing.transfers) { transfer in
                 TransferRow(transfer: transfer,
@@ -162,6 +181,21 @@ private struct SharingMessage<Action: View>: View {
 extension SharingMessage where Action == EmptyView {
     init(_ text: Text) {
         self.init(text: text) { EmptyView() }
+    }
+}
+
+/// What the Mac doesn't allow, in a card's place for it.
+private struct NotAllowed: View {
+    let text: Text
+
+    init(_ text: Text) {
+        self.text = text
+    }
+
+    var body: some View {
+        text
+            .daylightFont(.subheadline)
+            .foregroundStyle(Color(.detail))
     }
 }
 

@@ -140,12 +140,14 @@ struct ScenarioTests {
     }
 
     @Test func sharingStatesNoBoardDraws() async {
-        for scenario in [Scenario.sharingChecking, .sharingOff] {
+        for scenario in [Scenario.sharingChecking, .sharingOff, .sharingFromMac, .sharingToMac] {
             #expect(scenario.makeNavigation().desktop.sheet == .sharing)
             #expect(await ready(scenario).connection == .connected(.studio))
         }
         #expect(await ready(.sharingChecking).sharing?.permissions == nil)
         #expect(await ready(.sharingOff).sharing?.permissions == [])
+        #expect(await ready(.sharingFromMac).sharing?.permissions == [.textFromMac, .filesFromMac])
+        #expect(await ready(.sharingToMac).sharing?.permissions == [.textToMac, .filesToMac])
     }
 
     @Test func settingsBoardsOpenTheirPages() {

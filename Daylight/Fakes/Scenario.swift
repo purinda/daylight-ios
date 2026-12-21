@@ -83,6 +83,12 @@ enum Scenario: String, CaseIterable, Sendable {
     /// Clipboard & Files when the Mac allows this device nothing, which no
     /// board draws.
     case sharingOff
+    /// Clipboard & Files when the Mac allows only what comes from it, which
+    /// no board draws.
+    case sharingFromMac
+    /// Clipboard & Files when the Mac allows only what goes to it, which no
+    /// board draws.
+    case sharingToMac
 
     /// The scenario a debug build was launched with, as `-scenario name`,
     /// or `demo`.
@@ -122,7 +128,7 @@ enum Scenario: String, CaseIterable, Sendable {
             return AppNavigation(desktop: DesktopChrome(sleep: { _ in }))
         case .functionKeys:
             return AppNavigation(desktop: DesktopChrome(isTyping: true, keyRow: KeyRow(showsFunctionKeys: true)))
-        case .sharing, .sharingChecking, .sharingOff:
+        case .sharing, .sharingChecking, .sharingOff, .sharingFromMac, .sharingToMac:
             return AppNavigation(desktop: DesktopChrome(sheet: .sharing, sleep: { _ in try await suspendUntilCancelled() }))
         case .settings, .settingsSignedIn:
             return AppNavigation(showsSettings: true)
@@ -289,6 +295,10 @@ enum Scenario: String, CaseIterable, Sendable {
             return Self.sharing([])
         case .sharingOff:
             return Self.sharing([.permissions([])])
+        case .sharingFromMac:
+            return Self.sharing([.permissions([.textFromMac, .filesFromMac])])
+        case .sharingToMac:
+            return Self.sharing([.permissions([.textToMac, .filesToMac])])
         case .sessionEnded:
             return Setup(pairs: Self.bothPaired, start: { model, connections in
                 model.connect(to: studio.id)
