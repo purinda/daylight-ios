@@ -14,8 +14,8 @@ the only thing it connects to.
 
 ## Status
 
-Design, awaiting approval. No app code is written until the screens are
-agreed.
+The design and screens are approved. The app is being built with fake
+services in place of the kit, which is wired in later through adapters.
 
 - [docs/design.md](docs/design.md): decisions, assumptions, journeys,
   architecture, changes needed elsewhere, risks and milestones.
@@ -23,6 +23,25 @@ agreed.
   https://claude.ai/artifact/WA5Gm4P4ztwvLMxs8rWMee
 - The protocol and media code lives in the sibling repository
   `daylight-kit`, referenced as a local package until both are on GitHub.
+
+## Building
+
+Open `Daylight.xcodeproj` in Xcode 16 or later. Its folders are
+synchronized, so files added to `Daylight/` or `DaylightTests/` need no
+project edits. To build and test from the command line, with any iOS 17
+or later simulator:
+
+```
+xcodebuild test -project Daylight.xcodeproj -scheme Daylight \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
+```
+
+The app icon is cropped from the Mac app's icon:
+
+```
+swift scripts/app-icon.swift ../daylight/Packaging/Daylight.icns \
+  Daylight/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+```
 
 ## How it relates to the Mac app
 
