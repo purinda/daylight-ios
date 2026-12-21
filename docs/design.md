@@ -91,8 +91,10 @@ Exact wording is in the canvas. "Studio Mac" stands for the Mac's name.
 ### 4.2 Pair once on the same network
 
 1. Pair explains that pairing happens once, on the same Wi-Fi.
-2. The app looks for Studio Mac with Bonjour. If the Mac does not
-   advertise itself, Enter Mac's Address takes an IP address.
+2. The app looks for Studio Mac with Bonjour. If it isn't listed, for
+   example because Show on Local Network is off on the Mac, Enter
+   Address takes its hostname or IP address. Daylight on the Mac shows
+   the address in Host This Mac's Network row.
 3. The app shows a four-digit PIN and the name the Mac shows for this
    device, such as Device 1A2B3C4D. On the Mac, Daylight asks "Pair Device
    1A2B3C4D?". The owner enters the PIN and chooses Pair & Allow, or
@@ -110,6 +112,22 @@ Exact wording is in the canvas. "Studio Mac" stands for the Mac's name.
 
 If the device is not on the Mac's network, the search times out with
 advice to join the same Wi-Fi or enter the Mac's address.
+
+If pairing fails, one alert says what went wrong. Try Again starts over
+with a new PIN, and OK returns to Macs. Leaving the screen cancels
+pairing with no alert.
+
+| Reason | Title | Message |
+|---|---|---|
+| Declined on the Mac | Couldn't pair with Studio Mac | Studio Mac declined the request. |
+| PIN expired (the Mac's request lasts 90 seconds) | Couldn't pair with Studio Mac | The PIN expired before Studio Mac confirmed it. Try again for a new PIN. |
+| Wrong PIN entered on the Mac | Couldn't pair with Studio Mac | The PIN entered on Studio Mac didn't match. Try again for a new PIN. |
+| Mac stopped answering | Couldn't pair with Studio Mac | Check that Studio Mac is still hosting and on the same Wi-Fi as this iPhone, then try again. |
+| Mac couldn't be verified | Couldn't pair with Studio Mac | Studio Mac couldn't be verified. Pair only on a network you trust, such as your home Wi-Fi. |
+| Nothing answers at an entered address | No Mac Found at 192.168.1.20 | Check the address, and that Daylight is open on the Mac with Host This Mac turned on. |
+
+`DaylightPairing` reports each case as its own error. Where the protocol
+can't tell two cases apart, they share one message instead of guessing.
 
 ### 4.3 Connect
 
@@ -158,7 +176,7 @@ sharing is off, the sheet says so and explains where to change it.
 | Busy | Couldn't connect to Studio Mac | Another device is connected. Wait for it to disconnect and try again. | OK |
 | Blocked | Couldn't connect to Studio Mac | On Studio Mac, open Paired Devices and check Allow Connections for this iPhone. | OK |
 | Incompatible | Couldn't connect to Studio Mac | Update Daylight on Studio Mac and this iPhone, then try again. | OK |
-| Unsupported | Couldn't connect to Studio Mac | Studio Mac can't show this picture size or frame rate. Choose Automatic in Settings, then try again. | OK |
+| Unsupported | Couldn't connect to Studio Mac | Choose a supported resolution and bitrate for Studio Mac in Settings. | OK |
 | No path | Couldn't connect to Studio Mac | Check that Studio Mac is still hosting. If the problem continues, try another network. | Try Again, OK |
 | Ended by host | Session ended | Studio Mac ended the session. | Reconnect, OK |
 | Revoked | Session ended | On Studio Mac, open Paired Devices and check Allow Connections for this iPhone. | OK |
@@ -167,19 +185,37 @@ sharing is off, the sheet says so and explains where to change it.
 | Moved to background | Disconnected | Daylight disconnected from Studio Mac while it was in the background. | Reconnect, OK |
 | Session expired | (inline, On Your Account) | Your session has expired. Sign in with Apple to find Macs on your account. | Sign in with Apple |
 | Account list unavailable | (inline, On Your Account) | Can't load Macs on your account. Check your internet connection, then try again. | Try Again |
-| Local Network off | Local Network Is Off | Daylight needs Local Network access to find and pair with your Macs. Turn on Local Network for Daylight in Settings. | Open Settings |
+| Local Network off, signed out | Local Network Is Off | Daylight needs Local Network access to find and pair with your Macs. Turn on Local Network for Daylight in Settings. | Open Settings |
+| Local Network off, signed in | Local Network Is Off (inline, On This Network) | Turn on Local Network for Daylight in Settings to find and pair with Macs on this Wi-Fi. | Open Settings |
 
 Account problems never block Macs on this network: they keep working
-while the On Your Account section shows the problem.
+while the On Your Account section shows the problem. In the same way,
+Macs on the account still connect over the internet while Local Network
+is off.
 
 ### 4.7 Settings and account
 
 Settings opens from the gear on Macs. Signed out, Connect From Anywhere
 offers Sign in with Apple and says the same Wi-Fi works without an
 account. Signed in, it shows the Apple Account, Sign Out and Delete
-Account. Settings also holds paired Macs (Forget), desktop preferences
-(pointer mode, picture quality, frame rate, sound) and, read-only, the
-name Macs show for this device.
+Account. Settings also lists paired Macs, the desktop preferences
+(pointer mode and sound) and, read-only, the name Macs show for this
+device.
+
+Choosing a paired Mac opens its settings, as in the Mac app:
+
+- Picture: Resolution is 720p HD, 1080p Full HD, 1440p QHD or 4K UHD
+  (2160p), with 1080p Full HD by default. Bitrate is Automatic by
+  default, or Manual in whole Mbps from 5 to 150. Frame rate is fixed at
+  60 fps. A summary line shows the result, such as
+  "1920 × 1080 · 60 fps · Automatic". The settings are stored on this
+  device for each Mac.
+- Forget Studio Mac… asks "Forget Studio Mac?", then removes its pairing
+  and picture settings from this device. Paired Devices on the Mac stay
+  unchanged.
+
+The Mac app's Match Mac Display and Custom sizes, and its Sharpening
+setting, are left out on iPhone.
 
 Signing out keeps pairings, so Macs on the same Wi-Fi still work.
 
@@ -257,7 +293,7 @@ These need Purinda's approval before any work starts.
 | Local Network access is declined. | Nothing works without it, so Welcome says what it is for, and the app explains how to turn it on with Open Settings. |
 | App Review needs a Mac to test with. | A demo video and review notes. Optionally a review Mac reachable over the internet. |
 | Code provenance for D3. | The kit is written fresh against the Daylight host's behaviour. Purinda confirms the licence and provenance before release. |
-| Video at high resolutions on older iPhones. | Picture quality defaults to Automatic, which sizes the stream to the device. HEVC only where hardware decodes it. |
+| Video at high resolutions on older iPhones. | Resolution defaults to 1080p Full HD and bitrate to Automatic, as on the Mac. HEVC only where hardware decodes it. |
 
 ## 8. Milestones
 
