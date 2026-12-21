@@ -40,11 +40,15 @@ final class FakeDiscoveryService: DiscoveryService {
     private var path: NetworkPath?
     private var update: (@MainActor (DiscoveryUpdate) -> Void)?
 
+    /// Discovery that checks each host against `pairing`'s pairings, and
+    /// hears from it when one is removed, as the real service hears from
+    /// Pairing.
     init(_ current: DiscoveryUpdate? = nil, macsAtAddresses: [String: NearbyMac] = [:],
          pairing: FakePairingService) {
         self.current = current
         self.macsAtAddresses = macsAtAddresses
         self.pairing = pairing
+        pairing.pairingRemoved = { [weak self] in self?.pairingRemoved() }
     }
 
     func start(_ update: @escaping @MainActor (DiscoveryUpdate) -> Void) {
@@ -117,6 +121,13 @@ final class FakeDiscoveryService: DiscoveryService {
     /// its Mac only if the Mac answers by then.
     func returnChecksThatWait() {
         waitingRounds.removeValue(forKey: checkRounds)?.resume()
+    }
+
+    /// Reports what looking has found again once this device removes a
+    /// pairing, as the real service does: a host that claimed the Mac's ID
+    /// is one to pair with from then on.
+    private func pairingRemoved() {
+        if let latest { update?(latest) }
     }
 
     /// Starts a round of checks, cancelling the last one if it's running.
@@ -192,7 +203,8 @@ final class FakeDiscoveryService: DiscoveryService {
 
     /// What looking has found: what Bonjour finds, with the paired Macs
     /// found at their remembered addresses. A Mac found both ways is
-    /// reported once, as it proved itself.
+    /// reported once, as it proved itself. A host that claims a paired
+    /// Mac's ID without proving it isn't reported at all.
     private var latest: DiscoveryUpdate? {
         let remembered = foundAtRememberedAddresses
         switch current {
@@ -202,7 +214,7 @@ final class FakeDiscoveryService: DiscoveryService {
             return remembered.isEmpty ? nil : .found(remembered)
         case .found(let macs):
             let bonjour = macs.map(checked).filter { mac in
-                mac.isPaired || !remembered.contains { $0.id == mac.id }
+                !claimsAPairedMac(mac) && (mac.isPaired || !remembered.contains { $0.id == mac.id })
             }
             return .found(bonjour + remembered.filter { mac in !bonjour.contains { $0.id == mac.id } })
         }
@@ -213,5 +225,11 @@ final class FakeDiscoveryService: DiscoveryService {
         var mac = mac
         mac.isPaired = pairing.proves(mac.id)
         return mac
+    }
+
+    /// Whether `mac`, as checked, claims a paired Mac's ID without proving
+    /// it, as a Mac that removed this device does.
+    private func claimsAPairedMac(_ mac: NearbyMac) -> Bool {
+        !mac.isPaired && pairing.pairedMacs.contains { $0.id == mac.id }
     }
 }

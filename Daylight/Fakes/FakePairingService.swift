@@ -27,6 +27,8 @@ final class FakePairingService: PairingService {
     /// pairing. Pairing with one again replaces the pairing, and it proves
     /// it again.
     var removedThisDevice: Set<MacID> = []
+    /// Told once a pairing is removed, as the real service tells discovery.
+    var pairingRemoved: (@MainActor () -> Void)?
     /// The requests sent to Macs, as the Macs received them.
     private(set) var requests: [PairingRequest] = []
     private(set) var forgotten: [MacID] = []
@@ -90,5 +92,6 @@ final class FakePairingService: PairingService {
     func forget(_ mac: MacID) {
         forgotten.append(mac)
         pairedMacs.removeAll { $0.id == mac }
+        pairingRemoved?()
     }
 }

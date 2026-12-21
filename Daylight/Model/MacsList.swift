@@ -108,9 +108,10 @@ struct MacsList: Equatable, Sendable {
         let paired = Set(pairs.map(\.id))
         let nearbyMacs = nearby.localNetworkDenied ? [] : nearby.macs
         // A Mac on this network is listed as paired only once it has proved
-        // it, and only while this device keeps the pairing. One that claims
-        // a paired Mac's ID without proving it is listed as one to pair
-        // with, and the pairing is listed apart from it.
+        // it, and only while this device keeps the pairing, so a Mac just
+        // forgotten is one to pair with. Discovery leaves out a host that
+        // claims a paired Mac's ID without proving it; one reported anyway
+        // is one to pair with, and the pairing is listed apart from it.
         let isPaired = { (mac: NearbyMac) in mac.isPaired && paired.contains(mac.id) }
         let nearbyIDs = Set(nearbyMacs.filter(isPaired).map(\.id))
 

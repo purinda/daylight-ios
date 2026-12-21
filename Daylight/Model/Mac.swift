@@ -22,8 +22,11 @@ struct NearbyMac: Identifiable, Hashable, Sendable {
     /// Whether the Mac proved, over a connection pinned to the certificate
     /// this device paired with, that it's that paired Mac. Only then is it
     /// listed as paired. A host that claims a paired Mac's ID without
-    /// proving it, such as a Mac that removed this device, is listed as one
-    /// to pair with.
+    /// proving it, such as a Mac that removed this device, isn't listed at
+    /// all, and the paired Mac stays not found, as when nothing answers.
+    /// Once this device forgets the Mac, the host is listed as one to pair
+    /// with: until a design for a Mac that removed this device is approved,
+    /// forgetting it and pairing again is the way back.
     var isPaired = false
 }
 
