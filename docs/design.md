@@ -1,24 +1,36 @@
 # Daylight for iPhone and iPad: design
 
-Draft for approval, 21 December 2026. The screens and a clickable
-prototype are in the design canvas linked from the README. This document
-records what was decided, what is assumed and how the app is built.
+Draft for approval, 21 December 2026, revised the same day after the
+first screen review: sign-in is optional, and the screens use the Mac
+app's design. The screens and a clickable prototype are in the design
+canvas linked from the README. This document records what was decided,
+what is assumed and how the app is built.
 
 ## 1. What it is
 
-A client-only app that opens the desktop of a Mac you have paired with,
-from anywhere, using the direct connection the Daylight Mac client already
-uses over the internet:
+A client-only app that opens the desktop of a Mac you have paired with.
 
-1. Sign in with Apple lists the Macs on your account that are hosting.
+On the same Wi-Fi it needs no account:
+
+1. The app finds Macs that are hosting with Bonjour.
+2. Pairing happens once, with a PIN entered on the Mac.
+3. The app connects straight to the Mac over the local network with the
+   direct connection's encrypted QUIC link. TLS 1.3 pins both pairing
+   identities. This needs the Mac host change in C3.
+
+Signing in with Apple is optional. It only adds connections over the
+internet, using the direct connection the Daylight Mac client already
+uses:
+
+1. The account lists the Macs on your account that are hosting.
 2. The app sends a wake request, signed with this device's pairing key,
    through the account directory.
-3. Both devices meet at the coordinator's UDP rendezvous, then open an
-   encrypted QUIC link straight to each other. TLS 1.3 pins both pairing
-   identities. The coordinator never carries the desktop, input,
-   clipboard or files.
-4. The Mac's per-device permissions apply to every connection. A listing
-   in the directory grants nothing.
+3. Both devices meet at the coordinator's UDP rendezvous, then open the
+   same encrypted QUIC link straight to each other. The coordinator never
+   carries the desktop, input, clipboard or files.
+
+The Mac's per-device permissions apply to every connection. Neither a
+Bonjour advertisement nor a listing in the directory grants anything.
 
 The app never hosts, and it does not connect to Sunshine or Linux
 computers.
@@ -30,9 +42,10 @@ Agreed with Purinda on 21 December 2026.
 | | Decision | Consequence |
 |---|---|---|
 | D1 | Client code lives in a new shared repository, `daylight-kit`, used by this app and later by the Mac app. | One copy of the direct protocol. The Mac app keeps its own copy until a separate, agreed migration. |
-| D2 | Sign in with Apple uses the native iOS sheet. | The coordinator needs a native token route that accepts the iOS app's identifier. See section 6. |
+| D2 | Sign-in is optional. On the same network the app finds, pairs with and connects to Macs without an account. Sign in with Apple, in Settings, only adds connections over the internet, and uses the native iOS sheet. | Changed in the first screen review. Connecting on the same network without an account needs C3. Sign-in needs a native token route for the iOS app (C1). |
 | D3 | App Store distribution. The app and kit contain only Nerdstorm's own code plus permissively licensed libraries. | Nothing from moonlight-common-c, Sunshine or other third-party GPL code. Pairing, input encoding and media handling are written for the kit. The licence for the kit and app is Purinda's call before release. |
-| D4 | First release: the core desktop plus clipboard and files. | iPhone and iPad. Pair, sign in, list Macs, connect, see and hear the desktop, control it by touch, keyboard and pointer, share text and files. |
+| D4 | First release: the core desktop plus clipboard and files. | iPhone and iPad. Find and pair Macs on the same network, connect, see and hear the desktop, control it by touch, keyboard and pointer, share text and files, and optionally sign in to connect over the internet. |
+| D5 | The app uses the Mac app's design language: the Daylight icon, the Alpine Dawn artwork for each Mac, and the Mac's colours, type and wording. | Requested in the first screen review. The app's look follows `docs/mockups/daylight.css` and the computer picker in the Mac app. |
 
 ## 3. Assumptions
 
@@ -46,7 +59,7 @@ are wrong.
 | A3 | One universal app. Lists and settings follow the system's portrait and landscape layouts. The desktop prefers landscape on iPhone and follows the device on iPad. |
 | A4 | Pairing stays local, exactly as on the Mac: the device shows a four-digit PIN and the Mac's owner enters it in Daylight's pairing request, then chooses Pair & Allow or Pair Only. |
 | A5 | The device's pairing identity is an RSA-2048 key and self-signed certificate, made on the device and kept in its Keychain. It never leaves the device or syncs to iCloud. |
-| A6 | The account session is a per-device bearer token in a non-synchronising Keychain item, as on the Mac. |
+| A6 | When signed in, the account session is a per-device bearer token in a non-synchronising Keychain item, as on the Mac. |
 | A7 | Only one desktop at a time. The session ends when the app moves to the background. Returning offers Reconnect. |
 | A8 | The Mac draws the pointer in the picture. The app does not draw its own pointer in the first release. |
 | A9 | Stereo audio. Opus decoding uses the system's decoder unless testing shows it can't conceal lost packets well enough, in which case libopus (BSD licence) is bundled. |
@@ -54,6 +67,8 @@ are wrong.
 | A11 | Received files are saved to On My iPhone › Daylight › Received, visible in the Files app. Sending uses the system document picker. Files are limited to 8 GB, as on the Mac. |
 | A12 | No analytics, advertising or third-party SDKs. Logs never contain tokens, keys, PINs, clipboard text or file names. |
 | A13 | The Mac's sound plays like a video app's: it keeps playing with the silent switch on and pauses other audio. Sound in Settings turns it off. |
+| A14 | iOS asks for Local Network access when the app first looks for Macs, right after Welcome. The usage text is "Daylight finds your Macs on this Wi-Fi so you can pair and connect without an account." |
+| A15 | A Mac that is both on this network and on the account is listed once, under On This Network, matched by its pairing identity, and connects locally. |
 
 ## 4. Journeys
 
@@ -61,32 +76,46 @@ Exact wording is in the canvas. "Studio Mac" stands for the Mac's name.
 
 ### 4.1 First run
 
-1. Welcome explains the three steps and offers Sign in with Apple.
-2. After sign-in, Macs lists every Mac on the account that is hosting,
-   plus any Mac already paired with this device.
-3. A Mac that is online but not paired shows "Not paired". Choosing it
-   starts pairing.
+1. Welcome shows the Daylight icon and artwork and explains three things:
+   Macs nearby appear on their own, pairing happens once, and signing in
+   from Settings optionally connects from anywhere. Continue goes on.
+   There is no sign-in step.
+2. iOS asks for Local Network access (A14). Without it, the app explains
+   that it needs Local Network access and offers Open Settings.
+3. Macs on the same network that are hosting appear under On This
+   Network, each on a card with the Alpine Dawn artwork. One that is not
+   paired shows "Not paired" and a Pair button.
+4. If none is found, No Macs Found says what to check and offers Try
+   Again and Enter Address.
 
 ### 4.2 Pair once on the same network
 
-1. Pair with Studio Mac explains that pairing happens once, on the same
-   Wi-Fi. The device's name on the Mac defaults to "iPhone" or "iPad" and
-   can be changed. iOS asks once for local network access.
+1. Pair explains that pairing happens once, on the same Wi-Fi. The
+   device's name on the Mac defaults to "iPhone" or "iPad" and can be
+   changed.
 2. The app looks for Studio Mac with Bonjour. If the Mac does not
    advertise itself, Enter Mac's Address takes an IP address.
 3. The app shows a four-digit PIN. On the Mac, Daylight asks to pair the
    device. The owner enters the PIN and chooses Pair & Allow.
-4. Studio Mac is paired. Connect Now opens the desktop.
+4. Studio Mac is paired. It connects whenever both are on the same
+   Wi-Fi, and signing in from Settings adds connections from anywhere.
+   Connect Now opens the desktop.
 
 If the device is not on the Mac's network, the search times out with
 advice to join the same Wi-Fi or enter the Mac's address.
 
 ### 4.3 Connect
 
-1. Choosing a ready Mac shows "Connecting to Studio Mac over the
-   internet…", then "Opening Desktop on Studio Mac…". Cancel stops at any
-   point. The whole attempt has the same 12-second deadline as the Mac.
-2. The desktop appears. A failure explains what to check, using the same
+1. On the same network, Connect on a paired Mac shows "Connecting…" on
+   the Mac's card. The app connects straight to the Mac, with no account
+   (C3).
+2. Signed in, Macs also lists On Your Account: paired Macs that are
+   hosting elsewhere. Connect reaches them over the internet through the
+   coordinator's rendezvous. Signed out, a paired Mac that is not on this
+   network shows "Not on this network", with a line pointing to Settings.
+3. Cancel stops at any point. The whole attempt has the same 12-second
+   deadline as the Mac.
+4. The desktop appears. A failure explains what to check, using the same
    advice as the Mac client (section 4.6).
 
 ### 4.4 Desktop
@@ -117,7 +146,8 @@ sharing is off, the sheet says so and explains where to change it.
 
 | Reason | Title | Message | Actions |
 |---|---|---|---|
-| Not online | Couldn't connect to Studio Mac | Check that Studio Mac is hosting and both devices are online on the same account. | Try Again, OK |
+| Not found on this network | Couldn't connect to Studio Mac | Check that Studio Mac is still hosting and on the same Wi-Fi as this iPhone, then try again. | Try Again, OK |
+| Not online (internet) | Couldn't connect to Studio Mac | Check that Studio Mac is hosting and both devices are online on the same account. | Try Again, OK |
 | Busy | Couldn't connect to Studio Mac | Another device is connected. Wait for it to disconnect and try again. | OK |
 | Blocked | Couldn't connect to Studio Mac | On Studio Mac, open Paired Devices and check Allow Connections for this iPhone. | OK |
 | Incompatible | Couldn't connect to Studio Mac | Update Daylight on Studio Mac and this iPhone, then try again. | OK |
@@ -128,13 +158,23 @@ sharing is off, the sheet says so and explains where to change it.
 | Host stopped | Session ended | Check that Studio Mac is hosting and both devices are online on the same account. | OK |
 | Lost, timed out, media or protocol failure | Connection lost | Check that Studio Mac is still hosting. If the problem continues, try another network. | Reconnect, OK |
 | Moved to background | Disconnected | Daylight disconnected from Studio Mac while it was in the background. | Reconnect, OK |
-| Session expired | (Welcome) | Your session has expired. Sign in with Apple to find Macs on your account. | Sign in with Apple |
+| Session expired | (inline, On Your Account) | Your session has expired. Sign in with Apple to find Macs on your account. | Sign in with Apple |
+| Account list unavailable | (inline, On Your Account) | Can't load Macs on your account. Check your internet connection, then try again. | Try Again |
+| Local Network off | Local Network Is Off | Daylight needs Local Network access to find and pair with your Macs. Turn on Local Network for Daylight in Settings. | Open Settings |
+
+Account problems never block Macs on this network: they keep working
+while the On Your Account section shows the problem.
 
 ### 4.7 Settings and account
 
-Settings holds the account (Sign Out, Delete Account), paired Macs
-(Forget), desktop preferences (pointer mode, picture quality, frame rate,
-sound) and the device's name on Macs.
+Settings opens from the gear on Macs. Signed out, Connect From Anywhere
+offers Sign in with Apple and says the same Wi-Fi works without an
+account. Signed in, it shows the Apple Account, Sign Out and Delete
+Account. Settings also holds paired Macs (Forget), desktop preferences
+(pointer mode, picture quality, frame rate, sound) and the device's name
+on Macs.
+
+Signing out keeps pairings, so Macs on the same Wi-Fi still work.
 
 Delete Account is required by App Review for apps that create accounts.
 It asks the user to confirm with Sign in with Apple, then deletes the
@@ -149,7 +189,7 @@ stay on each device until forgotten there.
 |---|---|
 | `daylight-ios` (this one) | The app: SwiftUI screens, the desktop view, Keychain access groups, entitlements and App Store packaging. |
 | `daylight-kit` | Swift package for iOS 17 and macOS 14. Every protocol and media piece the client needs, with no UI. Referenced here as a local package at `../daylight-kit` until both repositories are on GitHub. |
-| `daylight` | The Mac app and host. Unchanged by this work. It can adopt the kit later, in a separate agreed change. |
+| `daylight` | The Mac app and host. Its host needs C3 for connections on the same network; nothing else changes. The Mac app can adopt the kit later, in a separate agreed change. |
 | `daylight-coordinator` | Needs the changes in section 6. |
 
 ### 5.2 Kit modules
@@ -158,9 +198,9 @@ stay on each device until forgotten there.
 |---|---|---|
 | `DaylightWire` | Byte reading and writing, shared errors. | New. |
 | `DaylightIdentity` | Device key, self-signed certificate, RSA-PSS signatures with per-purpose contexts, pair ID. | The Mac's `DirectPeerIdentity`. Key and certificate creation, which the Mac does through moonlight-common-c, is written for the kit. |
-| `DaylightPairing` | Bonjour search for `_nvstream._tcp`, the PIN pairing exchange with the Mac host, server certificate pinning. | Written for the kit against the Daylight host's pairing routes. The Mac client pairs through moonlight-common-c, which D3 rules out. |
+| `DaylightPairing` | Bonjour search for `_nvstream._tcp` and for the Mac's local direct listener (C3), the PIN pairing exchange with the Mac host, server certificate pinning. | Written for the kit against the Daylight host's pairing routes. The Mac client pairs through moonlight-common-c, which D3 rules out. |
 | `DaylightAccount` | Native Apple sign-in exchange, session storage, the host directory, signed wake requests, account deletion. | The Mac's `AccountDiscovery` and `DirectWake`. |
-| `DaylightDirect` | Rendezvous, signed claims, QUIC with pinned TLS 1.3, the control protocol, keep-alive and endings. | The Mac's `DirectRendezvous`, `DirectTransport`, `DirectControl` and `DirectClientSession`. |
+| `DaylightDirect` | Local connections to a paired Mac (C3), rendezvous through the coordinator when signed in, signed claims, QUIC with pinned TLS 1.3, the control protocol, keep-alive and endings. | The Mac's `DirectRendezvous`, `DirectTransport`, `DirectControl` and `DirectClientSession`. |
 | `DaylightMedia` | Video reassembly and parity repair, VideoToolbox decoding, audio repair, Opus decoding and playback, keyframe requests, adaptive bitrate feedback. | The Mac's direct media receivers, with the parity code written for the kit. |
 | `DaylightInput` | Input payloads for pointer, buttons, scroll, keys and text, plus keyboard mapping from iOS key codes. | Written for the kit against the Daylight host's input decoder. |
 | `DaylightSharing` | The clipboard and file protocol on the connection's extra stream. | The Mac's sharing protocol. |
@@ -183,11 +223,12 @@ use loopback only.
 - The pairing key and account session live in this device's Keychain,
   readable only after first unlock, never synchronised.
 - App Transport Security stays on. The directory is HTTPS only.
-- Local network access is used only while pairing. The usage text says
-  so.
+- Local network access is used only to find, pair with and connect to
+  Macs on the same network. The usage text says so.
 - Paste to Mac uses the system paste button. The app never reads the
   clipboard in the background.
-- The privacy label declares the account identifier only. No tracking.
+- The privacy label declares the account identifier, collected only if
+  the user signs in. No tracking.
 
 ## 6. Changes needed outside this repository
 
@@ -197,7 +238,7 @@ These need Purinda's approval before any work starts.
 |---|---|---|
 | C1 | Coordinator: a native Sign in with Apple route. The app asks for a one-use nonce, runs the native sheet with it, and sends the authorisation code. The coordinator exchanges the code with the iOS identifier as client ID, checks the identity token's issuer, audience and nonce, and issues a device session as today. | D2. The web flow's callback and Services ID stay unchanged for the Mac. |
 | C2 | Coordinator: account deletion. After a fresh Sign in with Apple, delete every session and listing for the account and revoke Daylight's Apple tokens. | App Review guideline 5.1.1(v). |
-| C3 | Direct protocol: local candidates. Each side also offers its local network address, so a device on the same Wi-Fi as the Mac connects without relying on the router to loop traffic back. Affects the Mac host, the Mac client and the rendezvous frames. | Many home routers don't loop traffic back to their own public address. Without this, connecting at home may fail. |
+| C3 | Mac host: local direct connections with no account. While hosting, the Mac advertises its direct listener on the local network with Bonjour. A paired device sends its signed wake request straight to it and opens the same pinned QUIC link, with no coordinator, rendezvous or account. The host checks the signature, pair ID, nonce and 60-second window exactly as on the internet path, and drops anything else before doing work. A signed-in device on the same network uses this path too. The Mac client can adopt it later. | D2: without it, the iPhone can't connect on the same network unless it signs in, and then only where the router loops traffic back to its own public address. The alternative, a GameStream client written for the kit, would add a second protocol stack and provenance risk under D3. |
 | C4 | Apple Developer: the iOS App ID with Sign in with Apple grouped with `app.daylight.mac`, and the coordinator's key enabled for it. | D2, A2. |
 
 ## 7. Risks
@@ -205,7 +246,8 @@ These need Purinda's approval before any work starts.
 | Risk | Mitigation |
 |---|---|
 | Some mobile and corporate networks block direct UDP connections. There is no relay. | Clear advice to try another network. Measure success rates in testing. A relay would be a separate product decision. |
-| Same-network connections depend on the router looping traffic back. | C3. |
+| Connecting on the same network without an account needs C3 in the Mac host. | Schedule C3 before the app's screens. Until it lands, the app connects only when signed in, and only where the router loops traffic back. |
+| Local Network access is declined. | Nothing works without it, so Welcome says what it is for, and the app explains how to turn it on with Open Settings. |
 | App Review needs a Mac to test with. | A demo video and review notes. Optionally a review Mac reachable over the internet. |
 | Code provenance for D3. | The kit is written fresh against the Daylight host's behaviour. Purinda confirms the licence and provenance before release. |
 | Video at high resolutions on older iPhones. | Picture quality defaults to Automatic, which sizes the stream to the device. HEVC only where hardware decodes it. |
@@ -219,8 +261,9 @@ Each milestone is a set of focused commits with tests.
    sign-in once C1 exists.
 3. Pairing: Bonjour search and the PIN exchange, tested against a
    synthetic host.
-4. Direct link: rendezvous, claims, QUIC, control protocol, tested on
-   loopback against the coordinator.
+4. Direct link: local connections (C3), then rendezvous, claims, QUIC
+   and the control protocol, tested on loopback against a synthetic host
+   and the coordinator.
 5. Media: video and audio receive, repair and decode.
 6. Input encoding and keyboard mapping.
 7. The app's screens, once this design is approved.
