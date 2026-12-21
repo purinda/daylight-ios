@@ -15,9 +15,10 @@ private let renderedScenarios: [Scenario] = {
 }()
 
 /// Renders each scenario's screens to PNG files, in light and dark and at
-/// a large text size, for comparing with the canvas board by board. It
-/// checks nothing, so it runs only when asked, with the folder to write to
-/// and, optionally, the scenarios to render:
+/// a large text size, for comparing with the canvas board by board, and a
+/// few with as little room as a 375-point iPhone has. It checks nothing,
+/// so it runs only when asked, with the folder to write to and,
+/// optionally, the scenarios to render:
 ///
 ///     TEST_RUNNER_DAYLIGHT_RENDER_DIR=/path/to/folder \
 ///     TEST_RUNNER_DAYLIGHT_RENDER_SCENARIOS=macFound,away xcodebuild test … \
@@ -34,6 +35,67 @@ struct ScreenRenders {
     @Test(arguments: renderedScenarios, Variant.allCases)
     func render(_ scenario: Scenario, _ variant: Variant) async throws {
         let folder = try #require(renderFolder)
+        let shown = try await show(scenario, variant)
+        defer { shown.close() }
+        try shown.picture().write(to: folder.appending(path: "\(scenario.rawValue)-\(variant.rawValue).png"))
+    }
+
+    /// A screen on a 375-point iPhone, the narrowest Daylight runs on.
+    struct Narrow: Sendable, CustomTestStringConvertible {
+        let scenario: Scenario
+        let variant: Variant
+        /// Scrolled to its end, where the bar at the top stays put.
+        let scrolledToEnd: Bool
+
+        var name: String { "\(scenario.rawValue)-375-\(variant.rawValue)\(scrolledToEnd ? "-end" : "")" }
+        var testDescription: String { name }
+    }
+
+    /// Enter Address with the keyboard up, and Pair's steps at a large text
+    /// size, with as much room as iPhone SE has: 375 points wide, and as
+    /// tall between this iPhone's status bar and its keyboard or home
+    /// indicator as SE is between its own.
+    @Test(arguments: [
+        Narrow(scenario: .enterAddress, variant: .light, scrolledToEnd: false),
+        Narrow(scenario: .enterAddress, variant: .light, scrolledToEnd: true),
+        Narrow(scenario: .enterAddress, variant: .largeText, scrolledToEnd: false),
+        Narrow(scenario: .enterAddress, variant: .largeText, scrolledToEnd: true),
+        Narrow(scenario: .pairStart, variant: .largeText, scrolledToEnd: true),
+        Narrow(scenario: .pairPIN, variant: .largeText, scrolledToEnd: true),
+    ].filter { renderedScenarios.contains($0.scenario) })
+    func renderOnA375PointIPhone(_ narrow: Narrow) async throws {
+        let folder = try #require(renderFolder)
+        let screen = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene).screen.bounds
+        // As wide as SE, then as tall as gives SE's room, which depends on
+        // the keyboard this iPhone shows each time.
+        var frame = CGRect(x: 0, y: 0, width: SE.width, height: screen.height)
+        for attempt in 1...4 {
+            let shown = try await show(narrow.scenario, narrow.variant, frame: frame)
+            let keyboard = shown.keyboardFrame
+            let room = SE.height - SE.statusBar - (keyboard == nil ? 0 : SE.keyboard)
+            let roomHere = (keyboard?.minY ?? shown.safeArea.maxY) - shown.safeArea.minY
+            if abs(roomHere - room) < 1 {
+                defer { shown.close() }
+                if narrow.scrolledToEnd {
+                    scrollToEnd(in: shown.window)
+                    try await Task.sleep(for: .seconds(0.5))
+                }
+                try shown.picture().write(to: folder.appending(path: "\(narrow.name).png"))
+                return
+            }
+            shown.close()
+            guard attempt < 4 else {
+                Issue.record("\(narrow.name) has \(roomHere) points of room, not SE's \(room)")
+                return
+            }
+            let height = frame.height + room - roomHere
+            frame = CGRect(x: 0, y: screen.maxY - height, width: SE.width, height: height)
+        }
+    }
+
+    /// Shows `scenario`'s screen in a window of its own, filling this
+    /// iPhone's screen or `frame`, until it's closed.
+    private func show(_ scenario: Scenario, _ variant: Variant, frame: CGRect? = nil) async throws -> Shown {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         // Each screen starts upright. On iPhone the desktop turns itself.
         await turnUpright(scene)
@@ -41,6 +103,9 @@ struct ScreenRenders {
         await ready.value
 
         let window = UIWindow(windowScene: scene)
+        if let frame {
+            window.frame = frame
+        }
         // Outside the app's SwiftUI scene, the phase would read as
         // background, which ends a connection.
         let root = RootView(model: model, navigation: scenario.makeNavigation())
@@ -52,56 +117,31 @@ struct ScreenRenders {
             window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
         }
         window.makeKeyAndVisible()
-        // Follows the keyboard from now on.
-        let keyboard = host.view.keyboardLayoutGuide
-        defer {
-            window.isHidden = true
-            // The desktop holds landscape; the next screen may not.
-            OrientationLock.shared.release()
-        }
+        let shown = Shown(scene: scene, window: window, view: host.view)
         // Long enough for SwiftUI to present covers and alerts, and for the
         // desktop to turn. Not a test: nothing waits on this but the picture.
         try await Task.sleep(for: .seconds(1.5))
+        return shown
+    }
 
-        // With the windows over it, which show the keyboard's accessory.
-        let windowsAbove = scene.windows.filter { !$0.isHidden && $0.windowLevel > window.windowLevel }
-            .sorted { $0.windowLevel < $1.windowLevel }
-        let keyboardFrame = upKeyboard(keyboard, in: host.view, of: window)
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.frame, afterScreenUpdates: true)
-            if let keyboardFrame {
-                drawKeyboardStandIn(in: keyboardFrame, traits: window.traitCollection)
-            }
-            for each in windowsAbove {
-                each.drawHierarchy(in: each.frame, afterScreenUpdates: true)
+    /// iPhone SE, the shortest 375-point iPhone: its screen, its status bar,
+    /// and its keyboard with suggestions, in points.
+    private enum SE {
+        static let width: CGFloat = 375
+        static let height: CGFloat = 667
+        static let statusBar: CGFloat = 20
+        static let keyboard: CGFloat = 260
+    }
+
+    /// Scrolls each scroll view in `view` that has more to show to its end.
+    private func scrollToEnd(in view: UIView) {
+        if let scrollView = view as? UIScrollView {
+            let end = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
+            if end > -scrollView.adjustedContentInset.top {
+                scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: end), animated: false)
             }
         }
-        let png = try #require(image.pngData())
-        try png.write(to: folder.appending(path: "\(scenario.rawValue)-\(variant.rawValue).png"))
-    }
-
-    /// Where the keyboard is in `window`, if it's up: across the window's
-    /// width at its bottom, and taller than the bottom of the safe area,
-    /// which the guide follows while it's down. A frame left from before
-    /// the screen turned fits none of that.
-    private func upKeyboard(_ keyboard: UIKeyboardLayoutGuide, in view: UIView, of window: UIWindow) -> CGRect? {
-        let frame = view.convert(keyboard.layoutFrame, to: window)
-        let isUp = abs(frame.width - window.bounds.width) < 1 && abs(frame.maxY - window.bounds.maxY) < 1
-            && frame.height > view.safeAreaInsets.bottom + 1
-        return isUp ? frame : nil
-    }
-
-    /// iOS draws the keyboard in another process, so a render can't show
-    /// it. This marks where it is, in the keyboard's grey.
-    private func drawKeyboardStandIn(in frame: CGRect, traits: UITraitCollection) {
-        UIColor.systemGray4.resolvedColor(with: traits).setFill()
-        UIRectFill(frame)
-        let label = NSAttributedString(string: "Keyboard", attributes: [
-            .font: UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits),
-            .foregroundColor: UIColor.secondaryLabel.resolvedColor(with: traits),
-        ])
-        let size = label.size()
-        label.draw(at: CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
+        view.subviews.forEach(scrollToEnd)
     }
 
     /// Turns the scene upright, if it isn't, and waits up to two seconds
@@ -113,5 +153,84 @@ struct ScreenRenders {
             try? await Task.sleep(for: .milliseconds(50))
         }
         try? await Task.sleep(for: .milliseconds(500))
+    }
+}
+
+/// A screen in a window of its own.
+@MainActor
+private struct Shown {
+    let scene: UIWindowScene
+    let window: UIWindow
+    let view: UIView
+    /// Follows the keyboard from when the screen is shown.
+    private let keyboard: UIKeyboardLayoutGuide
+
+    init(scene: UIWindowScene, window: UIWindow, view: UIView) {
+        self.scene = scene
+        self.window = window
+        self.view = view
+        keyboard = view.keyboardLayoutGuide
+    }
+
+    /// The safe area of the screen on top, such as Pair over Macs, in the
+    /// window's coordinates. It keeps clear of the status bar even where
+    /// the window doesn't reach it.
+    var safeArea: CGRect {
+        var controller = window.rootViewController
+        while let presented = controller?.presentedViewController {
+            controller = presented
+        }
+        let screen = controller?.view ?? view
+        return screen.convert(screen.bounds.inset(by: screen.safeAreaInsets), to: window)
+    }
+
+    func close() {
+        window.isHidden = true
+        // The desktop holds landscape; the next screen may not.
+        OrientationLock.shared.release()
+    }
+
+    /// Where the keyboard is in the window, if it's up: across the window's
+    /// width at its bottom, and taller than the bottom of the safe area,
+    /// which the guide follows while it's down. A frame left from before
+    /// the screen turned fits none of that.
+    var keyboardFrame: CGRect? {
+        let frame = view.convert(keyboard.layoutFrame, to: window)
+        let isUp = abs(frame.width - window.bounds.width) < 1 && abs(frame.maxY - window.bounds.maxY) < 1
+            && frame.height > view.safeAreaInsets.bottom + 1
+        return isUp ? frame : nil
+    }
+
+    /// The window as a PNG, with the windows over it, which show the
+    /// keyboard's accessory.
+    func picture() throws -> Data {
+        let windowsAbove = scene.windows.filter { !$0.isHidden && $0.windowLevel > window.windowLevel }
+            .sorted { $0.windowLevel < $1.windowLevel }
+        let keyboardFrame = keyboardFrame
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            if let keyboardFrame {
+                drawKeyboardStandIn(in: keyboardFrame)
+            }
+            for each in windowsAbove {
+                let frame = each.frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
+                each.drawHierarchy(in: frame, afterScreenUpdates: true)
+            }
+        }
+        return try #require(image.pngData())
+    }
+
+    /// iOS draws the keyboard in another process, so a render can't show
+    /// it. This marks where it is, in the keyboard's grey.
+    private func drawKeyboardStandIn(in frame: CGRect) {
+        let traits = window.traitCollection
+        UIColor.systemGray4.resolvedColor(with: traits).setFill()
+        UIRectFill(frame)
+        let label = NSAttributedString(string: "Keyboard", attributes: [
+            .font: UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits),
+            .foregroundColor: UIColor.secondaryLabel.resolvedColor(with: traits),
+        ])
+        let size = label.size()
+        label.draw(at: CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
     }
 }
