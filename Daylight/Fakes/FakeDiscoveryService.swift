@@ -34,9 +34,8 @@ final class FakeDiscoveryService: DiscoveryService {
     func find(at address: String) async throws -> NearbyMac {
         lookups.append(address)
         if lookupWaits { try await suspendUntilCancelled() }
-        guard current != .localNetworkDenied, let mac = macsAtAddresses[address] else {
-            throw AddressFailure.noAnswer
-        }
+        guard current != .localNetworkDenied else { throw LocalNetworkDenied() }
+        guard let mac = macsAtAddresses[address] else { throw AddressFailure.noAnswer }
         // Reported with the others from now on, as the real service does.
         var macs: [NearbyMac] = []
         if case .found(let found) = current { macs = found }

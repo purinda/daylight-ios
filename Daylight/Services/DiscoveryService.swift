@@ -12,6 +12,10 @@ enum AddressFailure: Error, Equatable, Sendable {
     case noAnswer
 }
 
+/// iOS denied Local Network access, so nothing on this network can be
+/// reached. Macs explains it, rather than an alert about one Mac.
+struct LocalNetworkDenied: Error, Equatable, Sendable {}
+
 /// Finds Macs that are hosting on this network, with Bonjour, or at an
 /// address for a Mac that doesn't advertise itself.
 @MainActor
@@ -25,7 +29,7 @@ protocol DiscoveryService: AnyObject {
 
     /// Asks what answers at `address`, a host name or IP address, for the
     /// Mac hosting there. From then on, that Mac is reported with the others
-    /// while looking. Throws `AddressFailure`, or `CancellationError` when
-    /// cancelled.
+    /// while looking. Throws `AddressFailure`, `LocalNetworkDenied`, or
+    /// `CancellationError` when cancelled.
     func find(at address: String) async throws -> NearbyMac
 }

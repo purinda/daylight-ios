@@ -1,7 +1,8 @@
 /// Why pairing didn't finish (section 4.2). Where the protocol can't tell
 /// two cases apart, the service reports the one they share a message with.
 /// DaylightPairing's `PairingError` maps onto these one for one, except
-/// that `noHost` and `unreachable` are both `notAnswering`.
+/// that `noHost` and `unreachable` are both `notAnswering`, and
+/// `localNetworkDenied` is `LocalNetworkDenied`.
 enum PairingFailure: Error, Equatable, Sendable {
     /// The Mac's owner chose Decline.
     case declined
@@ -42,8 +43,9 @@ protocol PairingService: AnyObject {
     /// Sends `request` to its Mac and waits for the Mac's owner to answer.
     /// Returns once the owner has entered the PIN and accepted, with the
     /// pairing saved in place of any earlier pairing with the same Mac.
-    /// Throws `PairingFailure`, `.expired` once the request runs out, or
-    /// `CancellationError` when cancelled, which withdraws the request.
+    /// Throws `PairingFailure`, `.expired` once the request runs out,
+    /// `LocalNetworkDenied`, or `CancellationError` when cancelled, which
+    /// withdraws the request.
     func pair(_ request: PairingRequest) async throws -> PairedMac
 
     /// Removes the pairing from this device. The Mac keeps its record of

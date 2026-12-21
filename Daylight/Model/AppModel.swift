@@ -308,6 +308,9 @@ final class AppModel {
                 self?.lookupFinished(address, found: mac)
             } catch is CancellationError {
                 return
+            } catch is LocalNetworkDenied {
+                guard self?.pairingStep == .address(.lookingUp(address)) else { return }
+                self?.localNetworkDenied()
             } catch {
                 self?.lookupFinished(address, found: nil)
             }
@@ -383,6 +386,9 @@ final class AppModel {
                 self?.pairingFinished(request, failure: nil)
             } catch is CancellationError {
                 return
+            } catch is LocalNetworkDenied {
+                guard self?.pairingStep == .pin(request) else { return }
+                self?.localNetworkDenied()
             } catch {
                 self?.pairingFinished(request, failure: error as? PairingFailure ?? .notAnswering)
             }
@@ -403,6 +409,13 @@ final class AppModel {
             pairs = pairing.pairedMacs
             pairingStep = .paired(request.mac)
         }
+    }
+
+    /// Local Network access was denied while pairing or looking up an
+    /// address: Pair closes, and Macs explains it instead of an alert.
+    private func localNetworkDenied() {
+        closePairing()
+        apply(DiscoveryUpdate.localNetworkDenied)
     }
 
     private func stopPairingWork() {

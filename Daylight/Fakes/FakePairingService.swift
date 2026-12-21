@@ -11,6 +11,8 @@ final class FakePairingService: PairingService {
         /// The Mac's owner accepts after a while, for interactive previews.
         case acceptAfter(Duration)
         case fail(PairingFailure)
+        /// iOS denied Local Network access.
+        case localNetworkDenied
         /// No answer, until cancelled.
         case wait
     }
@@ -57,6 +59,8 @@ final class FakePairingService: PairingService {
             try await Task.sleep(for: delay)
         case .fail(let failure):
             throw failure
+        case .localNetworkDenied:
+            throw LocalNetworkDenied()
         case .wait:
             try await suspendUntilCancelled()
         }

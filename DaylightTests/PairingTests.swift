@@ -100,6 +100,19 @@ struct PairingTests {
         #expect(harness.model.pairingStep == .paired(studio))
     }
 
+    @Test func showsLocalNetworkInsteadOfAnAlertWhenPairingIsDeniedIt() async {
+        let harness = Harness(nearby: .found([studio]), pairingOutcome: .localNetworkDenied)
+        harness.model.becameActive()
+        harness.model.startPairing(studio.id)
+        harness.model.continuePairing()
+        let pinTimer = harness.model.pinTimer
+        await harness.model.pairingTask?.value
+        #expect(harness.model.pairingStep == nil)
+        #expect(harness.model.pairingAlert == nil)
+        #expect(pinTimer?.isCancelled == true)
+        #expect(harness.model.macs.network == .localNetworkOff)
+    }
+
     @Test func cancelStopsWaitingForTheMacWithNoAlert() async {
         let harness = Harness(nearby: .found([studio]), pairingOutcome: .wait)
         harness.model.becameActive()
@@ -195,6 +208,18 @@ struct EnterAddressTests {
         harness.model.dismissAddressAlert()
         #expect(harness.model.pairingStep == .address(.editing))
         #expect(harness.model.addressAlert == nil)
+    }
+
+    @Test func showsLocalNetworkInsteadOfNoMacFoundWhenLookingUpIsDeniedIt() async {
+        let harness = Harness(nearby: .found([]), macsAtAddresses: [address: studio])
+        harness.model.becameActive()
+        harness.model.enterAddress()
+        harness.discovery.report(.localNetworkDenied)
+        harness.model.findMac(at: address)
+        await harness.model.lookupTask?.value
+        #expect(harness.model.pairingStep == nil)
+        #expect(harness.model.addressAlert == nil)
+        #expect(harness.model.macs.network == .localNetworkOff)
     }
 
     @Test func needsAnAddress() {
