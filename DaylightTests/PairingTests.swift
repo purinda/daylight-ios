@@ -141,7 +141,7 @@ struct PairingTests {
         #expect(harness.model.connection == .connecting(.studio))
         await harness.model.connectTask?.value
         #expect(harness.model.connection == .connected(.studio))
-        #expect(harness.connections.routes == [.local(studio)])
+        #expect(harness.connections.routes == [.local(studio.proved)])
     }
 
     @Test func forgettingRemovesOnlyThisDevicesPairing() {
@@ -192,7 +192,7 @@ struct EnterAddressTests {
         #expect(harness.model.pairingStep == .paired(studio))
         harness.model.connectAfterPairing()
         await harness.model.connectTask?.value
-        #expect(harness.connections.routes == [.local(studio)])
+        #expect(harness.connections.routes == [.local(studio.proved)])
     }
 
     @Test func saysWhenNothingAnswersAtTheAddress() async {

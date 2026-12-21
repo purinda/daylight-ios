@@ -16,7 +16,7 @@ struct ConnectionTests {
         #expect(harness.model.connection == .connecting(.studio))
         await harness.model.connectTask?.value
         #expect(harness.model.connection == .connected(.studio))
-        #expect(harness.connections.routes == [.local(studio)])
+        #expect(harness.connections.routes == [.local(studio.proved)])
     }
 
     @Test func connectsOverTheInternetToAnAccountMacThatIsNotHere() async {
@@ -128,7 +128,7 @@ struct ConnectionTests {
         await harness.model.connectTask?.value
         #expect(harness.model.connection == .connected(.studio))
         harness.model.connect(to: air.id)
-        #expect(harness.connections.routes == [.local(studio)])
+        #expect(harness.connections.routes == [.local(studio.proved)])
     }
 
     @Test func aSessionThatEndsSaysWhyAndCanReconnect() async {

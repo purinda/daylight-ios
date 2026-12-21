@@ -23,6 +23,10 @@ final class FakePairingService: PairingService {
     /// Whether this device can't make a PIN, as when it has no random
     /// bytes.
     var cannotMakePIN = false
+    /// Paired Macs that removed this device, so they can't prove the
+    /// pairing. Pairing with one again replaces the pairing, and it proves
+    /// it again.
+    var removedThisDevice: Set<MacID> = []
     /// The requests sent to Macs, as the Macs received them.
     private(set) var requests: [PairingRequest] = []
     private(set) var forgotten: [MacID] = []
@@ -65,9 +69,22 @@ final class FakePairingService: PairingService {
             try await suspendUntilCancelled()
         }
         let paired = PairedMac(id: mac.id, name: mac.name)
-        pairedMacs.removeAll { $0.id == mac.id }
-        pairedMacs.append(paired)
+        save(paired)
+        removedThisDevice.remove(mac.id)
         return paired
+    }
+
+    /// Whether a Mac proves it's a paired Mac, as DaylightPairing's check
+    /// over a connection pinned to the Mac's certificate does.
+    func proves(_ mac: MacID) -> Bool {
+        pairedMacs.contains { $0.id == mac } && !removedThisDevice.contains(mac)
+    }
+
+    /// Saves a pairing in place of the stored one, as a check that found
+    /// the Mac does with the Mac's name as it is now.
+    func save(_ mac: PairedMac) {
+        pairedMacs.removeAll { $0.id == mac.id }
+        pairedMacs.append(mac)
     }
 
     func forget(_ mac: MacID) {

@@ -39,9 +39,9 @@ struct Harness {
          pointerMode: PointerMode = .trackpad,
          playsSound: Bool = true,
          waits: Waits = []) {
-        discovery = FakeDiscoveryService(nearby, macsAtAddresses: macsAtAddresses)
         pairing = FakePairingService(pairs, outcome: pairingOutcome, pins: [Harness.pin, Harness.nextPIN],
                                      now: { Harness.now })
+        discovery = FakeDiscoveryService(nearby, macsAtAddresses: macsAtAddresses, pairing: pairing)
         account = FakeAccountService(signedIn: signedIn, macs: accountMacs)
         connections = FakeConnectionService(outcome: connectionOutcome)
         preferences = FakePreferences(hasSeenWelcome: seenWelcome)
@@ -71,6 +71,16 @@ final class SleepLog {
 
     func record(_ duration: Duration) {
         durations.append(duration)
+    }
+}
+
+extension NearbyMac {
+    /// The Mac as discovery reports it once it has proved it's a paired
+    /// Mac.
+    var proved: NearbyMac {
+        var mac = self
+        mac.isPaired = true
+        return mac
     }
 }
 

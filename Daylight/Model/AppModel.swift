@@ -207,6 +207,8 @@ final class AppModel {
         case .found(let macs):
             nearby.localNetworkDenied = false
             nearby.macs = macs
+            // A check that found a paired Mac saved its name as it is now.
+            pairs = pairing.pairedMacs
         case .localNetworkDenied:
             nearby.localNetworkDenied = true
             nearby.macs = []
@@ -422,6 +424,11 @@ final class AppModel {
             pairingStep = .failed(request, failure, at: timing.now())
         } else {
             pairs = pairing.pairedMacs
+            // Pairing proved the Mac over the pinned connection, as
+            // discovery reports it from now on.
+            if let index = nearby.macs.firstIndex(where: { $0.id == request.mac.id }) {
+                nearby.macs[index].isPaired = true
+            }
             pairingStep = .paired(request.mac)
         }
     }
@@ -450,8 +457,8 @@ final class AppModel {
     var pairedMacs: [MacSummary] {
         pairs.compactMap { summary(of: $0.id) }
             .sorted { first, second in
-                let firstIsHere = nearbyMac(first.id) != nil
-                let secondIsHere = nearbyMac(second.id) != nil
+                let firstIsHere = pairedNearbyMac(first.id) != nil
+                let secondIsHere = pairedNearbyMac(second.id) != nil
                 return firstIsHere != secondIsHere
                     ? firstIsHere
                     : MacsList.precedes((first.name, first.id), (second.name, second.id))
@@ -596,8 +603,15 @@ final class AppModel {
 
     // MARK: Finding a Mac
 
+    /// A Mac on this network, whether or not it proved it's paired.
     private func nearbyMac(_ id: MacID) -> NearbyMac? {
         nearby.localNetworkDenied ? nil : nearby.macs.first { $0.id == id }
+    }
+
+    /// A paired Mac on this network that proved it's that Mac.
+    private func pairedNearbyMac(_ id: MacID) -> NearbyMac? {
+        guard let mac = nearbyMac(id), mac.isPaired, pairs.contains(where: { $0.id == id }) else { return nil }
+        return mac
     }
 
     private func accountMac(_ id: MacID) -> AccountMac? {
@@ -606,13 +620,13 @@ final class AppModel {
     }
 
     private func route(to id: MacID) -> ConnectionRoute? {
-        if let mac = nearbyMac(id) { return .local(mac) }
+        if let mac = pairedNearbyMac(id) { return .local(mac) }
         if let mac = accountMac(id), mac.isOnline { return .internet(mac) }
         return nil
     }
 
     private func summary(of id: MacID) -> MacSummary? {
-        if let mac = nearbyMac(id) { return MacSummary(id: id, name: mac.name, hostName: mac.hostName) }
+        if let mac = pairedNearbyMac(id) { return MacSummary(id: id, name: mac.name, hostName: mac.hostName) }
         if let mac = accountMac(id) { return MacSummary(id: id, name: mac.name) }
         if let mac = pairs.first(where: { $0.id == id }) { return MacSummary(id: id, name: mac.name) }
         return nil

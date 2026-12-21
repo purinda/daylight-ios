@@ -3,8 +3,10 @@ import Testing
 
 /// The rules for what Macs shows, from the boards and sections 4.1–4.6.
 struct MacsListTests {
-    private let studio = SampleMacs.studio
-    private let air = SampleMacs.air
+    // As discovery reports them once they prove they're paired. They count
+    // as paired only while this device keeps the pairing.
+    private let studio = SampleMacs.studio.proved
+    private let air = SampleMacs.air.proved
     private let pairedStudio = SampleMacs.pairedStudio
     private let pairedAir = SampleMacs.pairedAir
     /// Looked for the whole search time.
@@ -32,6 +34,21 @@ struct MacsListTests {
         #expect(macs.network == .macs([.air(.notPaired(hostName: "macbook-air.local")), .studio(.online)]))
         #expect(!macs.isLookingOnly)
         #expect(!macs.isEmpty)
+    }
+
+    @Test func listsAMacThatDoesNotProveItsPairingAsOneToPairWith() {
+        // A host that claims Studio Mac's ID without proving it, as a Mac
+        // that removed this device does. The pairing is listed apart.
+        let claimant = SampleMacs.studio
+        let macs = list(nearby: Nearby(macs: [claimant], searchedLongEnough: true), pairs: [pairedStudio])
+        #expect(macs.network == .macs([.studio(.notPaired(hostName: "studio.local"))]))
+        #expect(macs.otherPaired == [.studio(.notOnThisNetwork)])
+        #expect(macs.isLarge(.studio(.notPaired(hostName: "studio.local"))))
+        #expect(!macs.isLarge(.studio(.notOnThisNetwork)))
+
+        let signedIn = list(nearby: Nearby(macs: [claimant], searchedLongEnough: true), pairs: [pairedStudio],
+                            account: .signedIn, accountMacs: .loaded([SampleMacs.onAccount(claimant)]))
+        #expect(signedIn.account == .macs([.studio(.online)], footnote: .overTheInternet))
     }
 
     @Test func listsAMacOnBothListsOnceUnderOnThisNetwork() {

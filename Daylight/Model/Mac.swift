@@ -19,6 +19,12 @@ struct NearbyMac: Identifiable, Hashable, Sendable {
     var name: String
     /// The Mac's local host name, such as studio.local.
     var hostName: String
+    /// Whether the Mac proved, over a connection pinned to the certificate
+    /// this device paired with, that it's that paired Mac. Only then is it
+    /// listed as paired. A host that claims a paired Mac's ID without
+    /// proving it, such as a Mac that removed this device, is listed as one
+    /// to pair with.
+    var isPaired = false
 }
 
 /// A Mac this device is paired with.

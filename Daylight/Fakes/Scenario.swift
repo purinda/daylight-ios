@@ -129,10 +129,10 @@ enum Scenario: String, CaseIterable, Sendable {
     @MainActor
     func prepare() -> (model: AppModel, ready: Task<Void, Never>) {
         let setup = setup
-        let discovery = FakeDiscoveryService(setup.nearby, macsAtAddresses: setup.macsAtAddresses)
         // The demo shows a new PIN on each Try Again, as the app does.
         let pairing = FakePairingService(setup.pairs, outcome: setup.pairing,
                                          pins: self == .demo ? SampleMacs.demoPINs : [SampleMacs.pin])
+        let discovery = FakeDiscoveryService(setup.nearby, macsAtAddresses: setup.macsAtAddresses, pairing: pairing)
         let account = FakeAccountService(signedIn: setup.signedIn, macs: setup.accountMacs)
         let connections = FakeConnectionService(outcome: setup.connection)
         let preferences: any Preferences

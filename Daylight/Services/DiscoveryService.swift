@@ -1,6 +1,13 @@
 /// A change in what the app can see on this network.
 enum DiscoveryUpdate: Equatable, Sendable {
-    /// The Macs hosting on this network now.
+    /// The Macs hosting on this network now. A Mac is reported as paired
+    /// only once it has proved it over a connection pinned to its
+    /// certificate: each Bonjour host is checked against this device's
+    /// pairings with DaylightPairing's `PairedHostCheck.find(among:at:)`. A
+    /// Mac just paired is reported as paired, since pairing proved it.
+    /// Before reporting a Mac a check found, the service saves the pairing
+    /// the check returned in place of the stored one, keyed by host ID, so
+    /// the Mac's name and address follow it.
     case found([NearbyMac])
     /// iOS denied Local Network access, so the app can't look.
     case localNetworkDenied

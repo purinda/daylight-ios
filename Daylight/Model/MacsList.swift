@@ -107,7 +107,12 @@ struct MacsList: Equatable, Sendable {
     init(nearby: Nearby, pairs: [PairedMac], account status: AccountStatus, accountMacs: AccountMacs) {
         let paired = Set(pairs.map(\.id))
         let nearbyMacs = nearby.localNetworkDenied ? [] : nearby.macs
-        let nearbyIDs = Set(nearbyMacs.map(\.id))
+        // A Mac on this network is listed as paired only once it has proved
+        // it, and only while this device keeps the pairing. One that claims
+        // a paired Mac's ID without proving it is listed as one to pair
+        // with, and the pairing is listed apart from it.
+        let isPaired = { (mac: NearbyMac) in mac.isPaired && paired.contains(mac.id) }
+        let nearbyIDs = Set(nearbyMacs.filter(isPaired).map(\.id))
 
         if nearby.localNetworkDenied {
             network = .localNetworkOff
@@ -116,7 +121,7 @@ struct MacsList: Equatable, Sendable {
                 .sorted { Self.precedes(($0.name, $0.id), ($1.name, $1.id)) }
                 .map { mac in
                     MacCard(id: mac.id, name: mac.name,
-                            status: paired.contains(mac.id) ? .online : .notPaired(hostName: mac.hostName))
+                            status: isPaired(mac) ? .online : .notPaired(hostName: mac.hostName))
                 })
         } else {
             network = nearby.searchedLongEnough ? .noneFound : .looking
@@ -175,7 +180,7 @@ struct MacsList: Equatable, Sendable {
     /// small picture.
     func isLarge(_ card: MacCard) -> Bool {
         if case .macs(let cards) = network {
-            return cards.contains { $0.id == card.id }
+            return cards.contains(card)
         }
         guard case .macs(let cards, _) = account, cards.contains(where: { $0.id == card.id }) else { return false }
         return card.status == .online
