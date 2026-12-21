@@ -12,8 +12,11 @@ final class FakeDiscoveryService: DiscoveryService {
     var macsAtRememberedAddresses: [NearbyMac] = []
     /// Whether a lookup at an address waits until cancelled.
     var lookupWaits = false
-    /// Whether the checks at remembered addresses wait until cancelled.
-    var checksWait = false
+    /// Paired Macs whose checks at remembered addresses take their time: in
+    /// each round, they return only on `returnChecksThatWait()`, as when a
+    /// Mac that doesn't answer has yet to time out. The round's other
+    /// checks return at once.
+    var checksThatWait: Set<MacID> = []
     /// The pairings a Mac proves itself against, as the real service checks
     /// each host against this device's pairings.
     private let pairing: FakePairingService
@@ -25,8 +28,14 @@ final class FakeDiscoveryService: DiscoveryService {
     /// How many rounds of checks have started, one per start and one per
     /// network change that may bring a Mac within reach.
     private(set) var checkRounds = 0
-    /// The paired Macs the last round found.
+    /// The paired Macs found at their remembered addresses, as reported:
+    /// those the last round found, with those the round under way has found
+    /// so far.
     private var foundAtRememberedAddresses: [NearbyMac] = []
+    /// The rounds waiting on checks in `checksThatWait`, by round.
+    private var waitingRounds: [Int: CheckedContinuation<Void, any Error>] = [:]
+    /// A test waiting for the latest round to wait on its checks.
+    private var whenChecksWait: CheckedContinuation<Void, any Error>?
     /// The path the network last reported while looking.
     private var path: NetworkPath?
     private var update: (@MainActor (DiscoveryUpdate) -> Void)?
@@ -84,27 +93,101 @@ final class FakeDiscoveryService: DiscoveryService {
         if path.shouldCheckAgain(after: previous) { startChecks() }
     }
 
+    /// Returns once the latest round has reported what its other checks
+    /// found and waits on those in `checksThatWait`, so a test can act
+    /// meanwhile. Throws `CancellationError` if cancelled first.
+    func untilChecksWait() async throws {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                if waitingRounds[checkRounds] != nil {
+                    continuation.resume()
+                } else if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                } else {
+                    precondition(whenChecksWait == nil, "One test waits for checks at a time.")
+                    whenChecksWait = continuation
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.resumeTestWaitingForChecks(throwing: CancellationError()) }
+        }
+    }
+
+    /// Lets the latest round's checks in `checksThatWait` return. Each finds
+    /// its Mac only if the Mac answers by then.
+    func returnChecksThatWait() {
+        waitingRounds.removeValue(forKey: checkRounds)?.resume()
+    }
+
     /// Starts a round of checks, cancelling the last one if it's running.
     private func startChecks() {
         checks?.cancel()
         checkRounds += 1
-        checks = Task { [weak self] in await self?.checkRememberedAddresses() }
+        let round = checkRounds
+        checks = Task { [weak self] in await self?.checkRememberedAddresses(round: round) }
     }
 
-    /// Lists the paired Macs that prove themselves at their remembered
-    /// addresses, once the checks return, in place of those the last round
-    /// found.
-    private func checkRememberedAddresses() async {
-        do {
-            if checksWait { try await suspendUntilCancelled() }
-        } catch {
-            return
+    /// A round of checks at remembered addresses, as the contract has it: a
+    /// paired Mac a check finds is reported as soon as its check returns,
+    /// and those the round didn't find are dropped once its last check has
+    /// returned. Cancelled, it reports nothing more.
+    private func checkRememberedAddresses(round: Int) async {
+        let slow = checksThatWait
+        var found: [NearbyMac] = []
+        // Reports the paired Macs that answer among the checks returning
+        // now, unless the round is cancelled.
+        func checksReturn(where returning: (NearbyMac) -> Bool) -> Bool {
+            for mac in macsAtRememberedAddresses.map(checked) where mac.isPaired && returning(mac) {
+                guard !Task.isCancelled else { return false }
+                found.append(mac)
+                reportFound(mac)
+            }
+            return !Task.isCancelled
         }
-        let found = macsAtRememberedAddresses.map(checked).filter(\.isPaired)
-        guard !Task.isCancelled, found != foundAtRememberedAddresses else { return }
+        guard checksReturn(where: { !slow.contains($0.id) }) else { return }
+        if !slow.isEmpty {
+            do { try await waitOnChecks(round) } catch { return }
+            guard checksReturn(where: { slow.contains($0.id) }) else { return }
+        }
+        // The round ends, and the Macs it didn't find are dropped.
+        guard found != foundAtRememberedAddresses else { return }
         foundAtRememberedAddresses = found
         // Nothing found at all, once something was, is a change too.
         update?(latest ?? .found([]))
+    }
+
+    /// Reports a paired Mac a check found, with the others, unless it's
+    /// reported as it is already.
+    private func reportFound(_ mac: NearbyMac) {
+        if let index = foundAtRememberedAddresses.firstIndex(where: { $0.id == mac.id }) {
+            guard foundAtRememberedAddresses[index] != mac else { return }
+            foundAtRememberedAddresses[index] = mac
+        } else {
+            foundAtRememberedAddresses.append(mac)
+        }
+        if let latest { update?(latest) }
+    }
+
+    /// Waits until `returnChecksThatWait()`, or throws `CancellationError`
+    /// once the round is cancelled.
+    private func waitOnChecks(_ round: Int) async throws {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                guard !Task.isCancelled else { return continuation.resume(throwing: CancellationError()) }
+                waitingRounds[round] = continuation
+                if round == checkRounds { resumeTestWaitingForChecks() }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.waitingRounds.removeValue(forKey: round)?.resume(throwing: CancellationError())
+            }
+        }
+    }
+
+    private func resumeTestWaitingForChecks(throwing error: (any Error)? = nil) {
+        guard let waiter = whenChecksWait else { return }
+        whenChecksWait = nil
+        if let error { waiter.resume(throwing: error) } else { waiter.resume() }
     }
 
     /// What looking has found: what Bonjour finds, with the paired Macs

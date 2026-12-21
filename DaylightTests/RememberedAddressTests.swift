@@ -4,10 +4,14 @@ import Testing
 /// Paired Macs found at the address each was last found at, as well as
 /// with Bonjour, while Macs is on screen.
 @MainActor
+@Suite(.timeLimit(.minutes(1)))
 struct RememberedAddressTests {
     /// Studio Mac at the address it was last found at, with Show on Local
     /// Network off, so Bonjour doesn't find it.
     private let studio = SampleMacs.studioAtAddress
+    /// MacBook Air at the address it was last found at, which Bonjour
+    /// doesn't find either.
+    private let air = NearbyMac(id: SampleMacs.airID, name: "MacBook Air", hostName: "192.168.1.21")
 
     @Test func listsAPairedMacAtItsLastAddressOnceItsCheckReturns() async {
         let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio])
@@ -46,7 +50,7 @@ struct RememberedAddressTests {
     @Test func stopsCheckingWhenMacsGoesAwayAndChecksAgainWhenItIsBack() async {
         let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio])
         harness.discovery.macsAtRememberedAddresses = [studio]
-        harness.discovery.checksWait = true
+        harness.discovery.checksThatWait = [studio.id]
         harness.model.becameActive()
         let checks = harness.discovery.checks
         harness.model.movedToBackground()
@@ -54,7 +58,7 @@ struct RememberedAddressTests {
         await checks?.value
         #expect(harness.model.macs.network == .looking)
 
-        harness.discovery.checksWait = false
+        harness.discovery.checksThatWait = []
         harness.model.becameActive()
         await harness.discovery.checks?.value
         #expect(harness.model.macs.network == .macs([.studio(.online)]))
@@ -104,6 +108,67 @@ struct RememberedAddressTests {
         harness.discovery.networkChanged(to: Paths.wiFi)
         await harness.discovery.checks?.value
         #expect(harness.model.macs.network == .looking)
+    }
+
+    @Test func listsEachMacAsSoonAsItsCheckReturns() async throws {
+        let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio, SampleMacs.pairedAir])
+        harness.discovery.macsAtRememberedAddresses = [studio, air]
+        harness.discovery.checksThatWait = [air.id]
+        harness.model.becameActive()
+        try await harness.discovery.untilChecksWait()
+        #expect(harness.model.macs.network == .macs([.studio(.online)]))
+
+        harness.discovery.returnChecksThatWait()
+        await harness.discovery.checks?.value
+        #expect(harness.model.macs.network == .macs([.air(.online), .studio(.online)]))
+    }
+
+    @Test func keepsListingAMacUntilTheRoundThatDoesNotFindItEnds() async throws {
+        let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio])
+        harness.discovery.macsAtRememberedAddresses = [studio]
+        harness.model.becameActive()
+        harness.discovery.networkChanged(to: Paths.wiFi)
+        await harness.discovery.checks?.value
+        #expect(harness.model.macs.network == .macs([.studio(.online)]))
+
+        // On the office network, Studio Mac doesn't answer, and its check
+        // takes its time to give up.
+        harness.discovery.macsAtRememberedAddresses = []
+        harness.discovery.checksThatWait = [studio.id]
+        harness.discovery.networkChanged(to: Paths.otherWiFi)
+        try await harness.discovery.untilChecksWait()
+        #expect(harness.model.macs.network == .macs([.studio(.online)]))
+
+        harness.discovery.returnChecksThatWait()
+        await harness.discovery.checks?.value
+        #expect(harness.model.macs.network == .looking)
+    }
+
+    @Test func aRoundCancelledByANewerOneChangesNothing() async throws {
+        let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio, SampleMacs.pairedAir])
+        harness.discovery.macsAtRememberedAddresses = [studio]
+        harness.model.becameActive()
+        harness.discovery.networkChanged(to: Paths.wiFi)
+        await harness.discovery.checks?.value
+
+        // On the office network, MacBook Air answers and Studio Mac doesn't,
+        // and both checks take their time.
+        harness.discovery.macsAtRememberedAddresses = [air]
+        harness.discovery.checksThatWait = [studio.id, air.id]
+        harness.discovery.networkChanged(to: Paths.otherWiFi)
+        try await harness.discovery.untilChecksWait()
+        let cancelled = harness.discovery.checks
+
+        // The network changes again before that round ends.
+        harness.discovery.networkChanged(to: Paths.wiFiAndVPN)
+        #expect(cancelled?.isCancelled == true)
+        await cancelled?.value
+        try await harness.discovery.untilChecksWait()
+        #expect(harness.model.macs.network == .macs([.studio(.online)]))
+
+        harness.discovery.returnChecksThatWait()
+        await harness.discovery.checks?.value
+        #expect(harness.model.macs.network == .macs([.air(.online)]))
     }
 
     @Test func checksAgainOnlyOnChangesThatMayBringAMacWithinReach() async {
