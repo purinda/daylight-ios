@@ -1,0 +1,74 @@
+import Foundation
+
+/// Whether a desktop is open. Only one is open at a time (A7).
+enum ConnectionState: Equatable, Sendable {
+    case idle
+    /// "Connecting…", with Cancel.
+    case connecting(MacSummary)
+    /// The desktop is on screen.
+    case connected(MacSummary)
+}
+
+/// What Macs says when a connection fails or a session ends, from the
+/// design's table of endings and recovery (section 4.6).
+struct ConnectionAlert: Equatable, Sendable {
+    enum Reason: Equatable, Sendable {
+        case failed(ConnectionFailure)
+        case ended(SessionEnd)
+    }
+
+    /// The action an alert offers besides OK.
+    enum Retry: Equatable, Sendable {
+        case tryAgain
+        case reconnect
+    }
+
+    let mac: MacSummary
+    let reason: Reason
+    let device: DeviceKind
+
+    var title: String {
+        switch reason {
+        case .failed: String(localized: "Couldn’t connect to \(mac.name)")
+        case .ended(.lost): String(localized: "Connection lost")
+        case .ended(.background): String(localized: "Disconnected")
+        case .ended: String(localized: "Session ended")
+        }
+    }
+
+    var message: String {
+        let name = mac.name
+        let device = device.rawValue
+        switch reason {
+        case .failed(.notFound):
+            return String(localized: "Check that \(name) is still hosting and on the same Wi‑Fi as this \(device), then try again.")
+        case .failed(.notOnline), .ended(.hostStopped):
+            return String(localized: "Check that \(name) is hosting and both devices are online on the same account.")
+        case .failed(.busy):
+            return String(localized: "Another device is connected. Wait for it to disconnect and try again.")
+        case .failed(.blocked), .ended(.revoked):
+            return String(localized: "On \(name), open Paired Devices and check Allow Connections for this \(device).")
+        case .failed(.incompatible):
+            return String(localized: "Update Daylight on \(name) and this \(device), then try again.")
+        case .failed(.unsupported):
+            return String(localized: "\(name) can’t show this picture size or frame rate. Choose Automatic in Settings, then try again.")
+        case .failed(.noPath), .ended(.lost):
+            return String(localized: "Check that \(name) is still hosting. If the problem continues, try another network.")
+        case .ended(.endedByHost):
+            return String(localized: "\(name) ended the session.")
+        case .ended(.background):
+            return String(localized: "Daylight disconnected from \(name) while it was in the background.")
+        }
+    }
+
+    /// Try Again where trying again can help, Reconnect after a session
+    /// that may resume, or nothing when the Mac or its owner must act first.
+    var retry: Retry? {
+        switch reason {
+        case .failed(.notFound), .failed(.notOnline), .failed(.noPath): .tryAgain
+        case .failed: nil
+        case .ended(.endedByHost), .ended(.lost), .ended(.background): .reconnect
+        case .ended: nil
+        }
+    }
+}

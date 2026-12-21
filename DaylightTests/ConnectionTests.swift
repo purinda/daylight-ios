@@ -1,0 +1,172 @@
+import Testing
+@testable import Daylight
+
+/// Connecting, and what Macs says when a connection fails or a session ends
+/// (A7, A15, sections 4.3 and 4.6).
+@MainActor
+struct ConnectionTests {
+    private let studio = SampleMacs.studio
+    private let air = SampleMacs.air
+
+    @Test func connectsLocallyToAMacOnThisNetworkEvenWhenItIsOnTheAccount() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio], signedIn: true,
+                              accountMacs: .macs([SampleMacs.onAccount(studio)]))
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        #expect(harness.model.connection == .connecting(.studio))
+        await harness.model.connectTask?.value
+        #expect(harness.model.connection == .connected(.studio))
+        #expect(harness.connections.routes == [.local(studio)])
+    }
+
+    @Test func connectsOverTheInternetToAnAccountMacThatIsNotHere() async {
+        let harness = Harness(pairs: [SampleMacs.pairedAir], signedIn: true,
+                              accountMacs: .macs([SampleMacs.onAccount(air)]))
+        harness.model.becameActive()
+        harness.model.connect(to: air.id)
+        #expect(harness.model.connection == .connecting(.airOnAccount))
+        await harness.model.connectTask?.value
+        #expect(harness.model.connection == .connected(.airOnAccount))
+        #expect(harness.connections.routes == [.internet(SampleMacs.onAccount(air))])
+    }
+
+    @Test func explainsAPairedMacThatCannotBeReached() {
+        let signedOut = Harness(pairs: [SampleMacs.pairedAir])
+        signedOut.model.becameActive()
+        signedOut.model.connect(to: air.id)
+        #expect(signedOut.model.alert == ConnectionAlert(mac: .airOnAccount, reason: .failed(.notFound), device: .iPhone))
+        #expect(signedOut.model.connection == .idle)
+        #expect(signedOut.connections.routes.isEmpty)
+
+        let offline = Harness(pairs: [SampleMacs.pairedAir], signedIn: true,
+                              accountMacs: .macs([SampleMacs.onAccount(air, online: false)]))
+        offline.model.becameActive()
+        offline.model.connect(to: air.id)
+        #expect(offline.model.alert == ConnectionAlert(mac: .airOnAccount, reason: .failed(.notOnline), device: .iPhone))
+        #expect(offline.connections.routes.isEmpty)
+    }
+
+    @Test func connectsOnlyToPairedMacs() {
+        let harness = Harness(nearby: .found([studio]))
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        #expect(harness.model.connection == .idle)
+        #expect(harness.model.alert == nil)
+        #expect(harness.connections.routes.isEmpty)
+    }
+
+    @Test(arguments: [ConnectionFailure.notFound, .notOnline, .busy, .blocked, .incompatible, .unsupported, .noPath])
+    func showsWhyAConnectionFailed(_ failure: ConnectionFailure) async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio],
+                              connectionOutcome: .fail(failure))
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        #expect(harness.model.connection == .idle)
+        #expect(harness.model.alert == ConnectionAlert(mac: .studio, reason: .failed(failure), device: .iPhone))
+    }
+
+    @Test func tryAgainConnectsAgainAndOKDismisses() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio],
+                              connectionOutcome: .fail(.noPath))
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        #expect(harness.model.alert?.retry == .tryAgain)
+
+        harness.connections.outcome = .connect
+        harness.model.retryAfterAlert()
+        #expect(harness.model.alert == nil)
+        await harness.model.connectTask?.value
+        #expect(harness.model.connection == .connected(.studio))
+        #expect(harness.connections.routes.count == 2)
+
+        harness.model.disconnect()
+        harness.connections.outcome = .fail(.busy)
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        #expect(harness.model.alert?.retry == nil)
+        harness.model.retryAfterAlert()
+        #expect(harness.connections.routes.count == 3)
+        harness.model.dismissAlert()
+        #expect(harness.model.alert == nil)
+    }
+
+    @Test func cancelStopsConnectingWithoutAnAlert() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio], connectionOutcome: .wait)
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        let attempt = harness.model.connectTask
+        harness.model.cancelConnecting()
+        #expect(harness.model.connection == .idle)
+        await attempt?.value
+        #expect(attempt?.isCancelled == true)
+        #expect(harness.model.connection == .idle)
+        #expect(harness.model.alert == nil)
+    }
+
+    @Test func opensOneDesktopAtATime() async {
+        let harness = Harness(nearby: .found([studio, air]), pairs: [SampleMacs.pairedStudio, SampleMacs.pairedAir])
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        harness.model.connect(to: air.id)
+        await harness.model.connectTask?.value
+        #expect(harness.model.connection == .connected(.studio))
+        harness.model.connect(to: air.id)
+        #expect(harness.connections.routes == [.local(studio)])
+    }
+
+    @Test func aSessionThatEndsSaysWhyAndCanReconnect() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+
+        harness.connections.session?.end(.endedByHost)
+        #expect(harness.model.connection == .idle)
+        #expect(harness.model.alert == ConnectionAlert(mac: .studio, reason: .ended(.endedByHost), device: .iPhone))
+        #expect(harness.model.alert?.retry == .reconnect)
+
+        harness.model.retryAfterAlert()
+        await harness.model.connectTask?.value
+        #expect(harness.model.connection == .connected(.studio))
+    }
+
+    @Test func disconnectEndsTheSessionQuietly() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        let session = harness.connections.session
+
+        harness.model.disconnect()
+        #expect(session?.isOpen == false)
+        #expect(harness.model.connection == .idle)
+        #expect(harness.model.alert == nil)
+    }
+
+    @Test func movingToTheBackgroundEndsTheDesktop() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        let session = harness.connections.session
+
+        harness.model.movedToBackground()
+        #expect(session?.isOpen == false)
+        #expect(harness.model.connection == .idle)
+        #expect(harness.model.alert == ConnectionAlert(mac: .studio, reason: .ended(.background), device: .iPhone))
+        #expect(harness.model.alert?.retry == .reconnect)
+    }
+
+    @Test func movingToTheBackgroundWhileConnectingCancelsQuietly() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio], connectionOutcome: .wait)
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        let attempt = harness.model.connectTask
+        harness.model.movedToBackground()
+        await attempt?.value
+        #expect(harness.model.connection == .idle)
+        #expect(harness.model.alert == nil)
+    }
+}

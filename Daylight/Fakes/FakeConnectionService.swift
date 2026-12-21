@@ -1,0 +1,58 @@
+/// Connections that answer as they are told, for previews and tests. They
+/// never contact a Mac.
+@MainActor
+final class FakeConnectionService: ConnectionService {
+    /// How a connection attempt ends.
+    enum Outcome {
+        case connect
+        case fail(ConnectionFailure)
+        /// No answer, until cancelled.
+        case wait
+    }
+
+    var outcome: Outcome
+    private(set) var routes: [ConnectionRoute] = []
+    /// The session of the last connection made.
+    private(set) var session: FakeDesktopSession?
+
+    init(outcome: Outcome = .connect) {
+        self.outcome = outcome
+    }
+
+    func connect(_ route: ConnectionRoute,
+                 ended: @escaping @MainActor (SessionEnd) -> Void) async throws -> any DesktopSession {
+        routes.append(route)
+        switch outcome {
+        case .connect:
+            let session = FakeDesktopSession(ended: ended)
+            self.session = session
+            return session
+        case .fail(let failure):
+            throw failure
+        case .wait:
+            try await suspendUntilCancelled()
+        }
+    }
+}
+
+/// A desktop session that ends when told to.
+@MainActor
+final class FakeDesktopSession: DesktopSession {
+    private let ended: @MainActor (SessionEnd) -> Void
+    private(set) var isOpen = true
+
+    init(ended: @escaping @MainActor (SessionEnd) -> Void) {
+        self.ended = ended
+    }
+
+    func disconnect() {
+        isOpen = false
+    }
+
+    /// Ends the session from the Mac's side, as the connection would report.
+    func end(_ reason: SessionEnd) {
+        guard isOpen else { return }
+        isOpen = false
+        ended(reason)
+    }
+}

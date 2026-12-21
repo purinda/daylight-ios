@@ -1,0 +1,441 @@
+import Foundation
+import Observation
+
+/// The app's state, and the intents its screens send. Screens read the
+/// state and call these methods; the rules live here and in the types it
+/// builds, such as `MacsList`.
+@MainActor
+@Observable
+final class AppModel {
+    /// The device the app runs on, as the wording names it.
+    let device: DeviceKind
+
+    // MARK: Macs
+
+    private(set) var nearby = Nearby()
+    private(set) var pairs: [PairedMac]
+    private(set) var account: AccountStatus
+    private(set) var accountMacs: AccountMacs = .loading
+    /// An account action that didn't work, for Settings to explain.
+    private(set) var accountProblem: AccountProblem?
+    private(set) var isSigningIn = false
+
+    /// What Macs shows.
+    var macs: MacsList {
+        MacsList(nearby: nearby, pairs: pairs, account: account, accountMacs: accountMacs)
+    }
+
+    // MARK: Pair and connect
+
+    /// Where Pair is, while it is open.
+    private(set) var pairingStep: PairingStep?
+    private(set) var connection: ConnectionState = .idle
+    /// Why the last connection failed or session ended, until dismissed.
+    private(set) var alert: ConnectionAlert?
+
+    private let discovery: any DiscoveryService
+    private let pairing: any PairingService
+    private let accountService: any AccountService
+    private let connections: any ConnectionService
+    private let timing: Timing
+    private let makePIN: () -> PIN
+
+    @ObservationIgnored private var isActive = false
+    @ObservationIgnored private var isLooking = false
+    @ObservationIgnored private var isWatchingAccount = false
+    @ObservationIgnored private var session: (any DesktopSession)?
+    /// Counts connection attempts, so a late report from an earlier attempt
+    /// changes nothing.
+    @ObservationIgnored private var attempt = 0
+
+    // The waits in progress, which tests wait for.
+    @ObservationIgnored private(set) var searchTimer: Task<Void, Never>?
+    @ObservationIgnored private(set) var pairingSearchTimer: Task<Void, Never>?
+    @ObservationIgnored private(set) var pinTimer: Task<Void, Never>?
+    @ObservationIgnored private(set) var pairingTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var connectTask: Task<Void, Never>?
+
+    init(device: DeviceKind,
+         discovery: any DiscoveryService,
+         pairing: any PairingService,
+         account: any AccountService,
+         connections: any ConnectionService,
+         timing: Timing = Timing(),
+         makePIN: @escaping () -> PIN = { PIN.random() }) {
+        self.device = device
+        self.discovery = discovery
+        self.pairing = pairing
+        self.accountService = account
+        self.connections = connections
+        self.timing = timing
+        self.makePIN = makePIN
+        pairs = pairing.pairedMacs
+        self.account = account.isSignedIn ? .signedIn : .signedOut
+    }
+
+    // MARK: Lifecycle
+
+    /// The app is active, past Welcome: look for Macs on this network, and
+    /// on the account when signed in.
+    func becameActive() {
+        isActive = true
+        startLooking()
+        watchAccount()
+    }
+
+    /// The app moved to the background: stop looking, and end the desktop,
+    /// which Macs then explains (A7).
+    func movedToBackground() {
+        isActive = false
+        stopLooking()
+        stopWatchingAccount()
+        switch connection {
+        case .idle:
+            break
+        case .connecting:
+            cancelConnecting()
+        case .connected(let mac):
+            session?.disconnect()
+            session = nil
+            connection = .idle
+            alert = ConnectionAlert(mac: mac, reason: .ended(.background), device: device)
+        }
+    }
+
+    // MARK: Looking on this network
+
+    /// Try Again on No Macs Found: looks again for the whole search time.
+    func lookAgain() {
+        guard isActive else { return }
+        stopLooking()
+        nearby.searchedLongEnough = false
+        startLooking()
+    }
+
+    private func startLooking() {
+        guard isActive, !isLooking else { return }
+        isLooking = true
+        discovery.start { [weak self] update in self?.apply(update) }
+        if !nearby.searchedLongEnough {
+            searchTimer = after(timing.search) { $0.nearby.searchedLongEnough = true }
+        }
+    }
+
+    private func stopLooking() {
+        guard isLooking else { return }
+        isLooking = false
+        discovery.stop()
+        searchTimer?.cancel()
+        searchTimer = nil
+    }
+
+    private func apply(_ update: DiscoveryUpdate) {
+        switch update {
+        case .found(let macs):
+            nearby.localNetworkDenied = false
+            nearby.macs = macs
+        case .localNetworkDenied:
+            nearby.localNetworkDenied = true
+            nearby.macs = []
+        }
+        findMacBeingPaired()
+    }
+
+    // MARK: Account
+
+    /// Sign in with Apple, in Settings or under On Your Account.
+    func signIn() async {
+        guard !isSigningIn, account != .signedIn else { return }
+        isSigningIn = true
+        accountProblem = nil
+        defer { isSigningIn = false }
+        do {
+            try await accountService.signIn()
+        } catch {
+            if error as? AccountError != .cancelled { accountProblem = .signInFailed }
+            return
+        }
+        account = .signedIn
+        accountMacs = .loading
+        watchAccount()
+    }
+
+    /// Sign Out in Settings. Pairings stay, so Macs on this network still
+    /// work.
+    func signOut() async {
+        guard account != .signedOut else { return }
+        stopWatchingAccount()
+        account = .signedOut
+        accountMacs = .loading
+        accountProblem = nil
+        await accountService.signOut()
+    }
+
+    /// Delete in the Delete Account confirmation. The account goes for every
+    /// device; pairings stay on each until forgotten there.
+    func deleteAccount() async {
+        accountProblem = nil
+        do {
+            try await accountService.deleteAccount()
+        } catch {
+            if error as? AccountError != .cancelled { accountProblem = .deleteFailed }
+            return
+        }
+        stopWatchingAccount()
+        account = .signedOut
+        accountMacs = .loading
+    }
+
+    /// Try Again under On Your Account, when its list can't be loaded.
+    func retryAccountMacs() {
+        guard account == .signedIn, accountMacs == .unavailable(retrying: false) else { return }
+        accountMacs = .unavailable(retrying: true)
+        accountService.retryMacs()
+    }
+
+    /// Clears what Settings says about an account action that didn't work.
+    func dismissAccountProblem() {
+        accountProblem = nil
+    }
+
+    private func watchAccount() {
+        guard isActive, account == .signedIn, !isWatchingAccount else { return }
+        isWatchingAccount = true
+        accountService.watchMacs { [weak self] update in self?.apply(update) }
+    }
+
+    private func stopWatchingAccount() {
+        guard isWatchingAccount else { return }
+        isWatchingAccount = false
+        accountService.stopWatchingMacs()
+    }
+
+    private func apply(_ update: AccountMacsUpdate) {
+        guard account == .signedIn else { return }
+        switch update {
+        case .macs(let macs):
+            accountMacs = .loaded(macs)
+        case .unavailable:
+            accountMacs = .unavailable(retrying: false)
+        case .expired:
+            stopWatchingAccount()
+            account = .expired
+            accountMacs = .loading
+        }
+    }
+
+    // MARK: Pairing
+
+    /// Pair on a Mac's card.
+    func startPairing(_ id: MacID) {
+        guard let mac = summary(of: id) else { return }
+        beginPairing(mac)
+    }
+
+    /// Continue on Pair: shows the PIN and waits for the Mac's owner to
+    /// enter it. An empty name falls back to the device's kind.
+    func continuePairing(deviceName: String) {
+        guard case .start(let mac, .found(let found)) = pairingStep else { return }
+        let trimmed = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.isEmpty ? device.rawValue : trimmed
+        let pin = makePIN()
+        pairingStep = .pin(mac, pin, expires: timing.now().addingTimeInterval(timing.pin.timeInterval))
+        pairingTask = Task { [weak self, pairing] in
+            do {
+                _ = try await pairing.pair(with: found, pin: pin, deviceName: name)
+                self?.pairingFinished(mac, failure: nil)
+            } catch is CancellationError {
+                return
+            } catch {
+                self?.pairingFinished(mac, failure: error as? PairingFailure ?? .unreachable)
+            }
+        }
+        pinTimer = after(timing.pin) { $0.pairingFinished(mac, failure: .expired) }
+    }
+
+    /// Try Again when Pair didn't find the Mac or pairing didn't finish:
+    /// starts again from the first step.
+    func retryPairing() {
+        switch pairingStep {
+        case .start(let mac, .notFound), .failed(let mac, _):
+            beginPairing(mac)
+        default:
+            return
+        }
+    }
+
+    /// Connect Now after pairing.
+    func connectAfterPairing() {
+        guard case .paired(let mac) = pairingStep else { return }
+        pairingStep = nil
+        connect(to: mac.id)
+    }
+
+    /// Done after pairing, or Cancel at any step.
+    func closePairing() {
+        stopPairingWork()
+        pairingStep = nil
+    }
+
+    /// Forget in a paired Mac's settings. Only this device's pairing goes:
+    /// the Mac keeps its record of this device until it is removed there.
+    func forget(_ id: MacID) {
+        pairing.forget(id)
+        pairs = pairing.pairedMacs
+    }
+
+    private func beginPairing(_ mac: MacSummary) {
+        stopPairingWork()
+        if let found = nearbyMac(mac.id) {
+            pairingStep = .start(mac, search: .found(found))
+            return
+        }
+        pairingStep = .start(mac, search: .looking)
+        pairingSearchTimer = after(timing.pairingSearch) { model in
+            guard case .start(let current, .looking) = model.pairingStep, current.id == mac.id else { return }
+            model.pairingStep = .start(current, search: .notFound)
+        }
+    }
+
+    /// Lets Pair continue once the Mac it is looking for appears on this
+    /// network, even after the search timed out.
+    private func findMacBeingPaired() {
+        guard case .start(let mac, let search) = pairingStep, search == .looking || search == .notFound,
+              let found = nearbyMac(mac.id) else { return }
+        pairingSearchTimer?.cancel()
+        pairingSearchTimer = nil
+        pairingStep = .start(MacSummary(id: mac.id, name: found.name, hostName: found.hostName), search: .found(found))
+    }
+
+    /// Ends the PIN step: paired, or why not.
+    private func pairingFinished(_ mac: MacSummary, failure: PairingFailure?) {
+        guard case .pin(let current, _, _) = pairingStep, current.id == mac.id else { return }
+        stopPairingWork()
+        if let failure {
+            pairingStep = .failed(mac, failure)
+        } else {
+            pairs = pairing.pairedMacs
+            pairingStep = .paired(mac)
+        }
+    }
+
+    private func stopPairingWork() {
+        pairingTask?.cancel()
+        pinTimer?.cancel()
+        pairingSearchTimer?.cancel()
+        pairingTask = nil
+        pinTimer = nil
+        pairingSearchTimer = nil
+    }
+
+    // MARK: Connecting
+
+    /// Connect on a paired Mac's card. A Mac on this network connects
+    /// locally, even when it is on the account too (A15); otherwise an
+    /// online Mac on the account connects over the internet.
+    func connect(to id: MacID) {
+        guard connection == .idle, pairs.contains(where: { $0.id == id }), let mac = summary(of: id) else { return }
+        alert = nil
+        guard let route = route(to: id) else {
+            let failure: ConnectionFailure = accountMac(id) == nil ? .notFound : .notOnline
+            alert = ConnectionAlert(mac: mac, reason: .failed(failure), device: device)
+            return
+        }
+        attempt += 1
+        let current = attempt
+        connection = .connecting(mac)
+        connectTask = Task { [weak self, connections] in
+            do {
+                let session = try await connections.connect(route) { [weak self] end in
+                    self?.sessionEnded(end, attempt: current)
+                }
+                guard let self, attempt == current, connection == .connecting(mac) else {
+                    session.disconnect()
+                    return
+                }
+                self.session = session
+                connection = .connected(mac)
+                connectTask = nil
+            } catch is CancellationError {
+                return
+            } catch {
+                self?.connectionFailed(mac, error as? ConnectionFailure ?? .noPath, attempt: current)
+            }
+        }
+    }
+
+    /// Cancel on Connecting.
+    func cancelConnecting() {
+        guard case .connecting = connection else { return }
+        connectTask?.cancel()
+        connectTask = nil
+        connection = .idle
+    }
+
+    /// Disconnect in the desktop's toolbar.
+    func disconnect() {
+        guard case .connected = connection else { return }
+        session?.disconnect()
+        session = nil
+        connection = .idle
+    }
+
+    /// Try Again or Reconnect in a connection alert.
+    func retryAfterAlert() {
+        guard let alert, alert.retry != nil else { return }
+        self.alert = nil
+        connect(to: alert.mac.id)
+    }
+
+    /// OK in a connection alert.
+    func dismissAlert() {
+        alert = nil
+    }
+
+    private func connectionFailed(_ mac: MacSummary, _ failure: ConnectionFailure, attempt current: Int) {
+        guard attempt == current, connection == .connecting(mac) else { return }
+        connectTask = nil
+        connection = .idle
+        alert = ConnectionAlert(mac: mac, reason: .failed(failure), device: device)
+    }
+
+    private func sessionEnded(_ end: SessionEnd, attempt current: Int) {
+        guard attempt == current, case .connected(let mac) = connection else { return }
+        session = nil
+        connection = .idle
+        alert = ConnectionAlert(mac: mac, reason: .ended(end), device: device)
+    }
+
+    // MARK: Finding a Mac
+
+    private func nearbyMac(_ id: MacID) -> NearbyMac? {
+        nearby.localNetworkDenied ? nil : nearby.macs.first { $0.id == id }
+    }
+
+    private func accountMac(_ id: MacID) -> AccountMac? {
+        guard account == .signedIn, case .loaded(let macs) = accountMacs else { return nil }
+        return macs.first { $0.id == id }
+    }
+
+    private func route(to id: MacID) -> ConnectionRoute? {
+        if let mac = nearbyMac(id) { return .local(mac) }
+        if let mac = accountMac(id), mac.isOnline { return .internet(mac) }
+        return nil
+    }
+
+    private func summary(of id: MacID) -> MacSummary? {
+        if let mac = nearbyMac(id) { return MacSummary(id: id, name: mac.name, hostName: mac.hostName) }
+        if let mac = accountMac(id) { return MacSummary(id: id, name: mac.name) }
+        if let mac = pairs.first(where: { $0.id == id }) { return MacSummary(id: id, name: mac.name) }
+        return nil
+    }
+
+    /// Runs `action` after `duration`, unless cancelled first.
+    private func after(_ duration: Duration, _ action: @escaping @MainActor (AppModel) -> Void) -> Task<Void, Never> {
+        Task { [weak self, timing] in
+            do { try await timing.sleep(duration) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            action(self)
+        }
+    }
+}

@@ -1,0 +1,163 @@
+import Foundation
+
+/// What the app knows about Macs on this network.
+struct Nearby: Equatable, Sendable {
+    /// The Macs hosting on this network, as discovery last reported them.
+    var macs: [NearbyMac] = []
+    /// Whether iOS denied Local Network access, so the app can't look.
+    var localNetworkDenied = false
+    /// Whether the app has looked for the whole search time, so an empty
+    /// list means none were found rather than that it is still looking.
+    var searchedLongEnough = false
+}
+
+/// A Mac's card on Macs.
+struct MacCard: Identifiable, Equatable, Sendable {
+    enum Status: Equatable, Sendable {
+        /// Not paired with this device: Pair. A Mac on this network shows
+        /// its host name, as in "studio.local · Not paired".
+        case notPaired(hostName: String?)
+        /// Paired and reachable: "Online" and Connect.
+        case online
+        /// On the account, but not hosting: "Not online".
+        case notOnline
+        /// Paired, but not found on this network: "Not on this network".
+        case notOnThisNetwork
+    }
+
+    let id: MacID
+    let name: String
+    let status: Status
+}
+
+/// What Macs shows, worked out from what the app knows. The screen's rules
+/// live here, so they are tested without views.
+struct MacsList: Equatable, Sendable {
+    /// The On This Network section.
+    enum Network: Equatable, Sendable {
+        /// Looking, and nothing found yet.
+        case looking
+        case macs([MacCard])
+        /// Nothing found in the whole search time.
+        case noneFound
+        /// iOS denied Local Network access: "Local Network Is Off".
+        case localNetworkOff
+    }
+
+    /// The On Your Account section.
+    enum Account: Equatable, Sendable {
+        /// Signed out, or no Macs on the account that aren't already on
+        /// this network.
+        case hidden
+        /// Signed in, before the first list arrives. Shows nothing.
+        case loading
+        case macs([MacCard], footnote: AccountFootnote)
+        /// "Your session has expired. Sign in with Apple to find Macs on
+        /// your account."
+        case expired
+        /// "Can’t load Macs on your account. Check your internet
+        /// connection, then try again."
+        case unavailable(retrying: Bool)
+    }
+
+    /// The line under the account's Macs.
+    enum AccountFootnote: Equatable, Sendable {
+        /// "These Macs connect over the internet."
+        case overTheInternet
+        /// "Macs on your account connect over the internet while they’re
+        /// hosting." When a Mac isn't online.
+        case whileHosting
+    }
+
+    var network: Network
+    var account: Account
+    /// The Other Paired Macs section: paired Macs that are neither on this
+    /// network nor on the account. Empty hides it.
+    var otherPaired: [MacCard]
+    /// Whether Macs suggests signing in to connect from anywhere, under
+    /// Other Paired Macs and on No Macs Found.
+    var suggestsSignIn: Bool
+
+    /// Whether Macs shows only "Looking for Macs on this network…", full
+    /// screen.
+    var isLookingOnly: Bool { network == .looking && showsNothingElse }
+
+    /// Whether Macs shows the full No Macs Found card, with Try Again and
+    /// Enter Address. Otherwise an empty On This Network section says
+    /// "No Macs found on this network." in one line.
+    var isEmpty: Bool { network == .noneFound && showsNothingElse }
+
+    private var showsNothingElse: Bool {
+        otherPaired.isEmpty && (account == .hidden || account == .loading)
+    }
+
+    init(nearby: Nearby, pairs: [PairedMac], account status: AccountStatus, accountMacs: AccountMacs) {
+        let paired = Set(pairs.map(\.id))
+        let nearbyMacs = nearby.localNetworkDenied ? [] : nearby.macs
+        let nearbyIDs = Set(nearbyMacs.map(\.id))
+
+        if nearby.localNetworkDenied {
+            network = .localNetworkOff
+        } else if !nearbyMacs.isEmpty {
+            network = .macs(nearbyMacs
+                .sorted { Self.precedes(($0.name, $0.id), ($1.name, $1.id)) }
+                .map { mac in
+                    MacCard(id: mac.id, name: mac.name,
+                            status: paired.contains(mac.id) ? .online : .notPaired(hostName: mac.hostName))
+                })
+        } else {
+            network = nearby.searchedLongEnough ? .noneFound : .looking
+        }
+
+        // A Mac on both lists is listed once, on this network, where it
+        // connects locally (A15).
+        var accountIDs: Set<MacID> = []
+        switch (status, accountMacs) {
+        case (.signedOut, _):
+            account = .hidden
+        case (.expired, _):
+            account = .expired
+        case (.signedIn, .loading):
+            account = .loading
+        case (.signedIn, .unavailable(let retrying)):
+            account = .unavailable(retrying: retrying)
+        case (.signedIn, .loaded(let macs)):
+            accountIDs = Set(macs.map(\.id))
+            let cards = macs
+                .filter { !nearbyIDs.contains($0.id) }
+                .sorted { Self.precedes(($0.name, $0.id), ($1.name, $1.id)) }
+                .map { mac in
+                    MacCard(id: mac.id, name: mac.name, status: !mac.isOnline ? .notOnline
+                            : paired.contains(mac.id) ? .online : .notPaired(hostName: nil))
+                }
+            let anyOffline = cards.contains { $0.status == .notOnline }
+            account = cards.isEmpty ? .hidden : .macs(cards, footnote: anyOffline ? .whileHosting : .overTheInternet)
+        }
+
+        // "Not on this network" is only said once the search has had its
+        // whole time, and the account's list is known when signed in.
+        let knowsWhereTheyAre: Bool
+        switch (status, accountMacs) {
+        case (.signedOut, _), (.signedIn, .loaded):
+            knowsWhereTheyAre = !nearby.localNetworkDenied && nearby.searchedLongEnough
+        default:
+            knowsWhereTheyAre = false
+        }
+        otherPaired = !knowsWhereTheyAre ? [] : pairs
+            .filter { !nearbyIDs.contains($0.id) && !accountIDs.contains($0.id) }
+            .sorted { Self.precedes(($0.name, $0.id), ($1.name, $1.id)) }
+            .map { MacCard(id: $0.id, name: $0.name, status: .notOnThisNetwork) }
+
+        suggestsSignIn = status == .signedOut
+    }
+
+    /// Whether one Mac comes before another: by name, as Finder sorts
+    /// names, then by identity, so the order never changes between updates.
+    private static func precedes(_ first: (name: String, id: MacID), _ second: (name: String, id: MacID)) -> Bool {
+        switch first.name.localizedStandardCompare(second.name) {
+        case .orderedAscending: true
+        case .orderedDescending: false
+        case .orderedSame: first.id.rawValue < second.id.rawValue
+        }
+    }
+}

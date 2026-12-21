@@ -1,0 +1,143 @@
+import Testing
+@testable import Daylight
+
+/// The rules for what Macs shows, from the boards and sections 4.1–4.6.
+struct MacsListTests {
+    private let studio = SampleMacs.studio
+    private let air = SampleMacs.air
+    private let pairedStudio = SampleMacs.pairedStudio
+    private let pairedAir = SampleMacs.pairedAir
+    /// Looked for the whole search time.
+    private let searched = Nearby(searchedLongEnough: true)
+
+    private func list(nearby: Nearby = Nearby(), pairs: [PairedMac] = [], account: AccountStatus = .signedOut,
+                      accountMacs: AccountMacs = .loading) -> MacsList {
+        MacsList(nearby: nearby, pairs: pairs, account: account, accountMacs: accountMacs)
+    }
+
+    @Test func looksFullScreenUntilItFindsAMacOrTheSearchTimeEnds() {
+        let looking = list()
+        #expect(looking.network == .looking)
+        #expect(looking.isLookingOnly)
+        #expect(!looking.isEmpty)
+
+        let none = list(nearby: searched)
+        #expect(none.network == .noneFound)
+        #expect(none.isEmpty)
+        #expect(!none.isLookingOnly)
+    }
+
+    @Test func offersConnectForAPairedMacOnThisNetworkAndPairForAnother() {
+        let macs = list(nearby: Nearby(macs: [studio, air]), pairs: [pairedStudio])
+        #expect(macs.network == .macs([.air(.notPaired(hostName: "macbook-air.local")), .studio(.online)]))
+        #expect(!macs.isLookingOnly)
+        #expect(!macs.isEmpty)
+    }
+
+    @Test func listsAMacOnBothListsOnceUnderOnThisNetwork() {
+        // Matched by pairing identity, not by name (A15).
+        let renamed = AccountMac(id: SampleMacs.studioID, name: "Studio", isOnline: true)
+        let macs = list(nearby: Nearby(macs: [studio], searchedLongEnough: true), pairs: [pairedStudio, pairedAir],
+                        account: .signedIn, accountMacs: .loaded([renamed, SampleMacs.onAccount(air)]))
+        #expect(macs.network == .macs([.studio(.online)]))
+        #expect(macs.account == .macs([.air(.online)], footnote: .overTheInternet))
+        #expect(macs.otherPaired.isEmpty)
+    }
+
+    @Test func listsTheAccountsOtherMacsAndWhetherTheyAreOnline() {
+        // Away from home: nothing here, Studio Mac hosting, MacBook Air not.
+        let macs = list(nearby: searched, pairs: [pairedStudio, pairedAir], account: .signedIn,
+                        accountMacs: .loaded([SampleMacs.onAccount(studio), SampleMacs.onAccount(air, online: false)]))
+        #expect(macs.network == .noneFound)
+        #expect(!macs.isEmpty)
+        #expect(macs.account == .macs([.air(.notOnline), .studio(.online)], footnote: .whileHosting))
+        #expect(macs.otherPaired.isEmpty)
+    }
+
+    @Test func offersPairForAnAccountMacThisDeviceIsNotPairedWith() {
+        let macs = list(nearby: searched, account: .signedIn, accountMacs: .loaded([SampleMacs.onAccount(studio)]))
+        #expect(macs.account == .macs([.studio(.notPaired(hostName: nil))], footnote: .overTheInternet))
+    }
+
+    @Test func hidesOnYourAccountWhenItsMacsAreAllOnThisNetwork() {
+        let macs = list(nearby: Nearby(macs: [studio], searchedLongEnough: true), pairs: [pairedStudio],
+                        account: .signedIn, accountMacs: .loaded([SampleMacs.onAccount(studio)]))
+        #expect(macs.account == .hidden)
+    }
+
+    @Test func callsAPairedMacNotOnThisNetworkOnlyOnceTheSearchTimeEnds() {
+        let looking = list(nearby: Nearby(macs: [studio]), pairs: [pairedStudio, pairedAir])
+        #expect(looking.otherPaired.isEmpty)
+
+        let searchedHere = list(nearby: Nearby(macs: [studio], searchedLongEnough: true), pairs: [pairedStudio, pairedAir])
+        #expect(searchedHere.otherPaired == [.air(.notOnThisNetwork)])
+        #expect(searchedHere.suggestsSignIn)
+    }
+
+    @Test func listsPairedMacsThatAreNotOnTheAccountWhenSignedIn() {
+        let macs = list(nearby: Nearby(macs: [studio], searchedLongEnough: true), pairs: [pairedStudio, pairedAir],
+                        account: .signedIn, accountMacs: .loaded([]))
+        #expect(macs.account == .hidden)
+        #expect(macs.otherPaired == [.air(.notOnThisNetwork)])
+        #expect(!macs.suggestsSignIn)
+    }
+
+    @Test(arguments: [
+        (AccountStatus.expired, AccountMacs.loading, MacsList.Account.expired),
+        (.signedIn, .unavailable(retrying: false), .unavailable(retrying: false)),
+        (.signedIn, .unavailable(retrying: true), .unavailable(retrying: true)),
+        (.signedIn, .loading, .loading),
+    ])
+    func accountProblemsNeverHideMacsOnThisNetwork(_ status: AccountStatus, _ accountMacs: AccountMacs,
+                                                   _ section: MacsList.Account) {
+        let macs = list(nearby: Nearby(macs: [studio], searchedLongEnough: true), pairs: [pairedStudio, pairedAir],
+                        account: status, accountMacs: accountMacs)
+        #expect(macs.network == .macs([.studio(.online)]))
+        #expect(macs.account == section)
+        // Until the account's list arrives, a paired Mac may still be on it,
+        // so it isn't called "Not on this network".
+        #expect(macs.otherPaired.isEmpty)
+    }
+
+    @Test func showsTheFullNoMacsFoundCardOnlyWhenNothingElseIsOnScreen() {
+        let signedOut = list(nearby: searched)
+        #expect(signedOut.isEmpty)
+        // "Away from home? Sign in with Apple in Daylight Settings…"
+        #expect(signedOut.suggestsSignIn)
+
+        let signedIn = list(nearby: searched, account: .signedIn, accountMacs: .loaded([]))
+        #expect(signedIn.isEmpty)
+        #expect(!signedIn.suggestsSignIn)
+
+        // Otherwise one line: "No Macs found on this network."
+        #expect(!list(nearby: searched, account: .expired).isEmpty)
+        #expect(!list(nearby: searched, account: .signedIn, accountMacs: .unavailable(retrying: false)).isEmpty)
+        #expect(!list(nearby: searched, pairs: [pairedAir]).isEmpty)
+    }
+
+    @Test func localNetworkOffReplacesOnThisNetworkAndKeepsTheAccount() {
+        let denied = Nearby(macs: [studio], localNetworkDenied: true, searchedLongEnough: true)
+        let signedOut = list(nearby: denied, pairs: [pairedStudio, pairedAir])
+        #expect(signedOut.network == .localNetworkOff)
+        // The app can't tell whether a paired Mac is on this network.
+        #expect(signedOut.otherPaired.isEmpty)
+        #expect(!signedOut.isLookingOnly)
+        #expect(!signedOut.isEmpty)
+
+        let signedIn = list(nearby: denied, pairs: [pairedStudio], account: .signedIn,
+                            accountMacs: .loaded([SampleMacs.onAccount(studio)]))
+        #expect(signedIn.network == .localNetworkOff)
+        #expect(signedIn.account == .macs([.studio(.online)], footnote: .overTheInternet))
+    }
+
+    @Test func sortsMacsByNameAsFinderDoes() {
+        let ten = NearbyMac(id: MacID("ten"), name: "Mac 10", hostName: "mac-10.local")
+        let nine = NearbyMac(id: MacID("nine"), name: "Mac 9", hostName: "mac-9.local")
+        let twin = NearbyMac(id: MacID("a-twin"), name: "Mac 9", hostName: "mac-9-2.local")
+        guard case .macs(let cards) = list(nearby: Nearby(macs: [ten, nine, twin])).network else {
+            Issue.record("Expected cards")
+            return
+        }
+        #expect(cards.map(\.id) == [twin.id, nine.id, ten.id])
+    }
+}
