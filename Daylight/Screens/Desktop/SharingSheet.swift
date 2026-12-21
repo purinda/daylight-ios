@@ -50,15 +50,18 @@ struct SharingSheet: View {
             case .checking:
                 checking
             case .allowed(let permissions) where permissions.isEmpty:
+                // Pending approval: proposed wording, not yet in the design.
                 SharingMessage(Text("Sharing is off for this \(device.rawValue). Change access in Paired Devices on \(macName)."))
                 earlierFiles(sharing)
             case .unreachable:
+                // Pending approval: proposed wording, not yet in the design.
                 SharingMessage(text: Text("Couldn’t reach sharing on \(macName). Check the connection and try again. Your desktop is still connected.")) {
                     Button("Try Again", action: sharing.retry)
                         .buttonStyle(.pill(.medium, .secondary, padding: nil))
                 }
                 earlierFiles(sharing)
             case .stopped:
+                // Pending approval: proposed wording, not yet in the design.
                 SharingMessage(Text("Sharing stopped. The desktop stays connected. Reconnect to share again."))
                 earlierFiles(sharing)
             case .allowed(let permissions):
@@ -89,6 +92,7 @@ struct SharingSheet: View {
     private var checking: some View {
         HStack(spacing: 10) {
             ProgressView()
+            // Pending approval: proposed wording, not yet in the design.
             Text("Checking permissions with \(macName)…")
                 .daylightFont(.subheadline)
                 .foregroundStyle(Color(.detail))
@@ -116,6 +120,7 @@ struct SharingSheet: View {
         if permissions == .all {
             Text("\(macName) allows clipboard and files both ways for this \(device.rawValue).")
         } else {
+            // Pending approval: proposed wording, not yet in the design.
             VStack(spacing: 2) {
                 Text("\(macName) allows some sharing for this \(device.rawValue).")
                 Text("Change access for this \(device.rawValue) in Paired Devices on \(macName).")
@@ -138,6 +143,7 @@ struct SharingSheet: View {
                     .daylightFont(.subheadline)
                     .foregroundStyle(Color(.text))
             } else {
+                // Pending approval: proposed wording, not yet in the design.
                 NotAllowed(Text("Text you copy on \(macName) stays on \(macName)."))
             }
             if permissions.contains(.textToMac) {
@@ -146,6 +152,7 @@ struct SharingSheet: View {
                     .daylightFont(.footnote)
                     .foregroundStyle(Color(.detail))
             } else {
+                // Pending approval: proposed wording, not yet in the design.
                 NotAllowed(Text("\(macName) doesn’t accept text from this \(device.rawValue)."))
             }
         }
@@ -169,6 +176,7 @@ struct SharingSheet: View {
                     .daylightFont(.footnote)
                     .foregroundStyle(Color(.detail))
             } else if permissions != nil {
+                // Pending approval: proposed wording, not yet in the design.
                 NotAllowed(Text("\(macName) doesn’t accept files from this \(device.rawValue)."))
             }
             ForEach(sharing.transfers) { transfer in
@@ -305,18 +313,24 @@ private struct TransferRow: View {
         switch (transfer.direction, transfer.state) {
         case (.sending, .moving(let fraction)):
             Text("Sending · \(fraction, format: .percent.precision(.fractionLength(0)))")
+        // Pending approval: proposed wording, not yet in the design.
         case (.receiving, .moving(let fraction)):
             Text("Receiving · \(fraction, format: .percent.precision(.fractionLength(0)))")
+        // Pending approval: proposed wording, not yet in the design.
         case (.sending, .done):
             Text("Sent to \(macName)")
         case (.receiving, .done):
             Text("Received · Saved in Files")
+        // Pending approval: proposed wording, not yet in the design.
         case (_, .cancelled):
             Text("Cancelled")
+        // Pending approval: proposed wording, not yet in the design.
         case (.sending, .failed):
             Text("Couldn’t send. Try again.")
+        // Pending approval: proposed wording, not yet in the design.
         case (.receiving, .failed):
             Text("Couldn’t receive. Send it again from \(macName).")
+        // Pending approval: proposed wording, not yet in the design.
         case (_, .declined):
             Text("Declined by \(macName)")
         }
