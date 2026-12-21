@@ -64,24 +64,30 @@ protocol DiscoveryService: AnyObject {
 }
 
 /// This device's way onto the network, as far as finding Macs goes:
-/// whether it can reach anything, and the interfaces it can use, such as
-/// Wi‑Fi, cellular or a VPN's tunnel. From `NWPathMonitor`, it is whether
-/// the path's `status` is `.satisfied`, and the names of its
-/// `availableInterfaces`.
+/// whether it can reach anything, the interfaces it can use, such as
+/// Wi‑Fi, cellular or a VPN's tunnel, and the gateways it goes through.
+/// From `NWPathMonitor`, it is whether the path's `status` is
+/// `.satisfied`, the names of its `availableInterfaces`, and its
+/// `gateways`.
 struct NetworkPath: Equatable, Sendable {
     var isSatisfied: Bool
     /// The names of the interfaces the path can use, such as "en0".
     var interfaces: Set<String>
+    /// The path's gateways, each as text, such as "192.168.1.1". Only
+    /// whether they change matters: moving to another Wi‑Fi network keeps
+    /// "en0", but its gateways usually differ.
+    var gateways: Set<String>
 
     /// Whether, coming from `previous`, this path may reach a Mac that
     /// `previous` couldn't, so paired Macs are worth checking again at
     /// their remembered addresses: the path has become satisfied, or the
-    /// interfaces it can use have changed. Other updates, such as a change
-    /// in cost, reach nothing new, and neither does a path that reaches
-    /// nothing. With no `previous`, this is the path looking started on,
-    /// whose checks are already running.
+    /// interfaces it can use or its gateways have changed, as when this
+    /// device moves to another Wi‑Fi network. Other updates, such as a
+    /// change in cost, reach nothing new, and neither does a path that
+    /// reaches nothing. With no `previous`, this is the path looking
+    /// started on, whose checks are already running.
     func shouldCheckAgain(after previous: NetworkPath?) -> Bool {
         guard isSatisfied, let previous else { return false }
-        return !previous.isSatisfied || interfaces != previous.interfaces
+        return !previous.isSatisfied || interfaces != previous.interfaces || gateways != previous.gateways
     }
 }

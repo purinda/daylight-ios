@@ -76,6 +76,21 @@ struct RememberedAddressTests {
         #expect(harness.model.macs.network == .macs([.studio(.online)]))
     }
 
+    @Test func checksAgainWhenThisIPhoneMovesToAnotherWiFiNetwork() async {
+        let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        harness.discovery.networkChanged(to: Paths.wiFi)
+        await harness.discovery.checks?.value
+        #expect(harness.model.macs.network == .looking)
+
+        // The office network, where Studio Mac is, on the same interface.
+        harness.discovery.macsAtRememberedAddresses = [studio]
+        harness.discovery.networkChanged(to: Paths.otherWiFi)
+        await harness.discovery.checks?.value
+        #expect(harness.discovery.checkRounds == 2)
+        #expect(harness.model.macs.network == .macs([.studio(.online)]))
+    }
+
     @Test func stopsListingAMacThatNoLongerAnswersAfterTheNetworkChanges() async {
         let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio])
         harness.discovery.macsAtRememberedAddresses = [studio]
@@ -121,10 +136,11 @@ struct RememberedAddressTests {
         (Paths.cellular, Paths.wiFi, true),
         (Paths.wiFi, Paths.wiFiAndVPN, true),
         (Paths.wiFiAndVPN, Paths.wiFi, true),
+        (Paths.wiFi, Paths.otherWiFi, true),
         (Paths.offline, Paths.wiFi, true),
         (Paths.wiFi, Paths.wiFi, false),
         (Paths.wiFi, Paths.offline, false),
-        (Paths.offline, NetworkPath(isSatisfied: false, interfaces: ["en0"]), false),
+        (Paths.offline, NetworkPath(isSatisfied: false, interfaces: ["en0"], gateways: []), false),
     ] as [(NetworkPath?, NetworkPath, Bool)])
     func checksAgainWhenThePathMayReachMore(_ previous: NetworkPath?, _ path: NetworkPath, _ checksAgain: Bool) {
         #expect(path.shouldCheckAgain(after: previous) == checksAgain)
@@ -141,8 +157,11 @@ struct RememberedAddressTests {
 
 /// Ways this iPhone might be on the network.
 private enum Paths {
-    static let offline = NetworkPath(isSatisfied: false, interfaces: [])
-    static let cellular = NetworkPath(isSatisfied: true, interfaces: ["pdp_ip0"])
-    static let wiFi = NetworkPath(isSatisfied: true, interfaces: ["en0", "pdp_ip0"])
-    static let wiFiAndVPN = NetworkPath(isSatisfied: true, interfaces: ["en0", "pdp_ip0", "utun4"])
+    static let offline = NetworkPath(isSatisfied: false, interfaces: [], gateways: [])
+    static let cellular = NetworkPath(isSatisfied: true, interfaces: ["pdp_ip0"], gateways: [])
+    static let wiFi = NetworkPath(isSatisfied: true, interfaces: ["en0", "pdp_ip0"], gateways: ["192.168.1.1"])
+    /// Another Wi‑Fi network, such as an office's, on the same interface.
+    static let otherWiFi = NetworkPath(isSatisfied: true, interfaces: ["en0", "pdp_ip0"], gateways: ["10.0.0.1"])
+    static let wiFiAndVPN = NetworkPath(isSatisfied: true, interfaces: ["en0", "pdp_ip0", "utun4"],
+                                        gateways: ["192.168.1.1"])
 }
