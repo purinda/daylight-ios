@@ -1,0 +1,442 @@
+import DaylightPairing
+import Foundation
+
+/// Finds Macs hosting on this network with DaylightPairing, as
+/// `DiscoveryService` says: with Bonjour, at the address each paired Mac was
+/// last found at, and at addresses someone enters.
+///
+/// A host is listed once a check against this device's pairings says what it
+/// is: a paired Mac, once it proves it over a connection pinned to its
+/// certificate, or else a host to pair with, under the ID and name it claims.
+/// Until a Daylight Mac can be told from other GameStream hosts before
+/// pairing, every host that answers as one is listed. A host that claims a
+/// paired Mac's ID without proving it isn't listed at all: see `latest`.
+///
+/// Each host Bonjour finds is checked once it resolves, and again if it
+/// moves, staying listed where it was until then. A host Bonjour loses is
+/// dropped at once, and its check cancelled.
+/// Bonjour's checks and the rounds' run a few at once, in turn.
+///
+/// What looking found stays across `stop()` and the next `start(_:)`, as
+/// Macs goes on showing it, until that start's round has checked it again:
+/// the round looks again where each host Bonjour had found answered, as well
+/// as for each paired Mac and at each entered address, and drops what it
+/// doesn't find, unless Bonjour finds it again.
+///
+/// Pairing says when it makes or removes a pairing, with `pairingMade(_:)`
+/// and `pairingRemoved(_:)`.
+@MainActor
+final class LiveDiscoveryService: DiscoveryService {
+    /// How many checks run at once, Bonjour's and the rounds' together.
+    static let checksAtOnce = 4
+
+    private let checks: any HostChecking
+    private let store: any PairedHostStore
+    private let browser: any HostBrowsing
+    private let paths: any NetworkPathMonitoring
+    private let limit: CheckLimit
+
+    private var update: (@MainActor (DiscoveryUpdate) -> Void)?
+    private(set) var isLooking = false
+    /// What was last reported since looking started, if anything was.
+    private var reported: DiscoveryUpdate?
+
+    /// Reads Bonjour's events while looking.
+    private var browsing: Task<Void, Never>?
+    private var search = HostSearch()
+    /// Whether Bonjour last said that Local Network access is denied.
+    private var accessDenied = false
+    /// The hosts Bonjour lists, in its order, with what each one's check
+    /// found.
+    private var bonjour: [BonjourHost] = []
+
+    /// What rounds and entered addresses found: what the last round found,
+    /// with what the round under way has found so far.
+    private var found: [Finding] = []
+    /// The addresses entered, which each round checks again.
+    private var entered: [Place] = []
+    /// What the round under way has found.
+    private var foundThisRound: Set<Target> = []
+    /// The latest round of checks.
+    private(set) var round: Task<Void, Never>?
+    /// How many rounds have started.
+    private(set) var rounds = 0
+    /// The path the network last reported while looking.
+    private var path: NetworkPath?
+
+    /// How many pairings pairing has made, so a check can tell which were
+    /// made while it ran.
+    private var pairingsMade = 0
+    /// When each Mac was last paired, by host ID, as `pairingsMade` counts.
+    private var madeAt: [UUID: Int] = [:]
+
+    init(checks: any HostChecking, store: any PairedHostStore, browser: any HostBrowsing = BonjourBrowser(),
+         paths: any NetworkPathMonitoring = SystemNetworkPaths(),
+         checksAtOnce: Int = LiveDiscoveryService.checksAtOnce) {
+        self.checks = checks
+        self.store = store
+        self.browser = browser
+        self.paths = paths
+        limit = CheckLimit(checksAtOnce)
+    }
+
+    func start(_ update: @escaping @MainActor (DiscoveryUpdate) -> Void) {
+        stop()
+        self.update = update
+        isLooking = true
+        reported = nil
+        let carried = carryBonjourFindings()
+        report()
+        browse()
+        paths.start { [weak self] path in self?.networkChanged(to: path) }
+        startRound(alsoChecking: carried)
+    }
+
+    func stop() {
+        guard isLooking else { return }
+        isLooking = false
+        update = nil
+        browsing?.cancel()
+        browsing = nil
+        for index in bonjour.indices {
+            bonjour[index].check?.cancel()
+            bonjour[index].check = nil
+        }
+        round?.cancel()
+        paths.stop()
+        path = nil
+    }
+
+    func find(at address: String) async throws -> NearbyMac {
+        let place = Place(host: address, port: PairingClient.port)
+        let since = pairingsMade
+        let result: CheckedHost
+        do throws(HostCheckError) {
+            result = try await checks.check(among: store.pairedHosts, host: place.host, port: place.port)
+        } catch .localNetworkDenied {
+            throw LocalNetworkDenied()
+        } catch .cancelled {
+            throw CancellationError()
+        } catch {
+            // Nothing answered as a host there, the address doesn't lead
+            // straight to one, or this device couldn't make its TLS identity.
+            throw AddressFailure.noAnswer
+        }
+        try Task.checkCancellation()
+        let sighting = record(standing(result, at: place, since: since), at: place)
+        // A host that claims a paired Mac's ID without proving it is not
+        // found, as when nothing answers: see `latest`.
+        guard !claimsAPairedMac(sighting) else { throw AddressFailure.noAnswer }
+        // Reported with the others from now on, and checked again each round.
+        if !entered.contains(place) { entered.append(place) }
+        keep(sighting, for: .place(place))
+        report()
+        return sighting.mac
+    }
+
+    /// Reports `host`, a Mac this device has just paired with, as paired
+    /// where it paired, since pairing proved it there. Pairing calls it once
+    /// it has saved the pairing.
+    func pairingMade(_ host: PairedHost) {
+        pairingsMade += 1
+        madeAt[host.hostID] = pairingsMade
+        let place = Place(host.address)
+        let id = MacID(host: host.hostID)
+        func proved(_ sighting: Sighting) -> Sighting {
+            guard sighting.place == place, sighting.id == id else { return sighting }
+            return Sighting(place: place, result: .paired(host))
+        }
+        for index in bonjour.indices { bonjour[index].sighting = bonjour[index].sighting.map(proved) }
+        for index in found.indices { found[index].sighting = proved(found[index].sighting) }
+        report()
+    }
+
+    /// Reports the Mac with host ID `id`, whose pairing this device has
+    /// removed, as one to pair with. Pairing calls it once it has removed
+    /// the pairing.
+    func pairingRemoved(_ id: UUID) {
+        func unpaired(_ sighting: Sighting) -> Sighting {
+            guard case .paired(let host) = sighting.result, host.hostID == id else { return sighting }
+            return Sighting(place: sighting.place, result: .unpaired(HostClaim(id: id, name: host.name)))
+        }
+        for index in bonjour.indices { bonjour[index].sighting = bonjour[index].sighting.map(unpaired) }
+        for index in found.indices { found[index].sighting = unpaired(found[index].sighting) }
+        report()
+    }
+
+    // MARK: Reporting
+
+    /// What looking has found, as Macs shows it.
+    ///
+    /// A host that claims a paired Mac's ID without proving it is left out,
+    /// and the Mac stays not found, as when nothing answers. Listed, it would
+    /// show the Mac twice, and invite pairing again with a host that couldn't
+    /// prove it's that Mac. It may be the Mac after it removed this iPhone:
+    /// what to show then waits on the "Mac removed this iPhone" journey,
+    /// which Purinda has yet to approve.
+    private var latest: DiscoveryUpdate {
+        guard !accessDenied else { return .localNetworkDenied }
+        let sightings = (bonjour.compactMap(\.sighting) + found.map(\.sighting)).filter { !claimsAPairedMac($0) }
+        return .found(Sighting.oncePerMac(sightings).map(\.mac))
+    }
+
+    /// Whether `sighting` is a host that claims a paired Mac's ID without
+    /// proving it.
+    private func claimsAPairedMac(_ sighting: Sighting) -> Bool {
+        guard case .unpaired(let claim) = sighting.result else { return false }
+        return pairing(claim.id) != nil
+    }
+
+    /// Reports what looking has found, if it changed since the last report.
+    /// Finding nothing is worth saying only once something was reported, or
+    /// once Bonjour says that Local Network access is allowed, which ends any
+    /// denial Macs shows.
+    private func report(accessAllowed: Bool = false) {
+        guard isLooking, let update else { return }
+        let latest = latest
+        guard latest != reported, reported != nil || accessAllowed || latest != .found([]) else { return }
+        reported = latest
+        update(latest)
+    }
+
+    // MARK: Results
+
+    private func pairing(_ id: UUID) -> PairedHost? {
+        store.pairedHosts.first { $0.hostID == id }
+    }
+
+    /// A check's result as it stands now, for what answered at `place`, when
+    /// `pairingsMade` was `since` as the check started. This device's
+    /// pairings may have changed while it ran. A Mac paired since, where it
+    /// answered, is paired, as pairing proved it there. Otherwise a Mac that
+    /// proved a pairing since removed or replaced only claims its ID now.
+    private func standing(_ result: CheckedHost, at place: Place, since: Int) -> CheckedHost {
+        let claim: HostClaim
+        switch result {
+        case .paired(let host):
+            guard pairing(host.hostID)?.pairID != host.pairID else { return result }
+            claim = HostClaim(id: host.hostID, name: host.name)
+        case .unpaired(let claimed):
+            claim = claimed
+        }
+        guard let made = madeAt[claim.id], made > since, let now = pairing(claim.id),
+              Place(now.address) == place else { return .unpaired(claim) }
+        return .paired(now)
+    }
+
+    /// What answered at `place`. A Mac that proved its pairing has the
+    /// pairing it proved saved, so its name and address follow it.
+    private func record(_ result: CheckedHost, at place: Place) -> Sighting {
+        if case .paired(let host) = result, pairing(host.hostID) != host { store.save(host) }
+        return Sighting(place: place, result: result)
+    }
+
+    // MARK: Bonjour
+
+    private struct BonjourHost {
+        var host: DiscoveredHost
+        /// What answered where Bonjour found the host, once its check has
+        /// returned: nil until then, and if nothing answered as a host.
+        var sighting: Sighting?
+        var check: Task<Void, Never>?
+
+        func isAt(_ other: DiscoveredHost) -> Bool {
+            host.id == other.id && host.host == other.host && host.port == other.port
+        }
+    }
+
+    private func browse() {
+        let events = browser.events()
+        browsing = Task { @MainActor [weak self] in
+            do {
+                for try await event in events {
+                    guard !Task.isCancelled else { return }
+                    self?.handle(event)
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.browsingFailed(error)
+            }
+        }
+    }
+
+    private func handle(_ event: BonjourEvent) {
+        switch event {
+        case .denied: accessDenied = true
+        case .ready: accessDenied = false
+        default: break
+        }
+        search.apply(event)
+        followSearch()
+        report(accessAllowed: event == .ready)
+    }
+
+    /// Bonjour stopped, so the hosts it found are gone until the next start.
+    private func browsingFailed(_ error: any Error) {
+        if error as? DiscoveryError == .denied { accessDenied = true }
+        search = HostSearch()
+        followSearch()
+        report()
+    }
+
+    /// Keeps the hosts in line with Bonjour's search: checks each host it
+    /// finds, and again each that moves, and drops each it loses,
+    /// cancelling its check. A host that moves stays listed where it
+    /// answered until its check where it moved returns, as a round keeps
+    /// what it hasn't checked yet.
+    private func followSearch() {
+        var following: [BonjourHost] = []
+        for host in search.hosts {
+            if let index = bonjour.firstIndex(where: { $0.host.id == host.id }) {
+                var known = bonjour.remove(at: index)
+                if known.isAt(host) {
+                    known.host = host
+                    following.append(known)
+                    continue
+                }
+                known.check?.cancel()
+                following.append(BonjourHost(host: host, sighting: known.sighting, check: startChecking(host)))
+                continue
+            }
+            following.append(BonjourHost(host: host, check: startChecking(host)))
+        }
+        for lost in bonjour { lost.check?.cancel() }
+        bonjour = following
+    }
+
+    private func startChecking(_ host: DiscoveredHost) -> Task<Void, Never> {
+        Task { @MainActor [weak self] in await self?.checkBonjourHost(host) }
+    }
+
+    private func checkBonjourHost(_ host: DiscoveredHost) async {
+        await limit.run {
+            let since = pairingsMade
+            let result: CheckedHost?
+            do throws(HostCheckError) {
+                result = try await checks.check(among: store.pairedHosts, at: host)
+            } catch {
+                // Nothing answered as a host there, or this device can't
+                // look. Bonjour says itself if access is denied.
+                result = nil
+            }
+            guard !Task.isCancelled, let index = bonjour.firstIndex(where: { $0.isAt(host) }) else { return }
+            let place = Place(host: host.host, port: host.port)
+            bonjour[index].check = nil
+            bonjour[index].sighting = result.map { record(standing($0, at: place, since: since), at: place) }
+            report()
+        }
+    }
+
+    /// Moves what Bonjour found into what the rounds found, for this start's
+    /// round to check again, and returns where the hosts that aren't paired
+    /// Macs answered: the places only that round checks. Each paired Mac's
+    /// own check looks where it was found.
+    private func carryBonjourFindings() -> [Place] {
+        var carried: [Place] = []
+        for sighting in bonjour.compactMap(\.sighting) {
+            let target: Target
+            switch sighting.result {
+            case .paired(let host): target = .pairing(host.hostID)
+            case .unpaired: target = .place(sighting.place)
+            }
+            guard !found.contains(where: { $0.target == target }) else { continue }
+            found.append(Finding(target: target, sighting: sighting))
+            if case .place(let place) = target, !entered.contains(place) { carried.append(place) }
+        }
+        bonjour = []
+        search = HostSearch()
+        return carried
+    }
+
+    // MARK: Rounds
+
+    /// What a round checks: a paired Mac where it was last found, or a place.
+    private enum Target: Hashable, Sendable {
+        case pairing(UUID)
+        case place(Place)
+    }
+
+    private struct Finding {
+        let target: Target
+        var sighting: Sighting
+    }
+
+    private func networkChanged(to path: NetworkPath) {
+        guard isLooking else { return }
+        let previous = self.path
+        self.path = path
+        if path.shouldCheckAgain(after: previous) { startRound() }
+    }
+
+    /// Starts a round, cancelling the last one if it's still running. It
+    /// checks each paired Mac where it was last found, each entered address,
+    /// and `carried`.
+    private func startRound(alsoChecking carried: [Place] = []) {
+        round?.cancel()
+        rounds += 1
+        foundThisRound = []
+        let targets = store.pairedHosts.map { Target.pairing($0.hostID) } + (entered + carried).map(Target.place)
+        round = Task { @MainActor [weak self] in await self?.run(targets) }
+    }
+
+    private func run(_ targets: [Target]) async {
+        await withTaskGroup(of: Void.self) { group in
+            for target in targets {
+                group.addTask { await self.checkTarget(target) }
+            }
+        }
+        // The round ends once its last check has returned. A cancelled
+        // round changes nothing more.
+        guard !Task.isCancelled else { return }
+        endRound(checked: Set(targets))
+    }
+
+    private func checkTarget(_ target: Target) async {
+        await limit.run {
+            let since = pairingsMade
+            let sighting: Sighting?
+            switch target {
+            case .pairing(let id):
+                guard let stored = pairing(id) else { return }
+                do throws(HostCheckError) {
+                    let host = try await checks.find(stored)
+                    sighting = Sighting(place: Place(host.address), result: .paired(host))
+                } catch {
+                    sighting = nil
+                }
+            case .place(let place):
+                do throws(HostCheckError) {
+                    let result = try await checks.check(among: store.pairedHosts, host: place.host, port: place.port)
+                    sighting = Sighting(place: place, result: result)
+                } catch {
+                    sighting = nil
+                }
+            }
+            guard !Task.isCancelled, let sighting else { return }
+            foundThisRound.insert(target)
+            keep(record(standing(sighting.result, at: sighting.place, since: since), at: sighting.place), for: target)
+            report()
+        }
+    }
+
+    /// Keeps what was found for `target`, in place of what was found before.
+    private func keep(_ sighting: Sighting, for target: Target) {
+        if let index = found.firstIndex(where: { $0.target == target }) {
+            found[index].sighting = sighting
+        } else {
+            found.append(Finding(target: target, sighting: sighting))
+        }
+    }
+
+    /// Ends a round that checked `checked`: what it didn't find is dropped,
+    /// as is what was carried from before the start that it didn't check.
+    /// Only addresses entered while it ran stay, for the next round.
+    private func endRound(checked: Set<Target>) {
+        found.removeAll { finding in
+            guard !foundThisRound.contains(finding.target) else { return false }
+            guard case .place(let place) = finding.target else { return true }
+            return checked.contains(finding.target) || !entered.contains(place)
+        }
+        report()
+    }
+}
