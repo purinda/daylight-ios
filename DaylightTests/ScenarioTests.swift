@@ -102,6 +102,12 @@ struct ScenarioTests {
         let deleting = await ready(.settingsDeleting)
         #expect(deleting.account == .signedIn)
         #expect(deleting.isDeletingAccount)
+        let signInFailed = await ready(.signInFailed)
+        #expect(signInFailed.account == .signedOut && signInFailed.accountAlert?.problem == .signInFailed)
+        let signInAgainFailed = await ready(.signInAgainFailed)
+        #expect(signInAgainFailed.account == .expired && signInAgainFailed.accountAlert?.problem == .signInFailed)
+        let deleteFailed = await ready(.deleteFailed)
+        #expect(deleteFailed.account == .signedIn && deleteFailed.accountAlert?.problem == .deleteFailed)
 
         let detail = await ready(.macDetail)
         #expect(detail.pairedMac(SampleMacs.studioID) == .studio)
@@ -168,6 +174,8 @@ struct ScenarioTests {
         #expect(Scenario.pointer.makeNavigation().settingsPath == [.pointer])
         let forget = Scenario.forgetMac.makeNavigation()
         #expect(forget.settingsPath == [.mac(studio)] && forget.settingsConfirmation == .forget(studio))
+        #expect(Scenario.signInFailed.makeNavigation().showsSettings)
+        #expect(Scenario.deleteFailed.makeNavigation().showsSettings)
         #expect(!Scenario.paired.makeNavigation().showsSettings)
     }
 }

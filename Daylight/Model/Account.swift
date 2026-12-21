@@ -1,3 +1,5 @@
+import Foundation
+
 /// Whether this device is signed in to connect from anywhere. Signing in
 /// is optional: Macs on this network work either way (D2).
 enum AccountStatus: Equatable, Sendable {
@@ -18,8 +20,26 @@ enum AccountMacs: Equatable, Sendable {
     case unavailable(retrying: Bool)
 }
 
-/// An account action that didn't work, for Settings to explain.
+/// An account action that didn't work, for an alert to explain.
 enum AccountProblem: Equatable, Sendable {
     case signInFailed
     case deleteFailed
+}
+
+/// What the app says when an account action didn't work, from the design's
+/// table (section 4.6). OK is all it offers: the button that didn't work is
+/// still there.
+struct AccountAlert: Equatable, Sendable {
+    let problem: AccountProblem
+
+    var title: String {
+        switch problem {
+        case .signInFailed: String(localized: "Couldn’t sign in")
+        case .deleteFailed: String(localized: "Couldn’t delete your account")
+        }
+    }
+
+    var message: String {
+        String(localized: "Check your internet connection, then try again.")
+    }
 }

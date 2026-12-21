@@ -19,7 +19,7 @@ final class AppModel {
     private(set) var pairs: [PairedMac]
     private(set) var account: AccountStatus
     private(set) var accountMacs: AccountMacs = .loading
-    /// An account action that didn't work, for Settings to explain.
+    /// An account action that didn't work, until answered.
     private(set) var accountProblem: AccountProblem?
     private(set) var isSigningIn = false
     /// Whether Delete Account is under way. Until it ends, Sign Out and
@@ -70,6 +70,10 @@ final class AppModel {
         guard case .address(.noAnswer(let address)) = pairingStep else { return nil }
         return AddressAlert(address: address)
     }
+
+    /// Why signing in or deleting the account didn't work, over Settings, or
+    /// Macs when Settings isn't open, until answered.
+    var accountAlert: AccountAlert? { accountProblem.map(AccountAlert.init) }
 
     /// The name Macs show for this device, such as "Device 1A2B3C4D".
     var nameOnMacs: String { pairing.nameOnMacs }
@@ -278,8 +282,8 @@ final class AppModel {
         accountService.retryMacs()
     }
 
-    /// Clears what Settings says about an account action that didn't work.
-    func dismissAccountProblem() {
+    /// OK on the alert that says an account action didn't work.
+    func dismissAccountAlert() {
         accountProblem = nil
     }
 

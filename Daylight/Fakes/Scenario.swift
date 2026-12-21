@@ -56,6 +56,12 @@ enum Scenario: String, CaseIterable, Sendable {
     /// Settings while the account is being deleted, with Sign Out and
     /// Delete Account dimmed, which no board draws.
     case settingsDeleting
+    /// Settings when Sign in with Apple didn't work, which no board draws.
+    case signInFailed
+    /// Macs when signing in again there didn't work, which no board draws.
+    case signInAgainFailed
+    /// Settings when deleting the account didn't work, which no board draws.
+    case deleteFailed
     /// Studio Mac's settings (MacDetail).
     case macDetail
     /// Studio Mac's settings with a manual bitrate (MacDetail, Manual).
@@ -129,7 +135,7 @@ enum Scenario: String, CaseIterable, Sendable {
         switch self {
         case .demo, .firstRun, .looking, .macFound, .paired, .signedIn, .away, .expired, .accountUnavailable,
              .noMacs, .localNetworkOff, .localNetworkOffSignedIn, .pairStart, .pairPIN, .pairFailed, .pairDone,
-             .enterAddress, .addressNotFound, .connecting, .connectError, .sessionEnded:
+             .enterAddress, .addressNotFound, .connecting, .connectError, .sessionEnded, .signInAgainFailed:
             return AppNavigation()
         case .desktop:
             // The toolbar stays, rather than hiding after a few seconds.
@@ -146,7 +152,7 @@ enum Scenario: String, CaseIterable, Sendable {
         case .sharing, .sharingChecking, .sharingOff, .sharingFromMac, .sharingToMac, .sharingUnreachable,
              .sharingTransfers, .sharingTransferProblems, .sharingStopped:
             return AppNavigation(desktop: DesktopChrome(sheet: .sharing, sleep: { _ in try await suspendUntilCancelled() }))
-        case .settings, .settingsSignedIn, .settingsDeleting:
+        case .settings, .settingsSignedIn, .settingsDeleting, .signInFailed, .deleteFailed:
             return AppNavigation(showsSettings: true)
         case .deleteAccount:
             return AppNavigation(showsSettings: true, settingsConfirmation: .deleteAccount)
@@ -173,6 +179,10 @@ enum Scenario: String, CaseIterable, Sendable {
         let discovery = FakeDiscoveryService(setup.nearby, macsAtAddresses: setup.macsAtAddresses, pairing: pairing)
         let account = FakeAccountService(signedIn: setup.signedIn, macs: setup.accountMacs)
         account.deleteWaits = setup.deletesAccount
+        if setup.accountFails {
+            account.signInResult = .failure(.failed)
+            account.deleteResult = .failure(.failed)
+        }
         let connections = FakeConnectionService(outcome: setup.connection)
         let preferences: any Preferences
         if self == .demo {
@@ -217,6 +227,8 @@ enum Scenario: String, CaseIterable, Sendable {
         /// Whether Delete Account is under way, waiting on the account's
         /// service, which never answers.
         var deletesAccount = false
+        /// Whether signing in and deleting the account fail.
+        var accountFails = false
         /// Puts the model in the scenario's state, returning a task that
         /// ends when it gets there.
         var start: @MainActor (AppModel, FakeConnectionService) -> Task<Void, Never>? = { _, _ in nil }
@@ -279,6 +291,15 @@ enum Scenario: String, CaseIterable, Sendable {
             return Setup(pairs: Self.bothPaired, signedIn: true,
                          accountMacs: .macs([SampleMacs.onAccount(studio), SampleMacs.onAccount(SampleMacs.air)]),
                          deletesAccount: true)
+        case .signInFailed:
+            return Setup(pairs: Self.bothPaired, accountFails: true, start: { model, _ in Task { await model.signIn() } })
+        case .signInAgainFailed:
+            return Setup(pairs: Self.bothPaired, signedIn: true, accountMacs: .expired, accountFails: true,
+                         start: { model, _ in Task { await model.signIn() } })
+        case .deleteFailed:
+            return Setup(pairs: Self.bothPaired, signedIn: true,
+                         accountMacs: .macs([SampleMacs.onAccount(studio), SampleMacs.onAccount(SampleMacs.air)]),
+                         accountFails: true, start: { model, _ in Task { await model.deleteAccount() } })
         case .away:
             return Setup(nearby: .found([]), pairs: Self.bothPaired, signedIn: true,
                          accountMacs: .macs([SampleMacs.onAccount(studio),

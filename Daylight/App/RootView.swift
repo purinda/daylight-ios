@@ -16,6 +16,7 @@ struct RootView: View {
                 WelcomeView(device: model.device) { model.finishWelcome() }
             case .macs:
                 MacsScreen(model: model, openSettings: { navigation.openSettings() })
+                    .accountAlert(model, isOnTop: !navigation.showsSettings && model.pairingStep == nil)
             case .connecting(let mac):
                 ConnectingView(mac: mac) { model.cancelConnecting() }
             case .desktop:

@@ -219,6 +219,8 @@ A file in the list says how it is doing:
 | Moved to background | Disconnected | Daylight disconnected from Studio Mac while it was in the background. | Reconnect, OK |
 | Session expired | (inline, On Your Account) | Your session has expired. Sign in with Apple to find Macs on your account. | Sign in with Apple |
 | Account list unavailable | (inline, On Your Account) | Can't load Macs on your account. Check your internet connection, then try again. | Try Again |
+| Sign in with Apple didn't work | Couldn't sign in | Check your internet connection, then try again. | OK |
+| Deleting the account didn't work | Couldn't delete your account | Check your internet connection, then try again. | OK |
 | Local Network off, signed out | Local Network Is Off | Daylight needs Local Network access to find and pair with your Macs. Turn on Local Network for Daylight in Settings. | Open Settings |
 | Local Network off, signed in | Local Network Is Off (inline, On This Network) | Turn on Local Network for Daylight in Settings to find and pair with Macs on this Wi-Fi. | Open Settings |
 

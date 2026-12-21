@@ -69,6 +69,7 @@ struct AccountTests {
         await harness.model.deleteAccount()
         #expect(harness.model.account == .signedIn)
         #expect(harness.model.accountProblem == .deleteFailed)
+        #expect(harness.model.accountAlert == AccountAlert(problem: .deleteFailed))
     }
 
     @Test func signOutDoesNothingWhileTheAccountIsBeingDeleted() async {
@@ -131,8 +132,9 @@ struct AccountTests {
         await harness.model.signIn()
         #expect(harness.model.account == .signedOut)
         #expect(harness.model.accountProblem == .signInFailed)
-        harness.model.dismissAccountProblem()
-        #expect(harness.model.accountProblem == nil)
+        #expect(harness.model.accountAlert == AccountAlert(problem: .signInFailed))
+        harness.model.dismissAccountAlert()
+        #expect(harness.model.accountProblem == nil && harness.model.accountAlert == nil)
     }
 
     @Test func anExpiredSessionAsksToSignInAgainAndKeepsMacsOnThisNetwork() async {
@@ -177,5 +179,14 @@ struct AccountTests {
         #expect(harness.account.isWatching)
         harness.model.movedToBackground()
         #expect(!harness.account.isWatching)
+    }
+
+    @Test func saysWhatDidNotWorkInTheApprovedWords() {
+        let signIn = AccountAlert(problem: .signInFailed)
+        #expect(signIn.title == "Couldn’t sign in")
+        #expect(signIn.message == "Check your internet connection, then try again.")
+        let delete = AccountAlert(problem: .deleteFailed)
+        #expect(delete.title == "Couldn’t delete your account")
+        #expect(delete.message == "Check your internet connection, then try again.")
     }
 }
