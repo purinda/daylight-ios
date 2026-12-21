@@ -1,23 +1,49 @@
 import SwiftUI
 
-/// Welcome on the first launch, then Macs. Tells the model when the app
-/// becomes active or moves to the background.
+/// Welcome on the first launch, then Macs, Connecting or the desktop, with
+/// Pair over Macs and the alert that says why a connection failed or a
+/// session ended. Tells the model when the app becomes active or moves to
+/// the background.
 struct RootView: View {
     let model: AppModel
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
-            if model.showsWelcome {
+            switch screen {
+            case .welcome:
                 WelcomeView(device: model.device) { model.finishWelcome() }
-            } else {
+            case .macs:
                 // Settings arrives with the next milestone.
                 MacsScreen(model: model, openSettings: {})
+            case .connecting(let mac):
+                ConnectingView(mac: mac) { model.cancelConnecting() }
+            case .desktop:
+                DesktopPlaceholder()
             }
         }
+        .transition(.opacity)
+        .animation(.easeInOut(duration: 0.2), value: screen)
         .fullScreenCover(isPresented: Binding(get: { model.pairingStep != nil },
                                               set: { if !$0 { model.closePairing() } })) {
             PairFlow(model: model, openSettings: {})
+        }
+        .alert(model.alert?.title ?? "",
+               isPresented: Binding(get: { model.alert != nil }, set: { _ in }),
+               presenting: model.alert) { alert in
+            Button("OK", role: .cancel) { model.dismissAlert() }
+            switch alert.retry {
+            case .tryAgain:
+                Button("Try Again") { model.retryAfterAlert() }
+                    .keyboardShortcut(.defaultAction)
+            case .reconnect:
+                Button("Reconnect") { model.retryAfterAlert() }
+                    .keyboardShortcut(.defaultAction)
+            case nil:
+                EmptyView()
+            }
+        } message: { alert in
+            Text(alert.message)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
@@ -26,6 +52,25 @@ struct RootView: View {
             default: break
             }
         }
+    }
+
+    /// What fills the screen.
+    private var screen: Screen {
+        if model.showsWelcome { return .welcome }
+        switch model.connection {
+        case .idle: return .macs
+        case .connecting(let mac): return .connecting(mac)
+        // The desktop stays behind the alert that says why its session
+        // ended.
+        case .connected, .ended: return .desktop
+        }
+    }
+
+    private enum Screen: Equatable {
+        case welcome
+        case macs
+        case connecting(MacSummary)
+        case desktop
     }
 }
 
