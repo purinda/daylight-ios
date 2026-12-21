@@ -84,5 +84,5 @@ private struct PINDigits: View {
     }
 }
 
-#Preview("Pair, PIN") { RootView(model: Scenario.pairPIN.makeModel()) }
-#Preview("Couldn't pair") { RootView(model: Scenario.pairFailed.makeModel()) }
+#Preview("Pair, PIN") { RootView(model: Scenario.pairPIN.makeModel(), navigation: Scenario.pairPIN.makeNavigation()) }
+#Preview("Couldn't pair") { RootView(model: Scenario.pairFailed.makeModel(), navigation: Scenario.pairFailed.makeNavigation()) }

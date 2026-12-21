@@ -206,13 +206,13 @@ private struct AccountMessage<Action: View>: View {
     }
 }
 
-#Preview("Looking") { RootView(model: Scenario.looking.makeModel()) }
-#Preview("Mac found") { RootView(model: Scenario.macFound.makeModel()) }
-#Preview("Paired") { RootView(model: Scenario.paired.makeModel()) }
-#Preview("Signed in") { RootView(model: Scenario.signedIn.makeModel()) }
-#Preview("Away") { RootView(model: Scenario.away.makeModel()) }
-#Preview("Sign-in expired") { RootView(model: Scenario.expired.makeModel()) }
-#Preview("Account list unavailable") { RootView(model: Scenario.accountUnavailable.makeModel()) }
-#Preview("No Macs found") { RootView(model: Scenario.noMacs.makeModel()) }
-#Preview("Local Network off") { RootView(model: Scenario.localNetworkOff.makeModel()) }
-#Preview("Local Network off, signed in") { RootView(model: Scenario.localNetworkOffSignedIn.makeModel()) }
+#Preview("Looking") { RootView(model: Scenario.looking.makeModel(), navigation: Scenario.looking.makeNavigation()) }
+#Preview("Mac found") { RootView(model: Scenario.macFound.makeModel(), navigation: Scenario.macFound.makeNavigation()) }
+#Preview("Paired") { RootView(model: Scenario.paired.makeModel(), navigation: Scenario.paired.makeNavigation()) }
+#Preview("Signed in") { RootView(model: Scenario.signedIn.makeModel(), navigation: Scenario.signedIn.makeNavigation()) }
+#Preview("Away") { RootView(model: Scenario.away.makeModel(), navigation: Scenario.away.makeNavigation()) }
+#Preview("Sign-in expired") { RootView(model: Scenario.expired.makeModel(), navigation: Scenario.expired.makeNavigation()) }
+#Preview("Account list unavailable") { RootView(model: Scenario.accountUnavailable.makeModel(), navigation: Scenario.accountUnavailable.makeNavigation()) }
+#Preview("No Macs found") { RootView(model: Scenario.noMacs.makeModel(), navigation: Scenario.noMacs.makeNavigation()) }
+#Preview("Local Network off") { RootView(model: Scenario.localNetworkOff.makeModel(), navigation: Scenario.localNetworkOff.makeNavigation()) }
+#Preview("Local Network off, signed in") { RootView(model: Scenario.localNetworkOffSignedIn.makeModel(), navigation: Scenario.localNetworkOffSignedIn.makeNavigation()) }

@@ -1,11 +1,12 @@
 import SwiftUI
 
 /// Welcome on the first launch, then Macs, Connecting or the desktop, with
-/// Pair over Macs and the alert that says why a connection failed or a
-/// session ended. Tells the model when the app becomes active or moves to
-/// the background.
+/// Pair and Settings over Macs and the alert that says why a connection
+/// failed or a session ended. Tells the model when the app becomes active
+/// or moves to the background.
 struct RootView: View {
     let model: AppModel
+    @Bindable var navigation: AppNavigation
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -14,8 +15,7 @@ struct RootView: View {
             case .welcome:
                 WelcomeView(device: model.device) { model.finishWelcome() }
             case .macs:
-                // Settings arrives with the next milestone.
-                MacsScreen(model: model, openSettings: {})
+                MacsScreen(model: model, openSettings: { navigation.openSettings() })
             case .connecting(let mac):
                 ConnectingView(mac: mac) { model.cancelConnecting() }
             case .desktop:
@@ -25,8 +25,12 @@ struct RootView: View {
         .transition(.opacity)
         .animation(.easeInOut(duration: 0.2), value: screen)
         .fullScreenCover(isPresented: Binding(get: { model.pairingStep != nil },
-                                              set: { if !$0 { model.closePairing() } })) {
-            PairFlow(model: model, openSettings: {})
+                                              set: { if !$0 { model.closePairing() } }),
+                         onDismiss: { navigation.pairClosed() }) {
+            PairFlow(model: model, openSettings: { navigation.openSettingsAfterPair() })
+        }
+        .sheet(isPresented: $navigation.showsSettings) {
+            SettingsScreen(model: model, navigation: navigation)
         }
         .alert(model.alert?.title ?? "",
                isPresented: Binding(get: { model.alert != nil }, set: { _ in }),
@@ -75,5 +79,5 @@ struct RootView: View {
 }
 
 #Preview("First run") {
-    RootView(model: Scenario.firstRun.makeModel())
+    RootView(model: Scenario.firstRun.makeModel(), navigation: Scenario.firstRun.makeNavigation())
 }

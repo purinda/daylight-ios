@@ -47,6 +47,22 @@ enum Scenario: String, CaseIterable, Sendable {
     case connectError
     /// The Mac ended the session (Ended).
     case sessionEnded
+    /// Settings, signed out (Settings).
+    case settings
+    /// Settings, signed in (SettingsSignedIn).
+    case settingsSignedIn
+    /// Delete Account's confirmation (DeleteAccount).
+    case deleteAccount
+    /// Studio Mac's settings (MacDetail).
+    case macDetail
+    /// Studio Mac's settings with a manual bitrate (MacDetail, Manual).
+    case macDetailManual
+    /// Studio Mac's resolution (PictureResolution).
+    case pictureResolution
+    /// The pointer mode a desktop opens in, which no board draws.
+    case pointer
+    /// Forget's confirmation (ForgetMac).
+    case forgetMac
 
     /// The scenario a debug build was launched with, as `-scenario name`,
     /// or `demo`.
@@ -65,6 +81,31 @@ enum Scenario: String, CaseIterable, Sendable {
         prepare().model
     }
 
+    /// Where the screens are in this scenario's Settings.
+    @MainActor
+    func makeNavigation() -> AppNavigation {
+        let studio = SampleMacs.studioID
+        switch self {
+        case .demo, .firstRun, .looking, .macFound, .paired, .signedIn, .away, .expired, .accountUnavailable,
+             .noMacs, .localNetworkOff, .localNetworkOffSignedIn, .pairStart, .pairPIN, .pairFailed, .pairDone,
+             .enterAddress, .addressNotFound, .connecting, .connectError, .sessionEnded:
+            return AppNavigation()
+        case .settings, .settingsSignedIn:
+            return AppNavigation(showsSettings: true)
+        case .deleteAccount:
+            return AppNavigation(showsSettings: true, settingsConfirmation: .deleteAccount)
+        case .macDetail, .macDetailManual:
+            return AppNavigation(showsSettings: true, settingsPath: [.mac(studio)])
+        case .pictureResolution:
+            return AppNavigation(showsSettings: true, settingsPath: [.mac(studio), .resolution(studio)])
+        case .pointer:
+            return AppNavigation(showsSettings: true, settingsPath: [.pointer])
+        case .forgetMac:
+            return AppNavigation(showsSettings: true, settingsPath: [.mac(studio)],
+                                 settingsConfirmation: .forget(studio))
+        }
+    }
+
     /// An app model, and a task that ends once the model reaches this
     /// scenario's state.
     @MainActor
@@ -74,9 +115,14 @@ enum Scenario: String, CaseIterable, Sendable {
         let pairing = FakePairingService(setup.pairs, outcome: setup.pairing)
         let account = FakeAccountService(signedIn: setup.signedIn, macs: setup.accountMacs)
         let connections = FakeConnectionService(outcome: setup.connection)
-        let preferences: any Preferences = self == .demo
-            ? StoredPreferences(.standard)
-            : FakePreferences(hasSeenWelcome: self != .firstRun)
+        let preferences: any Preferences
+        if self == .demo {
+            preferences = StoredPreferences(.standard)
+        } else {
+            let fake = FakePreferences(hasSeenWelcome: self != .firstRun)
+            fake.pictureSettings = setup.pictures
+            preferences = fake
+        }
         let model = AppModel(device: .current, discovery: discovery, pairing: pairing, account: account,
                              connections: connections, preferences: preferences,
                              timing: Timing(search: setup.search),
@@ -100,6 +146,8 @@ enum Scenario: String, CaseIterable, Sendable {
         var signedIn = false
         var accountMacs: AccountMacsUpdate?
         var connection: FakeConnectionService.Outcome = .connect
+        /// The paired Macs' picture settings that were changed.
+        var pictures: [MacID: PictureSettings] = [:]
         /// How long Macs looks before it says what it didn't find. Long
         /// enough to keep a screen still, or nothing at all.
         var search: Duration = .zero
@@ -124,9 +172,12 @@ enum Scenario: String, CaseIterable, Sendable {
             return Setup(nearby: nil, search: Self.stillForADay)
         case .macFound:
             return Setup(search: Self.stillForADay)
-        case .paired:
+        case .paired, .settings, .macDetail, .pictureResolution, .pointer, .forgetMac:
             return Setup(pairs: Self.bothPaired)
-        case .signedIn:
+        case .macDetailManual:
+            return Setup(pairs: Self.bothPaired,
+                         pictures: [studio.id: PictureSettings(bitrate: .manual(mbps: Bitrate.manualStart))])
+        case .signedIn, .settingsSignedIn, .deleteAccount:
             return Setup(pairs: Self.bothPaired, signedIn: true,
                          accountMacs: .macs([SampleMacs.onAccount(studio), SampleMacs.onAccount(SampleMacs.air)]))
         case .away:

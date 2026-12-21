@@ -89,4 +89,34 @@ struct ScenarioTests {
         #expect(ended.connection == .ended(.studio))
         #expect(ended.alert == ConnectionAlert(mac: .studio, reason: .ended(.endedByHost), device: .current))
     }
+
+    @Test func settingsBoards() async {
+        let air = MacSummary(id: SampleMacs.airID, name: "MacBook Air")
+        let signedOut = await ready(.settings)
+        #expect(signedOut.account == .signedOut)
+        #expect(signedOut.pairedMacs == [.studio, air])
+        #expect(signedOut.pointerMode == .trackpad)
+        #expect(signedOut.playsSound)
+        #expect(await ready(.settingsSignedIn).account == .signedIn)
+        #expect(await ready(.deleteAccount).account == .signedIn)
+
+        let detail = await ready(.macDetail)
+        #expect(detail.pairedMac(SampleMacs.studioID) == .studio)
+        #expect(detail.pictureSettings(for: SampleMacs.studioID).summary == "1920 × 1080 · 60 fps · Automatic")
+        #expect(await ready(.macDetailManual).pictureSettings(for: SampleMacs.studioID).summary
+            == "1920 × 1080 · 60 fps · 20 Mbps")
+    }
+
+    @Test func settingsBoardsOpenTheirPages() {
+        let studio = SampleMacs.studioID
+        let settings = Scenario.settings.makeNavigation()
+        #expect(settings.showsSettings && settings.settingsPath.isEmpty && settings.settingsConfirmation == nil)
+        #expect(Scenario.deleteAccount.makeNavigation().settingsConfirmation == .deleteAccount)
+        #expect(Scenario.macDetail.makeNavigation().settingsPath == [.mac(studio)])
+        #expect(Scenario.pictureResolution.makeNavigation().settingsPath == [.mac(studio), .resolution(studio)])
+        #expect(Scenario.pointer.makeNavigation().settingsPath == [.pointer])
+        let forget = Scenario.forgetMac.makeNavigation()
+        #expect(forget.settingsPath == [.mac(studio)] && forget.settingsConfirmation == .forget(studio))
+        #expect(!Scenario.paired.makeNavigation().showsSettings)
+    }
 }

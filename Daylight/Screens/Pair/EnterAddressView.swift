@@ -105,5 +105,5 @@ private struct AddressField: View {
     }
 }
 
-#Preview("Enter Address") { RootView(model: Scenario.enterAddress.makeModel()) }
-#Preview("No Mac at the address") { RootView(model: Scenario.addressNotFound.makeModel()) }
+#Preview("Enter Address") { RootView(model: Scenario.enterAddress.makeModel(), navigation: Scenario.enterAddress.makeNavigation()) }
+#Preview("No Mac at the address") { RootView(model: Scenario.addressNotFound.makeModel(), navigation: Scenario.addressNotFound.makeNavigation()) }

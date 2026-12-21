@@ -10,4 +10,4 @@ struct DesktopPlaceholder: View {
     }
 }
 
-#Preview("Session ended") { RootView(model: Scenario.sessionEnded.makeModel()) }
+#Preview("Session ended") { RootView(model: Scenario.sessionEnded.makeModel(), navigation: Scenario.sessionEnded.makeNavigation()) }

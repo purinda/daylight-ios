@@ -46,5 +46,5 @@ struct ConnectingView: View {
     }
 }
 
-#Preview("Connecting") { RootView(model: Scenario.connecting.makeModel()) }
-#Preview("Couldn't connect") { RootView(model: Scenario.connectError.makeModel()) }
+#Preview("Connecting") { RootView(model: Scenario.connecting.makeModel(), navigation: Scenario.connecting.makeNavigation()) }
+#Preview("Couldn't connect") { RootView(model: Scenario.connectError.makeModel(), navigation: Scenario.connectError.makeNavigation()) }

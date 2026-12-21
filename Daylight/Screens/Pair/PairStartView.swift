@@ -116,4 +116,4 @@ struct TrustedNetworkNote: View {
     }
 }
 
-#Preview("Pair, start") { RootView(model: Scenario.pairStart.makeModel()) }
+#Preview("Pair, start") { RootView(model: Scenario.pairStart.makeModel(), navigation: Scenario.pairStart.makeNavigation()) }

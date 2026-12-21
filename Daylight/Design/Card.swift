@@ -23,10 +23,24 @@ extension View {
     }
 }
 
-/// A section's heading on Macs, such as "On this network".
+/// A section's heading, such as "On this network" on Macs or "Paired
+/// Macs" in Settings.
 struct SectionHeader: View {
     let title: LocalizedStringKey
-    var isFirst = false
+    let top: CGFloat
+    let bottom: CGFloat
+
+    /// A heading on Macs, spaced as its boards space them.
+    init(title: LocalizedStringKey, isFirst: Bool = false) {
+        self.init(title: title, top: isFirst ? 22 : 26, bottom: 8)
+    }
+
+    /// A heading with its own space above and below, as in Settings.
+    init(title: LocalizedStringKey, top: CGFloat, bottom: CGFloat) {
+        self.title = title
+        self.top = top
+        self.bottom = bottom
+    }
 
     var body: some View {
         Text(title)
@@ -34,8 +48,8 @@ struct SectionHeader: View {
             .foregroundStyle(Color(.detail))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
-            .padding(.top, isFirst ? 22 : 26)
-            .padding(.bottom, 8)
+            .padding(.top, top)
+            .padding(.bottom, bottom)
             .accessibilityAddTraits(.isHeader)
     }
 }
