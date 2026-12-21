@@ -226,6 +226,7 @@ enum Scenario: String, CaseIterable, Sendable {
     static let transferProblems = [
         FileTransfer(id: 6, name: "Site Plan.pdf", direction: .sending, state: .failed),
         FileTransfer(id: 7, name: "Recording 09.15.m4a", direction: .receiving, state: .failed),
+        FileTransfer(id: 8, name: "Taxes 2026.zip", direction: .sending, state: .declined),
     ]
 
     /// Studio Mac's desktop, whose session reports `updates` as sharing

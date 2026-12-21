@@ -45,6 +45,8 @@ struct FileTransfer: Identifiable, Hashable, Sendable {
         case cancelled
         /// Stopped on its way by a problem, such as the connection.
         case failed
+        /// Turned down by the Mac. Only a file sent to the Mac can be.
+        case declined
     }
 
     let id: Int

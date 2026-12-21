@@ -308,6 +308,8 @@ private struct TransferRow: View {
             Text("Couldn’t send. Try again.")
         case (.receiving, .failed):
             Text("Couldn’t receive. Send it again from \(macName).")
+        case (_, .declined):
+            Text("Declined by \(macName)")
         }
     }
 }
