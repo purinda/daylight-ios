@@ -1,5 +1,7 @@
 /// Why pairing didn't finish (section 4.2). Where the protocol can't tell
 /// two cases apart, the service reports the one they share a message with.
+/// DaylightPairing's `PairingError` maps onto these one for one, except
+/// that `noHost` and `unreachable` are both `notAnswering`.
 enum PairingFailure: Error, Equatable, Sendable {
     /// The Mac's owner chose Decline.
     case declined
@@ -12,6 +14,10 @@ enum PairingFailure: Error, Equatable, Sendable {
     case notAnswering
     /// The Mac's identity couldn't be verified.
     case unverified
+    /// The Mac is pairing with another device.
+    case busy
+    /// This device couldn't make random bytes or use its own key.
+    case failed
 }
 
 /// Pairs this device with Macs on this network, and keeps its pairings.

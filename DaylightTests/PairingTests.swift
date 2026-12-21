@@ -54,7 +54,7 @@ struct PairingTests {
         #expect(harness.model.pairs.isEmpty)
     }
 
-    @Test(arguments: [PairingFailure.declined, .wrongPIN, .notAnswering, .unverified])
+    @Test(arguments: [PairingFailure.declined, .wrongPIN, .notAnswering, .unverified, .busy, .failed])
     func saysWhyPairingDidNotFinishAndTriesAgainWithANewPIN(_ failure: PairingFailure) async {
         let harness = Harness(nearby: .found([studio]), pairingOutcome: .fail(failure))
         harness.model.becameActive()
@@ -210,6 +210,9 @@ struct PairingAlertTests {
             message: "Check that Studio Mac is still hosting and on the same Wi‑Fi as this iPhone, then try again."),
         Row(failure: .unverified,
             message: "Studio Mac couldn’t be verified. Pair only on a network you trust, such as your home Wi‑Fi."),
+        // Pending approval.
+        Row(failure: .busy, message: "Studio Mac is already pairing with another device. Try again in a moment."),
+        Row(failure: .failed, message: "This iPhone couldn’t finish pairing. Try again."),
     ]
 
     @Test(arguments: rows)
@@ -222,6 +225,8 @@ struct PairingAlertTests {
     @Test func namesTheIPadOnAnIPad() {
         let alert = PairingAlert(mac: SampleMacs.studio, failure: .notAnswering, device: .iPad)
         #expect(alert.message == "Check that Studio Mac is still hosting and on the same Wi‑Fi as this iPad, then try again.")
+        #expect(PairingAlert(mac: SampleMacs.studio, failure: .failed, device: .iPad).message
+            == "This iPad couldn’t finish pairing. Try again.")
     }
 
     @Test func namesTheAddressWhereNothingAnswered() {
