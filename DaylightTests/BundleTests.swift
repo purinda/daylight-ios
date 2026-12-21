@@ -13,7 +13,7 @@ struct BundleTests {
         #expect(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == "1.0")
         #expect(bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "1")
         #expect(bundle.object(forInfoDictionaryKey: "UIDeviceFamily") as? [Int] == [1, 2])
-        #expect(bundle.object(forInfoDictionaryKey: "MinimumOSVersion") as? String == "17.0")
+        #expect(bundle.object(forInfoDictionaryKey: "MinimumOSVersion") as? String == "18.0")
     }
 
     @Test func explainsLocalNetworkUseAndNamesTheServiceItLooksFor() {

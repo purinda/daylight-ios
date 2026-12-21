@@ -54,7 +54,7 @@ are wrong.
 
 | | Assumption |
 |---|---|
-| A1 | iOS and iPadOS 17 or later, matching the Mac app's macOS 14 floor. The kit supports macOS 14 too, so the Mac app can adopt it. |
+| A1 | iOS and iPadOS 18 or later. The kit also supports macOS 14, the Mac app's floor, so the Mac app can adopt it. |
 | A2 | Bundle identifier `app.daylight.ios`, display name Daylight, same Apple team as the Mac app. Sign in with Apple is grouped with the primary App ID `app.daylight.mac`, so both apps see one account. |
 | A3 | One universal app. Lists and settings follow the system's portrait and landscape layouts. The desktop prefers landscape on iPhone and follows the device on iPad. |
 | A4 | Pairing stays local, exactly as on the Mac: the device shows a four-digit PIN and the Mac's owner enters it in Daylight's pairing request, then chooses Pair & Allow or Pair Only. |
@@ -231,7 +231,7 @@ stay on each device until forgotten there.
 | Repository | Role |
 |---|---|
 | `daylight-ios` (this one) | The app: SwiftUI screens, the desktop view, Keychain access groups, entitlements and App Store packaging. |
-| `daylight-kit` | Swift package for iOS 17 and macOS 14. Every protocol and media piece the client needs, with no UI. Referenced here as a local package at `../daylight-kit` until both repositories are on GitHub. |
+| `daylight-kit` | Swift package for iOS 18 and macOS 14. Every protocol and media piece the client needs, with no UI. Referenced here as a local package at `../daylight-kit` until both repositories are on GitHub. |
 | `daylight` | The Mac app and host. Its host needs C3 for connections on the same network; nothing else changes. The Mac app can adopt the kit later, in a separate agreed change. |
 | `daylight-coordinator` | Needs the changes in section 6. |
 

@@ -28,8 +28,8 @@ services in place of the kit, which is wired in later through adapters.
 
 Open `Daylight.xcodeproj` in Xcode 16 or later. Its folders are
 synchronized, so files added to `Daylight/` or `DaylightTests/` need no
-project edits. To build and test from the command line, with any iOS 17
-or later simulator:
+project edits. The app runs on iOS and iPadOS 18 or later, but only iOS
+27.3 has been tested. To build and test from the command line:
 
 ```
 xcodebuild test -project Daylight.xcodeproj -scheme Daylight \

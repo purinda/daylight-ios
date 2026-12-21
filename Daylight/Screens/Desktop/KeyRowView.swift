@@ -16,8 +16,7 @@ struct KeyRowView: View {
     /// The width the keys show in, or zero before the row is laid out.
     @State private var visibleWidth: CGFloat = 0
     /// Where the row keeps its place as its width changes. It's kept out of
-    /// the view's updates, since before iOS 18 it notes every frame of
-    /// scrolling.
+    /// the view's updates, since nothing the view draws depends on it.
     @State private var memory = PlaceMemory()
 
     var body: some View {
@@ -54,7 +53,11 @@ struct KeyRowView: View {
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .scrollTargetBehavior(.viewAligned)
-                .modifier(KeysMoving(memory: memory))
+                .onScrollPhaseChange { oldPhase, newPhase, context in
+                    let scroll = KeyRowScroll(context.geometry)
+                    if oldPhase == .idle, newPhase != .idle { memory.place.keysStartMoving(at: scroll) }
+                    if oldPhase != .idle, newPhase == .idle { memory.place.keysComeToRest(at: scroll) }
+                }
                 // fn comes into view, at the row's end, as it turns on. As it
                 // turns off, the shorter row keeps fn in view by itself.
                 .onChange(of: row.showsFunctionKeys) { _, isOn in
@@ -90,11 +93,10 @@ struct KeyRowView: View {
     private static let keys = "keys"
     private nonisolated static let scrollView = "keyRow"
 
-    /// Notes whether every key fits and, before iOS 18, how far the keys are
-    /// scrolled, and lays them out for the row's width.
+    /// Notes whether every key fits, and lays the keys out for the row's
+    /// width.
     private func scrolled(_ now: KeyRowScroll) {
         memory.place.keysLaidOut(now, forWidth: visibleWidth)
-        if #unavailable(iOS 18.0) { memory.place.note(now) }
         if now.visibleWidth != visibleWidth { visibleWidth = now.visibleWidth }
     }
 
@@ -119,7 +121,6 @@ struct KeyRowScroll: Equatable, Sendable {
     }
 
     /// From the scroll view's geometry.
-    @available(iOS 18.0, *)
     init(_ scrollView: ScrollGeometry) {
         let shown = scrollView.visibleRect
         self.init(offset: shown.minX, visibleWidth: shown.width, contentWidth: scrollView.contentSize.width)
@@ -152,11 +153,6 @@ struct KeyRowPlace: Equatable, Sendable {
     private var everyKeyFits = false
     /// How far the keys were scrolled as they started to move.
     private var startedAt: CGFloat?
-    /// The latest reading, before iOS 18.
-    private var latest: KeyRowScroll?
-    /// Whether, before iOS 18, the row's and keys' widths have held since
-    /// the reading after they last changed.
-    private var widthsHeld = false
 
     /// As the keys are laid out for the row's width, notes whether every key
     /// fits. A reading at another width comes before they're laid out for it.
@@ -192,50 +188,12 @@ struct KeyRowPlace: Equatable, Sendable {
         guard let startedAt, abs(scroll.offset - startedAt) > 0.5 else { return }
         keepsToEnd = scroll.isAtEnd
     }
-
-    /// Before iOS 18, which doesn't say when the keys start to move or come
-    /// to rest, the row notes every reading instead. A change in how far the
-    /// keys are scrolled counts as scrolling only once the row's and keys'
-    /// widths have held for a reading, since SwiftUI moves the keys in the
-    /// reading after either changes, as it settles them.
-    mutating func note(_ now: KeyRowScroll) {
-        defer { latest = now }
-        guard let latest, now.visibleWidth == latest.visibleWidth,
-              now.contentWidth == latest.contentWidth else {
-            widthsHeld = false
-            return
-        }
-        guard widthsHeld else {
-            widthsHeld = true
-            return
-        }
-        if now.offset != latest.offset { keepsToEnd = now.isAtEnd }
-    }
 }
 
 /// Where the key row keeps its place, outside the view's updates.
 @MainActor
 private final class PlaceMemory {
     var place = KeyRowPlace()
-}
-
-/// Tells the key row's place as its keys start to move and come to rest.
-/// Before iOS 18, which doesn't say, the row notes how far they're
-/// scrolled instead.
-private struct KeysMoving: ViewModifier {
-    let memory: PlaceMemory
-
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.onScrollPhaseChange { oldPhase, newPhase, context in
-                let scroll = KeyRowScroll(context.geometry)
-                if oldPhase == .idle, newPhase != .idle { memory.place.keysStartMoving(at: scroll) }
-                if oldPhase != .idle, newPhase == .idle { memory.place.keysComeToRest(at: scroll) }
-            }
-        } else {
-            content
-        }
-    }
 }
 
 /// Lays the keys out in a row as HStack does and, where they don't all fit
