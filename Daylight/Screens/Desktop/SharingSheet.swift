@@ -333,7 +333,8 @@ private struct TransferRow: View {
             Text("Cancelled")
         // Pending approval: proposed wording, not yet in the design.
         case (.sending, .failed):
-            Text("Couldn’t send. Try again.")
+            // Sent again with Send a File…, as the row doesn't keep the file.
+            Text("Couldn’t send. Send it again.")
         // Pending approval: proposed wording, not yet in the design.
         case (.receiving, .failed):
             Text("Couldn’t receive. Send it again from \(macName).")
