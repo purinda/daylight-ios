@@ -80,14 +80,14 @@ final class AppModel {
     private let connections: any ConnectionService
     private let preferences: any Preferences
     private let timing: Timing
-    /// Where text copied on the Mac goes, across sessions.
-    private let macClipboard: MacClipboard
+    /// Where text copied on the Mac goes.
+    private let clipboard: any ClipboardWriter
 
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var isLooking = false
     @ObservationIgnored private var isWatchingAccount = false
     @ObservationIgnored private var session: (any DesktopSession)? {
-        didSet { sharing = session.map { DesktopSharing(session: $0, clipboard: macClipboard) } }
+        didSet { sharing = session.map { DesktopSharing(session: $0, clipboard: clipboard) } }
     }
     /// What the open desktop shares with its Mac, while one is open.
     private(set) var sharing: DesktopSharing?
@@ -117,7 +117,7 @@ final class AppModel {
         self.connections = connections
         self.preferences = preferences
         self.timing = timing
-        macClipboard = MacClipboard(writer: clipboard)
+        self.clipboard = clipboard
         pairs = pairing.pairedMacs
         self.account = account.isSignedIn ? .signedIn : .signedOut
         showsWelcome = !preferences.hasSeenWelcome

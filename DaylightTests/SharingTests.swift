@@ -149,21 +149,24 @@ struct SharingTests {
         #expect(harness.clipboard.written.isEmpty)
     }
 
-    @Test func writesOnlyTextThatDiffersFromWhatItLastWroteEvenInALaterSession() async throws {
+    /// The Mac sends text only when it's copied there anew, so the same
+    /// text copied again replaces what was copied here since.
+    @Test func writesTextCopiedOnTheMacAgainOverTextCopiedHere() async throws {
         let (harness, session, _) = try await openDesktop(sharing: [.permissions(.all)])
-        session.report(.textFromMac("First"))
-        session.report(.textFromMac("First"))
-        session.report(.textFromMac("Second"))
-        #expect(harness.clipboard.written == ["First", "Second"])
+        session.report(.textFromMac("A"))
+        harness.clipboard.copyOnThisDevice("Copied on the iPhone")
+        session.report(.textFromMac("A"))
+        #expect(harness.clipboard.contents == "A")
+        #expect(harness.clipboard.written == ["A", "A"])
 
+        // And in a later session.
         harness.model.disconnect()
         harness.model.connect(to: studio.id)
         await harness.model.connectTask?.value
-        let later = try #require(harness.connections.session)
-        later.report(.textFromMac("Second"))
-        #expect(harness.clipboard.written == ["First", "Second"])
-        later.report(.textFromMac("First"))
-        #expect(harness.clipboard.written == ["First", "Second", "First"])
+        harness.clipboard.copyOnThisDevice("Copied on the iPhone")
+        try #require(harness.connections.session).report(.textFromMac("A"))
+        #expect(harness.clipboard.contents == "A")
+        #expect(harness.clipboard.written == ["A", "A", "A"])
     }
 
     @Test func sharingEndsWithTheSession() async throws {

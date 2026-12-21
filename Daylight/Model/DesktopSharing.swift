@@ -63,7 +63,11 @@ enum SharingUpdate: Equatable, Sendable {
     case permissions(SharingPermissions)
     /// A transfer started, moved on, arrived, or ended without arriving.
     case transfer(FileTransfer)
-    /// Text was copied on the Mac, for this device's clipboard (A10).
+    /// Text was copied on the Mac, for this device's clipboard (A10). The
+    /// Mac sends text only when something new is copied on it, never what
+    /// was there as sharing started, so each is written, even text written
+    /// before: it may have been copied on the Mac again since something
+    /// else was copied here.
     case textFromMac(String)
     /// Sharing couldn't be reached as it started, or on Try Again, though
     /// the desktop is still connected.
@@ -99,9 +103,9 @@ final class DesktopSharing {
     private(set) var transfers: [FileTransfer] = []
 
     @ObservationIgnored private let session: any DesktopSession
-    @ObservationIgnored private let clipboard: MacClipboard
+    @ObservationIgnored private let clipboard: any ClipboardWriter
 
-    init(session: any DesktopSession, clipboard: MacClipboard) {
+    init(session: any DesktopSession, clipboard: any ClipboardWriter) {
         self.session = session
         self.clipboard = clipboard
         session.startSharing { [weak self] update in
@@ -159,7 +163,7 @@ final class DesktopSharing {
             }
         case .textFromMac(let text):
             guard permissions?.contains(.textFromMac) == true else { return }
-            clipboard.receive(text)
+            clipboard.write(text)
         }
     }
 }
