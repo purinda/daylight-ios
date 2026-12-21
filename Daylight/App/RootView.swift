@@ -11,7 +11,8 @@ struct RootView: View {
             if model.showsWelcome {
                 WelcomeView(device: model.device) { model.finishWelcome() }
             } else {
-                MacsPlaceholder()
+                // Settings arrives with the next milestone.
+                MacsScreen(model: model, openSettings: {})
             }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -21,23 +22,6 @@ struct RootView: View {
             default: break
             }
         }
-    }
-}
-
-/// Stands in for Macs until its screen is built.
-private struct MacsPlaceholder: View {
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(.daylightIcon)
-                .resizable()
-                .frame(width: 84, height: 84)
-                .accessibilityHidden(true)
-            Text("Daylight")
-                .daylightFont(.largeTitle)
-                .foregroundStyle(Color(.text))
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.panel))
     }
 }
 

@@ -1,0 +1,218 @@
+import SwiftUI
+import UIKit
+
+/// Macs: the Macs on this network, on the account and paired elsewhere,
+/// with what each can do (sections 4.1–4.3 and 4.6).
+struct MacsScreen: View {
+    let model: AppModel
+    let openSettings: () -> Void
+    @Environment(\.openURL) private var openURL
+    /// The icon beside "Daylight" grows with it.
+    @ScaledMetric(relativeTo: .title2) private var iconSize: CGFloat = 36
+
+    var body: some View {
+        let macs = model.macs
+        VStack(spacing: 0) {
+            header
+            if macs.isLookingOnly {
+                LookingForMacs()
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        network(macs)
+                        account(macs)
+                        otherPaired(macs)
+                    }
+                    .frame(maxWidth: Layout.readableWidth)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 24)
+                }
+            }
+        }
+        .background(Color(.panel))
+        // "Daylight Settings" in a footnote opens Settings.
+        .environment(\.openURL, OpenURLAction { url in
+            guard url == MacsScreen.settingsLink else { return .systemAction }
+            openSettings()
+            return .handled
+        })
+    }
+
+    /// The link behind “Daylight Settings” in footnotes, which their
+    /// wording writes as daylight:settings.
+    static let settingsLink = URL(string: "daylight:settings")!
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Image(.daylightIcon)
+                .resizable()
+                .frame(width: iconSize, height: iconSize)
+                .accessibilityHidden(true)
+            Text("Daylight")
+                .daylightFont(.appName)
+                .foregroundStyle(Color(.text))
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(action: openSettings) {
+                SymbolIcon("gearshape", size: 22, box: 44)
+            }
+            .foregroundStyle(Color(.link))
+            .accessibilityLabel(Text("Settings"))
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 8)
+        .frame(minHeight: 52)
+    }
+
+    // MARK: On This Network
+
+    @ViewBuilder
+    private func network(_ macs: MacsList) -> some View {
+        SectionHeader(title: "On this network", isFirst: true)
+        switch macs.network {
+        case .looking:
+            LookingRow()
+        case .macs(let cards):
+            cardStack(cards, in: macs)
+            if macs.suggestsEnterAddress {
+                Footnote(Text("Macs appear here while Daylight on the Mac has Host This Mac turned on."))
+                Button("Enter Address…") { model.enterAddress() }
+                    .buttonStyle(.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 2)
+            }
+        case .noneFound:
+            if macs.isEmpty {
+                NoMacsFoundCard(device: model.device, tryAgain: { model.lookAgain() },
+                                enterAddress: { model.enterAddress() })
+                    .padding(.horizontal, 16)
+                if macs.suggestsSignIn {
+                    Footnote(Text("Away from home? Sign in with Apple in [Daylight Settings](daylight:settings) to connect to your paired Macs over the internet."),
+                             top: 12)
+                }
+            } else {
+                Text("No Macs found on this network.")
+                    .daylightFont(.subheadline)
+                    .foregroundStyle(Color(.detail))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+            }
+        case .localNetworkOff:
+            LocalNetworkOff(isFullCard: macs.isLocalNetworkOffOnly) { openAppSettings() }
+                .padding(.horizontal, 16)
+            if macs.isLocalNetworkOffOnly {
+                Footnote(Text("Daylight uses Local Network only to find, pair and connect to your Macs."), top: 12)
+            }
+        }
+    }
+
+    // MARK: On Your Account
+
+    @ViewBuilder
+    private func account(_ macs: MacsList) -> some View {
+        switch macs.account {
+        case .hidden, .loading:
+            EmptyView()
+        case .macs(let cards, let footnote):
+            SectionHeader(title: "On your account")
+            cardStack(cards, in: macs)
+            switch footnote {
+            case .overTheInternet:
+                Footnote(Text("These Macs connect over the internet."))
+            case .whileHosting:
+                Footnote(Text("Macs on your account connect over the internet while they’re hosting."))
+            }
+        case .expired:
+            SectionHeader(title: "On your account")
+            AccountMessage(text: "Your session has expired. Sign in with Apple to find Macs on your account.") {
+                AppleSignInButton { Task { await model.signIn() } }
+                    .disabled(model.isSigningIn)
+            }
+            Footnote(Text("Macs on this network still work without signing in."))
+        case .unavailable(let retrying):
+            SectionHeader(title: "On your account")
+            AccountMessage(text: "Can’t load Macs on your account. Check your internet connection, then try again.") {
+                Button { model.retryAccountMacs() } label: {
+                    // The spinner takes the label's place, so the button
+                    // keeps its size.
+                    Text("Try Again")
+                        .opacity(retrying ? 0 : 1)
+                        .overlay {
+                            if retrying { ProgressView() }
+                        }
+                }
+                .buttonStyle(.pill(.medium, .secondary, padding: nil))
+                .disabled(retrying)
+                .accessibilityLabel(Text("Try Again"))
+            }
+            Footnote(Text("Macs on this network still work."))
+        }
+    }
+
+    // MARK: Other Paired Macs
+
+    @ViewBuilder
+    private func otherPaired(_ macs: MacsList) -> some View {
+        if !macs.otherPaired.isEmpty {
+            SectionHeader(title: "Other paired Macs")
+            cardStack(macs.otherPaired, in: macs)
+            if macs.suggestsSignIn {
+                if let only = macs.otherPaired.first, macs.otherPaired.count == 1 {
+                    Footnote(Text("To connect to \(only.name) from anywhere, sign in with Apple in [Daylight Settings](daylight:settings)."))
+                } else {
+                    Footnote(Text("To connect to these Macs from anywhere, sign in with Apple in [Daylight Settings](daylight:settings)."))
+                }
+            }
+        }
+    }
+
+    private func cardStack(_ cards: [MacCard], in macs: MacsList) -> some View {
+        VStack(spacing: 12) {
+            ForEach(cards) { card in
+                MacCardView(card: card, isLarge: macs.isLarge(card),
+                            pair: { model.startPairing(card.id) },
+                            connect: { model.connect(to: card.id) })
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    /// Daylight's page in the Settings app, where Local Network is turned
+    /// on.
+    private func openAppSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            openURL(url)
+        }
+    }
+}
+
+/// A message in On Your Account, with the one thing to do about it.
+private struct AccountMessage<Action: View>: View {
+    let text: LocalizedStringKey
+    @ViewBuilder let action: Action
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(text)
+                .daylightFont(.subheadline)
+                .foregroundStyle(Color(.text))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            action
+        }
+        .padding(16)
+        .card()
+        .padding(.horizontal, 16)
+    }
+}
+
+#Preview("Looking") { RootView(model: Scenario.looking.makeModel()) }
+#Preview("Mac found") { RootView(model: Scenario.macFound.makeModel()) }
+#Preview("Paired") { RootView(model: Scenario.paired.makeModel()) }
+#Preview("Signed in") { RootView(model: Scenario.signedIn.makeModel()) }
+#Preview("Away") { RootView(model: Scenario.away.makeModel()) }
+#Preview("Sign-in expired") { RootView(model: Scenario.expired.makeModel()) }
+#Preview("Account list unavailable") { RootView(model: Scenario.accountUnavailable.makeModel()) }
+#Preview("No Macs found") { RootView(model: Scenario.noMacs.makeModel()) }
+#Preview("Local Network off") { RootView(model: Scenario.localNetworkOff.makeModel()) }
+#Preview("Local Network off, signed in") { RootView(model: Scenario.localNetworkOffSignedIn.makeModel()) }
