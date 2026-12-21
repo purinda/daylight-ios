@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The extra key row above the keyboard (DesktopKeyboard): esc, tab, ⌃, ⌥
 /// and ⌘, which latch, the arrows or F1 to F12, fn, and Hide Keyboard. The
-/// keys scroll sideways when they don't fit. Like the system keyboard's,
+/// keys scroll sideways when they don't fit, and stop with a whole key at
+/// the start of the row. Like the system keyboard's,
 /// its labels stop growing at the largest standard text size, and each key
 /// shows in the large content viewer beyond that.
 struct KeyRowView: View {
@@ -12,11 +13,14 @@ struct KeyRowView: View {
     let toggleFunctionKeys: () -> Void
     let hideKeyboard: () -> Void
 
+    /// The width the keys show in, or zero before the row is laid out.
+    @State private var visibleWidth: CGFloat = 0
+
     var body: some View {
         HStack(spacing: 6) {
             ScrollViewReader { scroller in
                 ScrollView(.horizontal) {
-                    HStack(spacing: 6) {
+                    KeyRowLayout(spacing: 6, visibleWidth: visibleWidth) {
                         KeyButton(title: "esc") { press(.escape) }
                         KeyButton(title: "tab") { press(.tab) }
                         modifier("⌃", label: "Control", .control)
@@ -34,19 +38,22 @@ struct KeyRowView: View {
                         }
                         KeyButton(title: "fn", label: "Function keys", isOn: row.showsFunctionKeys,
                                   action: toggleFunctionKeys)
-                            .id(Self.functionKey)
                     }
+                    .scrollTargetLayout()
+                    .id(Self.keys)
                     .padding(.vertical, 6)
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                // fn stays in view as the function keys come and go, and
-                // while they show.
+                .scrollTargetBehavior(.viewAligned)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { visibleWidth = $0 }
+                // fn stays in view, at the row's end, as the function keys
+                // come and go, and while they show.
                 .onChange(of: row.showsFunctionKeys) {
-                    withAnimation { scroller.scrollTo(Self.functionKey, anchor: .trailing) }
+                    withAnimation { scroller.scrollTo(Self.keys, anchor: .trailing) }
                 }
-                .onAppear {
-                    if row.showsFunctionKeys { scroller.scrollTo(Self.functionKey, anchor: .trailing) }
+                .onChange(of: visibleWidth) {
+                    if row.showsFunctionKeys { scroller.scrollTo(Self.keys, anchor: .trailing) }
                 }
             }
             Button(action: hideKeyboard) {
@@ -67,12 +74,60 @@ struct KeyRowView: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
-    private static let functionKey = "fn"
+    private static let keys = "keys"
 
     private func modifier(_ symbol: String, label: LocalizedStringKey, _ modifier: KeyModifiers) -> some View {
         KeyButton(title: symbol, label: label, isOn: row.latched.contains(modifier), font: .body) {
             toggle(modifier)
         }
+    }
+}
+
+/// Lays the keys out in a row as HStack does and, where they don't all fit
+/// in the width the row shows, leaves room after the last, so that the row
+/// ends with a whole key at its start, as it stops everywhere else.
+struct KeyRowLayout: SwiftUI.Layout {
+    let spacing: CGFloat
+    /// The width the row shows.
+    let visibleWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = sizes(of: subviews, proposal)
+        let widths = sizes.map(\.width)
+        let keys = widths.reduce(0, +) + spacing * CGFloat(max(widths.count - 1, 0))
+        return CGSize(width: keys + Self.room(after: widths, spacing: spacing, visibleWidth: visibleWidth),
+                      height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (subview, size) in zip(subviews, sizes(of: subviews, proposal)) {
+            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(width: size.width, height: proposal.height))
+            x += size.width + spacing
+        }
+    }
+
+    /// The room after keys of these widths for the row to end on a whole
+    /// key: what's left of the visible width after the last key and as many
+    /// whole keys before it as fit, or none where every key fits.
+    static func room(after widths: [CGFloat], spacing: CGFloat, visibleWidth: CGFloat) -> CGFloat {
+        var shown: CGFloat = 0
+        for (index, width) in widths.reversed().enumerated() {
+            let more = index == 0 ? width : shown + spacing + width
+            // To a thousandth of a point, so rounding can't push out a key
+            // that fits.
+            guard more <= visibleWidth + 0.001 else {
+                return index == 0 ? 0 : max(visibleWidth - shown, 0)
+            }
+            shown = more
+        }
+        return 0
+    }
+
+    /// Each key at its own width, as HStack measures them.
+    private func sizes(of subviews: Subviews, _ proposal: ProposedViewSize) -> [CGSize] {
+        subviews.map { $0.sizeThatFits(ProposedViewSize(width: nil, height: proposal.height)) }
     }
 }
 
