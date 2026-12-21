@@ -61,17 +61,31 @@ enum SharingUpdate: Equatable, Sendable {
     case transferGone(FileTransfer.ID)
     /// Text was copied on the Mac, for this device's clipboard (A10).
     case textFromMac(String)
+    /// Sharing couldn't be reached as it started, or on Try Again, though
+    /// the desktop is still connected.
+    case unreachable
 }
 
 /// What the open desktop shares with its Mac, for Clipboard & Files
-/// (section 4.5): what the Mac allows, the files on their way or arrived
+/// (section 4.5): where sharing stands, the files on their way or arrived
 /// this session, and text copied on the Mac, which it puts on this
 /// device's clipboard.
 @MainActor
 @Observable
 final class DesktopSharing {
-    /// What the Mac allows, or nil until it says.
-    private(set) var permissions: SharingPermissions?
+    /// Where sharing stands with the Mac.
+    enum Status: Equatable {
+        /// Until the Mac says what it allows, as sharing starts or on Try
+        /// Again.
+        case checking
+        /// What the Mac allows: all of it, some, or nothing.
+        case allowed(SharingPermissions)
+        /// Sharing couldn't be reached, though the desktop is still
+        /// connected.
+        case unreachable
+    }
+
+    private(set) var status = Status.checking
     /// The files on their way or arrived this session, oldest first.
     private(set) var transfers: [FileTransfer] = []
 
@@ -84,6 +98,12 @@ final class DesktopSharing {
         session.startSharing { [weak self] update in
             self?.apply(update)
         }
+    }
+
+    /// What the Mac allows, or nil while it hasn't said or can't be
+    /// reached.
+    var permissions: SharingPermissions? {
+        if case .allowed(let permissions) = status { permissions } else { nil }
     }
 
     /// Paste to Mac, with the text the system paste button gave.
@@ -104,10 +124,19 @@ final class DesktopSharing {
         session.cancelTransfer(id)
     }
 
+    /// Try Again, once sharing couldn't be reached.
+    func retry() {
+        guard status == .unreachable else { return }
+        status = .checking
+        session.retrySharing()
+    }
+
     private func apply(_ update: SharingUpdate) {
         switch update {
         case .permissions(let permissions):
-            self.permissions = permissions
+            status = .allowed(permissions)
+        case .unreachable:
+            status = .unreachable
         case .transfer(let transfer):
             if let index = transfers.firstIndex(where: { $0.id == transfer.id }) {
                 transfers[index] = transfer

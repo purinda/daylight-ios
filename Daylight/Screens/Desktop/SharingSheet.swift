@@ -4,7 +4,9 @@ import SwiftUI
 /// Clipboard & Files (Sharing): what the Mac allows this device to share,
 /// Paste to Mac, which uses the system paste button (A10), Send a File,
 /// which uses the document picker (A11), and the files on their way or
-/// arrived. Each card shows only what the Mac allows.
+/// arrived. Each card shows what the Mac allows and says what it doesn't.
+/// While the Mac hasn't said, allows nothing or can't be reached, a
+/// message takes the cards' place.
 struct SharingSheet: View {
     /// Nil once the session has ended, as the sheet goes.
     let sharing: DesktopSharing?
@@ -44,14 +46,19 @@ struct SharingSheet: View {
 
     private func content(_ sharing: DesktopSharing) -> some View {
         VStack(spacing: 0) {
-            if let permissions = sharing.permissions, permissions.isEmpty {
+            switch sharing.status {
+            case .checking:
+                checking
+            case .allowed(let permissions) where permissions.isEmpty:
                 SharingMessage(Text("Sharing is off for this \(device.rawValue). Change access in Paired Devices on \(macName)."))
-                if !sharing.transfers.isEmpty {
-                    files(nil, sharing)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 16)
+                earlierFiles(sharing)
+            case .unreachable:
+                SharingMessage(text: Text("Couldn’t reach sharing on \(macName). Check the connection and try again. Your desktop is still connected.")) {
+                    Button("Try Again", action: sharing.retry)
+                        .buttonStyle(.pill(.medium, .secondary, padding: nil))
                 }
-            } else if let permissions = sharing.permissions {
+                earlierFiles(sharing)
+            case .allowed(let permissions):
                 summary(permissions)
                     .daylightFont(.footnote)
                     .foregroundStyle(Color(.detail))
@@ -68,22 +75,35 @@ struct SharingSheet: View {
                     }
                 }
                 .padding(.horizontal, 16)
-            } else {
-                // Until the Mac says what it allows.
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Checking permissions with \(macName)…")
-                        .daylightFont(.subheadline)
-                        .foregroundStyle(Color(.detail))
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 24)
-                .accessibilityElement(children: .combine)
             }
         }
         .frame(maxWidth: Layout.readableWidth)
         .frame(maxWidth: .infinity)
         .padding(.bottom, 24)
+    }
+
+    /// Until the Mac says what it allows.
+    private var checking: some View {
+        HStack(spacing: 10) {
+            ProgressView()
+            Text("Checking permissions with \(macName)…")
+                .daylightFont(.subheadline)
+                .foregroundStyle(Color(.detail))
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 24)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The files from earlier in the session, under a message in the
+    /// cards' place, so those that arrived can still be shown.
+    @ViewBuilder
+    private func earlierFiles(_ sharing: DesktopSharing) -> some View {
+        if !sharing.transfers.isEmpty {
+            files(nil, sharing)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+        }
     }
 
     /// What the Mac allows, over the cards: all of it, as on the board, or
@@ -129,7 +149,7 @@ struct SharingSheet: View {
     }
 
     /// The Files card, with Send a File where the Mac allows it, or only
-    /// the transfers where sharing is off.
+    /// the transfers under a message.
     private func files(_ permissions: SharingPermissions?, _ sharing: DesktopSharing) -> some View {
         SharingCard(title: "Files", spacing: 8) {
             if permissions?.contains(.filesToMac) == true {
@@ -157,8 +177,8 @@ struct SharingSheet: View {
     }
 }
 
-/// A card that says where sharing stands, with what can be done about it,
-/// in place of Clipboard and Files.
+/// A card that says where sharing stands, with anything that can be done
+/// about it, in place of Clipboard and Files.
 private struct SharingMessage<Action: View>: View {
     let text: Text
     @ViewBuilder let action: Action

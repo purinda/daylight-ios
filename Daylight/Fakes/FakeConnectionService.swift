@@ -65,6 +65,8 @@ final class FakeDesktopSession: DesktopSession {
     private(set) var sentFiles: [URL] = []
     /// The transfers asked to be cancelled.
     private(set) var cancelledTransfers: [FileTransfer.ID] = []
+    /// How many times sharing was tried again.
+    private(set) var sharingRetries = 0
 
     init(sharing: [SharingUpdate] = [.permissions(.all)], ended: @escaping @MainActor (SessionEnd) -> Void) {
         sharingStart = sharing
@@ -79,6 +81,11 @@ final class FakeDesktopSession: DesktopSession {
     func startSharing(_ update: @escaping @MainActor (SharingUpdate) -> Void) {
         sharingUpdate = update
         sharingStart.forEach(report)
+    }
+
+    func retrySharing() {
+        guard isOpen else { return }
+        sharingRetries += 1
     }
 
     func pasteToMac(_ text: String) {

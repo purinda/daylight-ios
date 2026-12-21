@@ -32,6 +32,32 @@ struct SharingTests {
         #expect(sharing.permissions == .all)
     }
 
+    @Test func triesAgainOnlyOnceSharingCouldntBeReached() async throws {
+        let (_, session, sharing) = try await openDesktop(sharing: [])
+        sharing.retry()
+        #expect(session.sharingRetries == 0)
+
+        session.report(.unreachable)
+        #expect(sharing.status == .unreachable && sharing.permissions == nil)
+        sharing.retry()
+        #expect(sharing.status == .checking)
+        sharing.retry()
+        #expect(session.sharingRetries == 1)
+
+        session.report(.unreachable)
+        sharing.retry()
+        session.report(.permissions(.all))
+        #expect(session.sharingRetries == 2)
+        #expect(sharing.status == .allowed(.all))
+    }
+
+    @Test func pastesAndSendsNothingWhileSharingCantBeReached() async throws {
+        let (_, session, sharing) = try await openDesktop(sharing: [.permissions(.all), .unreachable])
+        sharing.pasteToMac("Hello")
+        sharing.sendFile(at: file)
+        #expect(session.pastes.isEmpty && session.sentFiles.isEmpty)
+    }
+
     @Test func pastesAndSendsOnlyWhatTheMacAllows() async throws {
         let (_, session, sharing) = try await openDesktop(sharing: [.permissions([.textFromMac, .filesFromMac])])
         sharing.pasteToMac("Hello")
