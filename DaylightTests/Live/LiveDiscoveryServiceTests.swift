@@ -572,6 +572,52 @@ struct LiveDiscoveryServiceTests {
         #expect(live.pairings.pairedHosts == [pairedStudio])
     }
 
+    // MARK: Where Macs answered
+
+    @Test func tellsPairingWhereEachMacItListsAnswered() async throws {
+        let live = LiveDiscovery(pairings: [pairedAir])
+        await live.checks.answer(at: "studio.local", with: studio)
+        await live.checks.answer(at: "192.168.1.21", with: air)
+        live.start()
+        // Bonjour found Studio Mac on a pairing port of its own.
+        live.browser.send(.found(studioService),
+                          .resolved(studioService, host: "studio.local.", port: 47990, txt: Data([0])))
+        try await live.reports.until(2)
+        #expect(listed(live.reports.all.last) == [.studio(paired: false), .air(paired: true)])
+
+        let studioPlace = try #require(live.service.place(of: MacID(host: studio.id)))
+        #expect(studioPlace.host == "studio.local" && studioPlace.port == 47990)
+        let airPlace = try #require(live.service.place(of: MacID(host: air.id)))
+        #expect(airPlace.host == "192.168.1.21" && airPlace.port == PairingClient.port)
+        #expect(live.service.place(of: MacID(host: UUID())) == nil)
+    }
+
+    @Test func tellsPairingWhereAMacAnsweredAtAnEnteredAddress() async throws {
+        let live = LiveDiscovery()
+        await live.checks.answer(at: "192.168.1.30", with: air)
+        live.start()
+        _ = try await live.service.find(at: "192.168.1.30")
+        let place = try #require(live.service.place(of: MacID(host: air.id)))
+        #expect(place.host == "192.168.1.30" && place.port == PairingClient.port)
+    }
+
+    @Test func doesNotTellPairingWhereAHostThatClaimsAPairedMacsIDAnswered() async throws {
+        // Studio Mac paired at an address where nothing answers now. One
+        // check runs at a time, so MacBook Air's check returns after the
+        // claim's.
+        let pairing = LiveDiscovery.pairing(with: studio, at: "192.168.1.20", pairID: 1)
+        let live = LiveDiscovery(pairings: [pairing], checksAtOnce: 1)
+        await live.checks.answer(at: "studio.local", with: studioClaim)
+        await live.checks.answer(at: "air.local", with: air)
+        live.start()
+        live.browser.find(studioService, at: "studio.local.")
+        try await live.checks.until(.asked("studio.local"))
+        live.browser.find(airService, at: "air.local.")
+        try await live.reports.until(1)
+        #expect(live.service.place(of: MacID(host: studio.id)) == nil)
+        #expect(live.service.place(of: MacID(host: air.id))?.host == "air.local")
+    }
+
     /// The Macs `update` lists, in any order, or nil if it doesn't list any.
     /// Each Mac is listed once.
     private func listed(_ update: DiscoveryUpdate?) -> Set<NearbyMac>? {

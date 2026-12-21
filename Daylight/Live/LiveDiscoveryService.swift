@@ -10,7 +10,7 @@ import Foundation
 /// certificate, or else a host to pair with, under the ID and name it claims.
 /// Until a Daylight Mac can be told from other GameStream hosts before
 /// pairing, every host that answers as one is listed. A host that claims a
-/// paired Mac's ID without proving it isn't listed at all: see `latest`.
+/// paired Mac's ID without proving it isn't listed at all: see `listed`.
 ///
 /// Each host Bonjour finds is checked once it resolves, and again if it
 /// moves, staying listed where it was until then. A host Bonjour loses is
@@ -24,7 +24,8 @@ import Foundation
 /// doesn't find, unless Bonjour finds it again.
 ///
 /// Pairing says when it makes or removes a pairing, with `pairingMade(_:)`
-/// and `pairingRemoved(_:)`.
+/// and `pairingRemoved(_:)`, and asks where a Mac answered, with
+/// `place(of:)`.
 @MainActor
 final class LiveDiscoveryService: DiscoveryService {
     /// How many checks run at once, Bonjour's and the rounds' together.
@@ -125,7 +126,7 @@ final class LiveDiscoveryService: DiscoveryService {
         try Task.checkCancellation()
         let sighting = record(standing(result, at: place, since: since), at: place)
         // A host that claims a paired Mac's ID without proving it is not
-        // found, as when nothing answers: see `latest`.
+        // found, as when nothing answers: see `listed`.
         guard !claimsAPairedMac(sighting) else { throw AddressFailure.noAnswer }
         // Reported with the others from now on, and checked again each round.
         if !entered.contains(place) { entered.append(place) }
@@ -164,9 +165,23 @@ final class LiveDiscoveryService: DiscoveryService {
         report()
     }
 
+    /// Where `mac` answered, as Macs lists it: the host name or address it
+    /// was reached at, and its pairing port, for pairing to reach it there.
+    /// Nil if it isn't listed.
+    func place(of mac: MacID) -> (host: String, port: UInt16)? {
+        guard let sighting = listed.first(where: { $0.id == mac }) else { return nil }
+        return (sighting.place.host, sighting.place.port)
+    }
+
     // MARK: Reporting
 
     /// What looking has found, as Macs shows it.
+    private var latest: DiscoveryUpdate {
+        guard !accessDenied else { return .localNetworkDenied }
+        return .found(listed.map(\.mac))
+    }
+
+    /// What looking has found, each Mac once.
     ///
     /// A host that claims a paired Mac's ID without proving it is left out,
     /// and the Mac stays not found, as when nothing answers. Listed, it would
@@ -174,10 +189,9 @@ final class LiveDiscoveryService: DiscoveryService {
     /// prove it's that Mac. It may be the Mac after it removed this iPhone:
     /// what to show then waits on the "Mac removed this iPhone" journey,
     /// which Purinda has yet to approve.
-    private var latest: DiscoveryUpdate {
-        guard !accessDenied else { return .localNetworkDenied }
+    private var listed: [Sighting] {
         let sightings = (bonjour.compactMap(\.sighting) + found.map(\.sighting)).filter { !claimsAPairedMac($0) }
-        return .found(Sighting.oncePerMac(sightings).map(\.mac))
+        return Sighting.oncePerMac(sightings)
     }
 
     /// Whether `sighting` is a host that claims a paired Mac's ID without

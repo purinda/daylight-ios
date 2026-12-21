@@ -9,4 +9,10 @@ extension MacID {
     init(host id: UUID) {
         self.init(id.uuidString)
     }
+
+    /// The host ID this identity was made from, or nil if it wasn't made
+    /// from one.
+    var hostID: UUID? {
+        UUID(uuidString: rawValue)
+    }
 }
