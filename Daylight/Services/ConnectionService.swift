@@ -18,7 +18,7 @@ enum ConnectionFailure: Error, Equatable, Sendable {
     case blocked
     /// This device or the Mac needs a Daylight update.
     case incompatible
-    /// The Mac can't show the chosen picture size or frame rate.
+    /// The Mac can't show the chosen resolution or bitrate.
     case unsupported
     /// No way through the network was found.
     case noPath

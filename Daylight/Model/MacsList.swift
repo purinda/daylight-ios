@@ -14,9 +14,9 @@ struct Nearby: Equatable, Sendable {
 /// A Mac's card on Macs.
 struct MacCard: Identifiable, Equatable, Sendable {
     enum Status: Equatable, Sendable {
-        /// Not paired with this device: Pair. A Mac on this network shows
-        /// its host name, as in "studio.local · Not paired".
-        case notPaired(hostName: String?)
+        /// On this network, not paired with this device: Pair, under
+        /// "studio.local · Not paired".
+        case notPaired(hostName: String)
         /// Paired and reachable: "Online" and Connect.
         case online
         /// On the account, but not hosting: "Not online".
@@ -46,8 +46,8 @@ struct MacsList: Equatable, Sendable {
 
     /// The On Your Account section.
     enum Account: Equatable, Sendable {
-        /// Signed out, or no Macs on the account that aren't already on
-        /// this network.
+        /// Signed out, or no paired Macs on the account that aren't already
+        /// on this network.
         case hidden
         /// Signed in, before the first list arrives. Shows nothing.
         case loading
@@ -87,6 +87,19 @@ struct MacsList: Equatable, Sendable {
     /// "No Macs found on this network." in one line.
     var isEmpty: Bool { network == .noneFound && showsNothingElse }
 
+    /// Whether Macs shows the full Local Network Is Off card. Otherwise, as
+    /// when Macs on the account are listed, it is one line in On This
+    /// Network.
+    var isLocalNetworkOffOnly: Bool { network == .localNetworkOff && showsNothingElse }
+
+    /// Whether On This Network ends by saying how Macs appear there, with
+    /// Enter Address, while it lists only Macs this device isn't paired
+    /// with.
+    var suggestsEnterAddress: Bool {
+        guard case .macs(let cards) = network else { return false }
+        return cards.allSatisfy { if case .notPaired = $0.status { true } else { false } }
+    }
+
     private var showsNothingElse: Bool {
         otherPaired.isEmpty && (account == .hidden || account == .loading)
     }
@@ -109,8 +122,9 @@ struct MacsList: Equatable, Sendable {
             network = nearby.searchedLongEnough ? .noneFound : .looking
         }
 
-        // A Mac on both lists is listed once, on this network, where it
-        // connects locally (A15).
+        // The account lists the paired Macs on it (section 4.3). A Mac on
+        // both lists is listed once, on this network, where it connects
+        // locally (A15).
         var accountIDs: Set<MacID> = []
         switch (status, accountMacs) {
         case (.signedOut, _):
@@ -124,12 +138,9 @@ struct MacsList: Equatable, Sendable {
         case (.signedIn, .loaded(let macs)):
             accountIDs = Set(macs.map(\.id))
             let cards = macs
-                .filter { !nearbyIDs.contains($0.id) }
+                .filter { paired.contains($0.id) && !nearbyIDs.contains($0.id) }
                 .sorted { Self.precedes(($0.name, $0.id), ($1.name, $1.id)) }
-                .map { mac in
-                    MacCard(id: mac.id, name: mac.name, status: !mac.isOnline ? .notOnline
-                            : paired.contains(mac.id) ? .online : .notPaired(hostName: nil))
-                }
+                .map { MacCard(id: $0.id, name: $0.name, status: $0.isOnline ? .online : .notOnline) }
             let anyOffline = cards.contains { $0.status == .notOnline }
             account = cards.isEmpty ? .hidden : .macs(cards, footnote: anyOffline ? .whileHosting : .overTheInternet)
         }
@@ -149,6 +160,18 @@ struct MacsList: Equatable, Sendable {
             .map { MacCard(id: $0.id, name: $0.name, status: .notOnThisNetwork) }
 
         suggestsSignIn = status == .signedOut
+    }
+
+    /// Whether a card shows the Mac's artwork full width. Macs on this
+    /// network always do. Online Macs on the account do when nothing is on
+    /// this network, as when away from home. Other cards are a row with a
+    /// small picture.
+    func isLarge(_ card: MacCard) -> Bool {
+        if case .macs(let cards) = network {
+            return cards.contains { $0.id == card.id }
+        }
+        guard case .macs(let cards, _) = account, cards.contains(where: { $0.id == card.id }) else { return false }
+        return card.status == .online
     }
 
     /// Whether one Mac comes before another: by name, as Finder sorts

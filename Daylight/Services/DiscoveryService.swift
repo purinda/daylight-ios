@@ -6,7 +6,14 @@ enum DiscoveryUpdate: Equatable, Sendable {
     case localNetworkDenied
 }
 
-/// Finds Macs that are hosting on this network, with Bonjour.
+/// Why no Mac was found at an address.
+enum AddressFailure: Error, Equatable, Sendable {
+    /// Nothing answered as a Mac that is hosting.
+    case noAnswer
+}
+
+/// Finds Macs that are hosting on this network, with Bonjour, or at an
+/// address for a Mac that doesn't advertise itself.
 @MainActor
 protocol DiscoveryService: AnyObject {
     /// Starts looking, and reports each change until `stop()`. The first
@@ -15,4 +22,10 @@ protocol DiscoveryService: AnyObject {
 
     /// Stops looking. Nothing more is reported.
     func stop()
+
+    /// Asks what answers at `address`, a host name or IP address, for the
+    /// Mac hosting there. From then on, that Mac is reported with the others
+    /// while looking. Throws `AddressFailure`, or `CancellationError` when
+    /// cancelled.
+    func find(at address: String) async throws -> NearbyMac
 }

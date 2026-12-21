@@ -122,14 +122,22 @@ struct ConnectionTests {
         harness.model.connect(to: studio.id)
         await harness.model.connectTask?.value
 
+        // The desktop stays behind the alert, as on the Ended board.
         harness.connections.session?.end(.endedByHost)
-        #expect(harness.model.connection == .idle)
+        #expect(harness.model.connection == .ended(.studio))
         #expect(harness.model.alert == ConnectionAlert(mac: .studio, reason: .ended(.endedByHost), device: .iPhone))
         #expect(harness.model.alert?.retry == .reconnect)
 
         harness.model.retryAfterAlert()
+        #expect(harness.model.connection == .connecting(.studio))
         await harness.model.connectTask?.value
         #expect(harness.model.connection == .connected(.studio))
+
+        harness.connections.session?.end(.revoked)
+        #expect(harness.model.alert?.retry == nil)
+        harness.model.dismissAlert()
+        #expect(harness.model.connection == .idle)
+        #expect(harness.model.alert == nil)
     }
 
     @Test func disconnectEndsTheSessionQuietly() async {
@@ -154,7 +162,7 @@ struct ConnectionTests {
 
         harness.model.movedToBackground()
         #expect(session?.isOpen == false)
-        #expect(harness.model.connection == .idle)
+        #expect(harness.model.connection == .ended(.studio))
         #expect(harness.model.alert == ConnectionAlert(mac: .studio, reason: .ended(.background), device: .iPhone))
         #expect(harness.model.alert?.retry == .reconnect)
     }

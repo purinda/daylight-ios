@@ -17,21 +17,22 @@ final class FakePairingService: PairingService {
     struct Request: Equatable {
         let mac: NearbyMac
         let pin: PIN
-        let deviceName: String
     }
 
     private(set) var pairedMacs: [PairedMac]
+    let nameOnMacs: String
     var outcome: Outcome
     private(set) var requests: [Request] = []
     private(set) var forgotten: [MacID] = []
 
-    init(_ pairedMacs: [PairedMac] = [], outcome: Outcome = .accept) {
+    init(_ pairedMacs: [PairedMac] = [], outcome: Outcome = .accept, nameOnMacs: String = SampleMacs.nameOnMacs) {
         self.pairedMacs = pairedMacs
         self.outcome = outcome
+        self.nameOnMacs = nameOnMacs
     }
 
-    func pair(with mac: NearbyMac, pin: PIN, deviceName: String) async throws -> PairedMac {
-        requests.append(Request(mac: mac, pin: pin, deviceName: deviceName))
+    func pair(with mac: NearbyMac, pin: PIN) async throws -> PairedMac {
+        requests.append(Request(mac: mac, pin: pin))
         switch outcome {
         case .accept:
             break

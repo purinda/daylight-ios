@@ -7,6 +7,9 @@ enum ConnectionState: Equatable, Sendable {
     case connecting(MacSummary)
     /// The desktop is on screen.
     case connected(MacSummary)
+    /// The session ended. The desktop stays behind the alert that says why
+    /// until the alert is answered.
+    case ended(MacSummary)
 }
 
 /// What Macs says when a connection fails or a session ends, from the
@@ -51,7 +54,7 @@ struct ConnectionAlert: Equatable, Sendable {
         case .failed(.incompatible):
             return String(localized: "Update Daylight on \(name) and this \(device), then try again.")
         case .failed(.unsupported):
-            return String(localized: "\(name) can’t show this picture size or frame rate. Choose Automatic in Settings, then try again.")
+            return String(localized: "Choose a supported resolution and bitrate for \(name) in Settings.")
         case .failed(.noPath), .ended(.lost):
             return String(localized: "Check that \(name) is still hosting. If the problem continues, try another network.")
         case .ended(.endedByHost):

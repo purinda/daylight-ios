@@ -33,6 +33,22 @@ final class AppModel {
     /// Why the last connection failed or session ended, until dismissed.
     private(set) var alert: ConnectionAlert?
 
+    /// Why pairing didn't finish, over the PIN until answered.
+    var pairingAlert: PairingAlert? {
+        guard case .failed(let request, let failure, _) = pairingStep else { return nil }
+        return PairingAlert(mac: request.mac, failure: failure, device: device)
+    }
+
+    /// That nothing answered at the address, over Enter Address until
+    /// answered.
+    var addressAlert: AddressAlert? {
+        guard case .address(.noAnswer(let address)) = pairingStep else { return nil }
+        return AddressAlert(address: address)
+    }
+
+    /// The name Macs show for this device, such as "Device 1A2B3C4D".
+    var nameOnMacs: String { pairing.nameOnMacs }
+
     private let discovery: any DiscoveryService
     private let pairing: any PairingService
     private let accountService: any AccountService
@@ -50,7 +66,7 @@ final class AppModel {
 
     // The waits in progress, which tests wait for.
     @ObservationIgnored private(set) var searchTimer: Task<Void, Never>?
-    @ObservationIgnored private(set) var pairingSearchTimer: Task<Void, Never>?
+    @ObservationIgnored private(set) var lookupTask: Task<Void, Never>?
     @ObservationIgnored private(set) var pinTimer: Task<Void, Never>?
     @ObservationIgnored private(set) var pairingTask: Task<Void, Never>?
     @ObservationIgnored private(set) var connectTask: Task<Void, Never>?
@@ -97,8 +113,10 @@ final class AppModel {
         case .connected(let mac):
             session?.disconnect()
             session = nil
-            connection = .idle
+            connection = .ended(mac)
             alert = ConnectionAlert(mac: mac, reason: .ended(.background), device: device)
+        case .ended:
+            break
         }
     }
 
@@ -138,7 +156,6 @@ final class AppModel {
             nearby.localNetworkDenied = true
             nearby.macs = []
         }
-        findMacBeingPaired()
     }
 
     // MARK: Account
@@ -226,42 +243,54 @@ final class AppModel {
 
     // MARK: Pairing
 
-    /// Pair on a Mac's card.
+    /// Pair on the card of a Mac on this network.
     func startPairing(_ id: MacID) {
-        guard let mac = summary(of: id) else { return }
-        beginPairing(mac)
+        guard pairingStep == nil, let mac = nearbyMac(id) else { return }
+        pairingStep = .start(mac)
     }
 
-    /// Continue on Pair: shows the PIN and waits for the Mac's owner to
-    /// enter it. An empty name falls back to the device's kind.
-    func continuePairing(deviceName: String) {
-        guard case .start(let mac, .found(let found)) = pairingStep else { return }
-        let trimmed = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = trimmed.isEmpty ? device.rawValue : trimmed
-        let pin = makePIN()
-        pairingStep = .pin(mac, pin, expires: timing.now().addingTimeInterval(timing.pin.timeInterval))
-        pairingTask = Task { [weak self, pairing] in
+    /// Enter Address… on Macs, for a Mac that isn't listed.
+    func enterAddress() {
+        guard pairingStep == nil else { return }
+        pairingStep = .address(.editing)
+    }
+
+    /// Pair on Enter Address: asks what answers at `address`, then explains
+    /// pairing with the Mac found there.
+    func findMac(at address: String) {
+        guard pairingStep == .address(.editing) else { return }
+        let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty else { return }
+        pairingStep = .address(.lookingUp(address))
+        lookupTask = Task { [weak self, discovery] in
             do {
-                _ = try await pairing.pair(with: found, pin: pin, deviceName: name)
-                self?.pairingFinished(mac, failure: nil)
+                let mac = try await discovery.find(at: address)
+                self?.lookupFinished(address, found: mac)
             } catch is CancellationError {
                 return
             } catch {
-                self?.pairingFinished(mac, failure: error as? PairingFailure ?? .unreachable)
+                self?.lookupFinished(address, found: nil)
             }
         }
-        pinTimer = after(timing.pin) { $0.pairingFinished(mac, failure: .expired) }
     }
 
-    /// Try Again when Pair didn't find the Mac or pairing didn't finish:
-    /// starts again from the first step.
+    /// OK on No Mac Found at an address: back to editing it.
+    func dismissAddressAlert() {
+        guard case .address(.noAnswer) = pairingStep else { return }
+        pairingStep = .address(.editing)
+    }
+
+    /// Continue on Pair: shows the PIN and waits for the Mac's owner to
+    /// enter it.
+    func continuePairing() {
+        guard case .start(let mac) = pairingStep else { return }
+        requestPairing(with: mac)
+    }
+
+    /// Try Again when pairing didn't finish: starts over with a new PIN.
     func retryPairing() {
-        switch pairingStep {
-        case .start(let mac, .notFound), .failed(let mac, _):
-            beginPairing(mac)
-        default:
-            return
-        }
+        guard case .failed(let request, _, _) = pairingStep else { return }
+        requestPairing(with: request.mac)
     }
 
     /// Connect Now after pairing.
@@ -271,7 +300,8 @@ final class AppModel {
         connect(to: mac.id)
     }
 
-    /// Done after pairing, or Cancel at any step.
+    /// Done after pairing, OK when it didn't finish, or Cancel at any step:
+    /// back to Macs, with no alert.
     func closePairing() {
         stopPairingWork()
         pairingStep = nil
@@ -284,48 +314,49 @@ final class AppModel {
         pairs = pairing.pairedMacs
     }
 
-    private func beginPairing(_ mac: MacSummary) {
-        stopPairingWork()
-        if let found = nearbyMac(mac.id) {
-            pairingStep = .start(mac, search: .found(found))
-            return
-        }
-        pairingStep = .start(mac, search: .looking)
-        pairingSearchTimer = after(timing.pairingSearch) { model in
-            guard case .start(let current, .looking) = model.pairingStep, current.id == mac.id else { return }
-            model.pairingStep = .start(current, search: .notFound)
-        }
+    private func lookupFinished(_ address: String, found mac: NearbyMac?) {
+        guard pairingStep == .address(.lookingUp(address)) else { return }
+        lookupTask = nil
+        pairingStep = mac.map { .start($0) } ?? .address(.noAnswer(address))
     }
 
-    /// Lets Pair continue once the Mac it is looking for appears on this
-    /// network, even after the search timed out.
-    private func findMacBeingPaired() {
-        guard case .start(let mac, let search) = pairingStep, search == .looking || search == .notFound,
-              let found = nearbyMac(mac.id) else { return }
-        pairingSearchTimer?.cancel()
-        pairingSearchTimer = nil
-        pairingStep = .start(MacSummary(id: mac.id, name: found.name, hostName: found.hostName), search: .found(found))
+    private func requestPairing(with mac: NearbyMac) {
+        stopPairingWork()
+        let request = PairingRequest(mac: mac, pin: makePIN(),
+                                     expires: timing.now().addingTimeInterval(timing.pin.timeInterval))
+        pairingStep = .pin(request)
+        pairingTask = Task { [weak self, pairing] in
+            do {
+                _ = try await pairing.pair(with: mac, pin: request.pin)
+                self?.pairingFinished(request, failure: nil)
+            } catch is CancellationError {
+                return
+            } catch {
+                self?.pairingFinished(request, failure: error as? PairingFailure ?? .notAnswering)
+            }
+        }
+        pinTimer = after(timing.pin) { $0.pairingFinished(request, failure: .expired) }
     }
 
     /// Ends the PIN step: paired, or why not.
-    private func pairingFinished(_ mac: MacSummary, failure: PairingFailure?) {
-        guard case .pin(let current, _, _) = pairingStep, current.id == mac.id else { return }
+    private func pairingFinished(_ request: PairingRequest, failure: PairingFailure?) {
+        guard pairingStep == .pin(request) else { return }
         stopPairingWork()
         if let failure {
-            pairingStep = .failed(mac, failure)
+            pairingStep = .failed(request, failure, at: timing.now())
         } else {
             pairs = pairing.pairedMacs
-            pairingStep = .paired(mac)
+            pairingStep = .paired(request.mac)
         }
     }
 
     private func stopPairingWork() {
+        lookupTask?.cancel()
         pairingTask?.cancel()
         pinTimer?.cancel()
-        pairingSearchTimer?.cancel()
+        lookupTask = nil
         pairingTask = nil
         pinTimer = nil
-        pairingSearchTimer = nil
     }
 
     // MARK: Connecting
@@ -383,13 +414,14 @@ final class AppModel {
     /// Try Again or Reconnect in a connection alert.
     func retryAfterAlert() {
         guard let alert, alert.retry != nil else { return }
-        self.alert = nil
+        dismissAlert()
         connect(to: alert.mac.id)
     }
 
-    /// OK in a connection alert.
+    /// OK in a connection alert. After a session ended, Macs comes back.
     func dismissAlert() {
         alert = nil
+        if case .ended = connection { connection = .idle }
     }
 
     private func connectionFailed(_ mac: MacSummary, _ failure: ConnectionFailure, attempt current: Int) {
@@ -402,7 +434,7 @@ final class AppModel {
     private func sessionEnded(_ end: SessionEnd, attempt current: Int) {
         guard attempt == current, case .connected(let mac) = connection else { return }
         session = nil
-        connection = .idle
+        connection = .ended(mac)
         alert = ConnectionAlert(mac: mac, reason: .ended(end), device: device)
     }
 

@@ -9,12 +9,13 @@ struct Harness {
     struct Waits: OptionSet, Sendable {
         let rawValue: Int
         static let search = Waits(rawValue: 1 << 0)
-        static let pairingSearch = Waits(rawValue: 1 << 1)
-        static let pin = Waits(rawValue: 1 << 2)
+        static let pin = Waits(rawValue: 1 << 1)
     }
 
     nonisolated static let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
     nonisolated static let pin = PIN([4, 8, 2, 1])
+    /// The PIN after `pin`, so a test can tell a new PIN from the first.
+    nonisolated static let nextPIN = PIN([0, 3, 5, 7])
 
     let discovery: FakeDiscoveryService
     let pairing: FakePairingService
@@ -24,30 +25,40 @@ struct Harness {
 
     init(device: DeviceKind = .iPhone,
          nearby: DiscoveryUpdate? = nil,
+         macsAtAddresses: [String: NearbyMac] = [:],
          pairs: [PairedMac] = [],
          pairingOutcome: FakePairingService.Outcome = .accept,
          signedIn: Bool = false,
          accountMacs: AccountMacsUpdate? = nil,
          connectionOutcome: FakeConnectionService.Outcome = .connect,
          waits: Waits = []) {
-        discovery = FakeDiscoveryService(nearby)
+        discovery = FakeDiscoveryService(nearby, macsAtAddresses: macsAtAddresses)
         pairing = FakePairingService(pairs, outcome: pairingOutcome)
         account = FakeAccountService(signedIn: signedIn, macs: accountMacs)
         connections = FakeConnectionService(outcome: connectionOutcome)
         // Each wait has its own length, so the sleep knows which one it is.
-        let timing = Timing(search: .seconds(10), pairingSearch: .seconds(20), pin: .seconds(90),
+        let timing = Timing(search: .seconds(10), pin: .seconds(90),
                             sleep: { duration in
-                                let wait: Waits = switch duration {
-                                case .seconds(10): .search
-                                case .seconds(20): .pairingSearch
-                                default: .pin
-                                }
+                                let wait: Waits = duration == .seconds(10) ? .search : .pin
                                 if waits.contains(wait) { return }
                                 try await suspendUntilCancelled()
                             },
                             now: { Harness.now })
+        // The first PIN, then the next one for every later request.
+        let pins = PINs()
         model = AppModel(device: device, discovery: discovery, pairing: pairing, account: account,
-                         connections: connections, timing: timing, makePIN: { Harness.pin })
+                         connections: connections, timing: timing, makePIN: { pins.next() })
+    }
+}
+
+/// Hands out `Harness.pin`, then `Harness.nextPIN`.
+@MainActor
+private final class PINs {
+    private var count = 0
+
+    func next() -> PIN {
+        count += 1
+        return count == 1 ? Harness.pin : Harness.nextPIN
     }
 }
 

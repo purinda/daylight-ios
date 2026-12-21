@@ -28,7 +28,7 @@ struct ConnectionAlertTests {
             message: "Update Daylight on Studio Mac and this iPhone, then try again.",
             retry: nil),
         Row(reason: .failed(.unsupported), title: "Couldn’t connect to Studio Mac",
-            message: "Studio Mac can’t show this picture size or frame rate. Choose Automatic in Settings, then try again.",
+            message: "Choose a supported resolution and bitrate for Studio Mac in Settings.",
             retry: nil),
         Row(reason: .failed(.noPath), title: "Couldn’t connect to Studio Mac",
             message: "Check that Studio Mac is still hosting. If the problem continues, try another network.",

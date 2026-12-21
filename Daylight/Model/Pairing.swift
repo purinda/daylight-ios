@@ -23,33 +23,82 @@ struct PIN: Equatable, Sendable, CustomStringConvertible {
     var description: String { digits.map(String.init).joined() }
 }
 
-/// Where Pair is, from the first step to the last.
+/// Where Pair is, from the first step to the last (section 4.2).
 enum PairingStep: Equatable, Sendable {
-    /// Explains pairing and asks for this device's name on the Mac.
-    /// Continue needs the Mac found on this network.
-    case start(MacSummary, search: PairingSearch)
+    /// Enter Address, for a Mac that isn't listed on this network.
+    case address(AddressLookup)
+    /// Explains pairing, for a Mac found on this network or at an address.
+    /// Continue asks for a PIN.
+    case start(NearbyMac)
     /// Shows the PIN until the Mac's owner enters it and accepts, or it
     /// expires.
-    case pin(MacSummary, PIN, expires: Date)
+    case pin(PairingRequest)
+    /// Pairing didn't finish. An alert over the PIN, which stopped counting
+    /// down `at` the failure, says why.
+    case failed(PairingRequest, PairingFailure, at: Date)
     /// "Studio Mac is paired", with Connect Now and Done.
-    case paired(MacSummary)
-    /// Pairing didn't finish.
-    case failed(MacSummary, PairingFailure)
+    case paired(NearbyMac)
 
-    /// The Mac being paired.
-    var mac: MacSummary {
+    /// The Mac being paired, once there is one.
+    var mac: NearbyMac? {
         switch self {
-        case .start(let mac, _), .pin(let mac, _, _), .paired(let mac), .failed(let mac, _): mac
+        case .address: nil
+        case .start(let mac), .paired(let mac): mac
+        case .pin(let request), .failed(let request, _, _): request.mac
         }
     }
 }
 
-/// Whether Pair has found the Mac on this network.
-enum PairingSearch: Equatable, Sendable {
-    case looking
-    /// "Found Studio Mac on this network."
-    case found(NearbyMac)
-    /// Not found in the search time: this device may be on another network,
-    /// or the Mac doesn't advertise itself.
-    case notFound
+/// A request to pair, which the Mac's owner can answer until it expires.
+struct PairingRequest: Equatable, Sendable {
+    let mac: NearbyMac
+    let pin: PIN
+    /// When the PIN expires: "Expires in 1:30" at first.
+    let expires: Date
+}
+
+/// Where Enter Address is.
+enum AddressLookup: Equatable, Sendable {
+    case editing
+    /// Asking what answers at the address.
+    case lookingUp(String)
+    /// Nothing answered. An alert says so, and OK returns to editing.
+    case noAnswer(String)
+}
+
+/// What Pair says when pairing fails, from the design's table (section
+/// 4.2). OK returns to Macs, and Try Again starts over with a new PIN.
+struct PairingAlert: Equatable, Sendable {
+    let mac: NearbyMac
+    let failure: PairingFailure
+    let device: DeviceKind
+
+    var title: String { String(localized: "Couldn’t pair with \(mac.name)") }
+
+    var message: String {
+        let name = mac.name
+        switch failure {
+        case .declined:
+            return String(localized: "\(name) declined the request.")
+        case .expired:
+            return String(localized: "The PIN expired before \(name) confirmed it. Try again for a new PIN.")
+        case .wrongPIN:
+            return String(localized: "The PIN entered on \(name) didn’t match. Try again for a new PIN.")
+        case .notAnswering:
+            return String(localized: "Check that \(name) is still hosting and on the same Wi‑Fi as this \(device.rawValue), then try again.")
+        case .unverified:
+            return String(localized: "\(name) couldn’t be verified. Pair only on a network you trust, such as your home Wi‑Fi.")
+        }
+    }
+}
+
+/// What Enter Address says when nothing answers at the address.
+struct AddressAlert: Equatable, Sendable {
+    let address: String
+
+    var title: String { String(localized: "No Mac Found at \(address)") }
+
+    var message: String {
+        String(localized: "Check the address, and that Daylight is open on the Mac with Host This Mac turned on.")
+    }
 }

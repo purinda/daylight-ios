@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Daylight
 
@@ -6,18 +7,21 @@ import Testing
 struct PairingTests {
     private let studio = SampleMacs.studio
     private let air = SampleMacs.air
+    private let request = PairingRequest(mac: SampleMacs.studio, pin: Harness.pin,
+                                         expires: Harness.now.addingTimeInterval(90))
 
     @Test func pairsWithAMacOnThisNetwork() async {
         let harness = Harness(nearby: .found([studio]))
         harness.model.becameActive()
         harness.model.startPairing(studio.id)
-        #expect(harness.model.pairingStep == .start(.studio, search: .found(studio)))
+        #expect(harness.model.pairingStep == .start(studio))
 
-        harness.model.continuePairing(deviceName: "  Kitchen iPhone ")
-        #expect(harness.model.pairingStep == .pin(.studio, Harness.pin, expires: Harness.now.addingTimeInterval(90)))
+        harness.model.continuePairing()
+        #expect(harness.model.pairingStep == .pin(request))
         await harness.model.pairingTask?.value
-        #expect(harness.pairing.requests == [.init(mac: studio, pin: Harness.pin, deviceName: "Kitchen iPhone")])
-        #expect(harness.model.pairingStep == .paired(.studio))
+        // The app sends no name: the Mac names the device itself.
+        #expect(harness.pairing.requests == [.init(mac: studio, pin: Harness.pin)])
+        #expect(harness.model.pairingStep == .paired(studio))
         #expect(harness.model.pairs == [SampleMacs.pairedStudio])
         #expect(harness.model.macs.network == .macs([.studio(.online)]))
 
@@ -25,89 +29,76 @@ struct PairingTests {
         #expect(harness.model.pairingStep == nil)
     }
 
-    @Test(arguments: [DeviceKind.iPhone, .iPad])
-    func anEmptyNameOnTheMacIsTheDevicesKind(_ device: DeviceKind) async {
-        let harness = Harness(device: device, nearby: .found([studio]))
+    @Test func showsTheNameMacsShowForThisDevice() {
+        let harness = Harness()
+        #expect(harness.model.nameOnMacs == "Device 1A2B3C4D")
+    }
+
+    @Test func pairsOnlyWithAMacOnThisNetwork() {
+        let harness = Harness(nearby: .found([studio]), signedIn: true, accountMacs: .macs([SampleMacs.onAccount(air)]))
         harness.model.becameActive()
-        harness.model.startPairing(studio.id)
-        harness.model.continuePairing(deviceName: " \n ")
-        await harness.model.pairingTask?.value
-        #expect(harness.pairing.requests.map(\.deviceName) == [device.rawValue])
+        harness.model.startPairing(air.id)
+        #expect(harness.model.pairingStep == nil)
     }
 
     @Test func thePINExpiresAfterItsTime() async {
         let harness = Harness(nearby: .found([studio]), pairingOutcome: .wait, waits: [.pin])
         harness.model.becameActive()
         harness.model.startPairing(studio.id)
-        harness.model.continuePairing(deviceName: "iPhone")
-        let request = harness.model.pairingTask
+        harness.model.continuePairing()
+        let pairing = harness.model.pairingTask
         await harness.model.pinTimer?.value
-        #expect(harness.model.pairingStep == .failed(.studio, .expired))
-        #expect(request?.isCancelled == true)
+        #expect(harness.model.pairingStep == .failed(request, .expired, at: Harness.now))
+        #expect(harness.model.pairingAlert == PairingAlert(mac: studio, failure: .expired, device: .iPhone))
+        #expect(pairing?.isCancelled == true)
         #expect(harness.model.pairs.isEmpty)
     }
 
-    @Test(arguments: [PairingFailure.declined, .unreachable])
-    func showsWhyPairingDidNotFinishAndCanTryAgain(_ failure: PairingFailure) async {
+    @Test(arguments: [PairingFailure.declined, .wrongPIN, .notAnswering, .unverified])
+    func saysWhyPairingDidNotFinishAndTriesAgainWithANewPIN(_ failure: PairingFailure) async {
         let harness = Harness(nearby: .found([studio]), pairingOutcome: .fail(failure))
         harness.model.becameActive()
         harness.model.startPairing(studio.id)
-        harness.model.continuePairing(deviceName: "iPhone")
+        harness.model.continuePairing()
         await harness.model.pairingTask?.value
-        #expect(harness.model.pairingStep == .failed(.studio, failure))
+        #expect(harness.model.pairingStep == .failed(request, failure, at: Harness.now))
+        #expect(harness.model.pairingAlert == PairingAlert(mac: studio, failure: failure, device: .iPhone))
         #expect(harness.model.pairs.isEmpty)
 
         harness.model.retryPairing()
-        #expect(harness.model.pairingStep == .start(.studio, search: .found(studio)))
+        let retry = PairingRequest(mac: studio, pin: Harness.nextPIN, expires: Harness.now.addingTimeInterval(90))
+        #expect(harness.model.pairingStep == .pin(retry))
+        #expect(harness.model.pairingAlert == nil)
+        await harness.model.pairingTask?.value
+        #expect(harness.pairing.requests.map(\.pin) == [Harness.pin, Harness.nextPIN])
+
+        // OK returns to Macs.
+        harness.model.closePairing()
+        #expect(harness.model.pairingStep == nil)
+        #expect(harness.model.pairingAlert == nil)
     }
 
-    @Test func cancelStopsWaitingForTheMac() async {
+    @Test func cancelStopsWaitingForTheMacWithNoAlert() async {
         let harness = Harness(nearby: .found([studio]), pairingOutcome: .wait)
         harness.model.becameActive()
         harness.model.startPairing(studio.id)
-        harness.model.continuePairing(deviceName: "iPhone")
-        let request = harness.model.pairingTask
+        harness.model.continuePairing()
+        let pairing = harness.model.pairingTask
+        let pinTimer = harness.model.pinTimer
         harness.model.closePairing()
-        await request?.value
-        #expect(request?.isCancelled == true)
+        await pairing?.value
+        #expect(pairing?.isCancelled == true)
+        #expect(pinTimer?.isCancelled == true)
         #expect(harness.model.pairingStep == nil)
+        #expect(harness.model.pairingAlert == nil)
         #expect(harness.model.pairs.isEmpty)
-    }
-
-    @Test func looksForAnAccountMacThatIsNotOnThisNetworkYet() {
-        let harness = Harness(signedIn: true, accountMacs: .macs([SampleMacs.onAccount(air)]))
-        harness.model.becameActive()
-        harness.model.startPairing(air.id)
-        #expect(harness.model.pairingStep == .start(.airOnAccount, search: .looking))
-
-        harness.discovery.report(.found([air]))
-        #expect(harness.model.pairingStep == .start(.air, search: .found(air)))
-    }
-
-    @Test func suggestsTheSameWiFiWhenTheMacIsNotFound() async {
-        let harness = Harness(signedIn: true, accountMacs: .macs([SampleMacs.onAccount(air)]), waits: [.pairingSearch])
-        harness.model.becameActive()
-        harness.model.startPairing(air.id)
-        await harness.model.pairingSearchTimer?.value
-        #expect(harness.model.pairingStep == .start(.airOnAccount, search: .notFound))
-        // Continue needs the Mac on this network.
-        harness.model.continuePairing(deviceName: "iPhone")
-        #expect(harness.model.pairingStep == .start(.airOnAccount, search: .notFound))
-
-        harness.model.retryPairing()
-        #expect(harness.model.pairingStep == .start(.airOnAccount, search: .looking))
-        await harness.model.pairingSearchTimer?.value
-
-        // Joining the Mac's Wi‑Fi later still finds it.
-        harness.discovery.report(.found([air]))
-        #expect(harness.model.pairingStep == .start(.air, search: .found(air)))
     }
 
     @Test func connectNowOpensTheDesktop() async {
         let harness = Harness(nearby: .found([studio]))
         harness.model.becameActive()
         harness.model.startPairing(studio.id)
-        harness.model.continuePairing(deviceName: "iPhone")
+        harness.model.continuePairing()
         await harness.model.pairingTask?.value
 
         harness.model.connectAfterPairing()
@@ -133,5 +124,109 @@ struct PairingTests {
             #expect(pin.digits.allSatisfy { (0...9).contains($0) })
         }
         #expect(PIN([0, 4, 2, 1]).description == "0421")
+    }
+}
+
+/// Enter Address, for a Mac that doesn't advertise itself (section 4.2).
+@MainActor
+struct EnterAddressTests {
+    private let address = SampleMacs.address
+    private let studio = SampleMacs.studioAtAddress
+
+    @Test func findsTheMacAtAnAddressThenPairsAndConnects() async {
+        let harness = Harness(nearby: .found([]), macsAtAddresses: [address: studio])
+        harness.model.becameActive()
+        harness.model.enterAddress()
+        #expect(harness.model.pairingStep == .address(.editing))
+
+        harness.model.findMac(at: " \(address)\n")
+        #expect(harness.model.pairingStep == .address(.lookingUp(address)))
+        await harness.model.lookupTask?.value
+        #expect(harness.discovery.lookups == [address])
+        #expect(harness.model.pairingStep == .start(studio))
+        // Found at its address, it is on this network from then on.
+        #expect(harness.model.macs.network == .macs([.studio(.notPaired(hostName: address))]))
+
+        harness.model.continuePairing()
+        await harness.model.pairingTask?.value
+        #expect(harness.model.pairingStep == .paired(studio))
+        harness.model.connectAfterPairing()
+        await harness.model.connectTask?.value
+        #expect(harness.connections.routes == [.local(studio)])
+    }
+
+    @Test func saysWhenNothingAnswersAtTheAddress() async {
+        let harness = Harness(nearby: .found([]), macsAtAddresses: [address: studio])
+        harness.model.becameActive()
+        harness.model.enterAddress()
+        harness.model.findMac(at: "10.0.0.9")
+        await harness.model.lookupTask?.value
+        #expect(harness.model.pairingStep == .address(.noAnswer("10.0.0.9")))
+        #expect(harness.model.addressAlert == AddressAlert(address: "10.0.0.9"))
+
+        // OK returns to the address, to correct it.
+        harness.model.dismissAddressAlert()
+        #expect(harness.model.pairingStep == .address(.editing))
+        #expect(harness.model.addressAlert == nil)
+    }
+
+    @Test func needsAnAddress() {
+        let harness = Harness(nearby: .found([]))
+        harness.model.becameActive()
+        harness.model.enterAddress()
+        harness.model.findMac(at: " \n ")
+        #expect(harness.model.pairingStep == .address(.editing))
+        #expect(harness.discovery.lookups.isEmpty)
+    }
+
+    @Test func cancelStopsLookingUpTheAddress() async {
+        let harness = Harness(nearby: .found([]), macsAtAddresses: [address: studio])
+        harness.discovery.lookupWaits = true
+        harness.model.becameActive()
+        harness.model.enterAddress()
+        harness.model.findMac(at: address)
+        let lookup = harness.model.lookupTask
+        harness.model.closePairing()
+        await lookup?.value
+        #expect(lookup?.isCancelled == true)
+        #expect(harness.model.pairingStep == nil)
+    }
+}
+
+/// The wording of pairing failures, as section 4.2's table and the canvas
+/// set it.
+struct PairingAlertTests {
+    struct Row: Sendable, CustomTestStringConvertible {
+        let failure: PairingFailure
+        let message: String
+        var testDescription: String { "\(failure)" }
+    }
+
+    static let rows: [Row] = [
+        Row(failure: .declined, message: "Studio Mac declined the request."),
+        Row(failure: .expired, message: "The PIN expired before Studio Mac confirmed it. Try again for a new PIN."),
+        Row(failure: .wrongPIN, message: "The PIN entered on Studio Mac didn’t match. Try again for a new PIN."),
+        Row(failure: .notAnswering,
+            message: "Check that Studio Mac is still hosting and on the same Wi‑Fi as this iPhone, then try again."),
+        Row(failure: .unverified,
+            message: "Studio Mac couldn’t be verified. Pair only on a network you trust, such as your home Wi‑Fi."),
+    ]
+
+    @Test(arguments: rows)
+    func saysWhatTheDesignSays(_ row: Row) {
+        let alert = PairingAlert(mac: SampleMacs.studio, failure: row.failure, device: .iPhone)
+        #expect(alert.title == "Couldn’t pair with Studio Mac")
+        #expect(alert.message == row.message)
+    }
+
+    @Test func namesTheIPadOnAnIPad() {
+        let alert = PairingAlert(mac: SampleMacs.studio, failure: .notAnswering, device: .iPad)
+        #expect(alert.message == "Check that Studio Mac is still hosting and on the same Wi‑Fi as this iPad, then try again.")
+    }
+
+    @Test func namesTheAddressWhereNothingAnswered() {
+        let alert = AddressAlert(address: "192.168.1.20")
+        #expect(alert.title == "No Mac Found at 192.168.1.20")
+        #expect(alert.message == "Check the address, and that Daylight is open on the Mac with Host This Mac turned on.")
     }
 }

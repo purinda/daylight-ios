@@ -58,7 +58,6 @@ struct LookingTests {
     @Test func waitsAsLongAsTheDesignSays() {
         let timing = Timing()
         #expect(timing.search == .seconds(10))
-        #expect(timing.pairingSearch == .seconds(10))
         // "Expires in 1:30"
         #expect(timing.pin == .seconds(90))
     }

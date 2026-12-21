@@ -111,8 +111,8 @@ struct AccountTests {
     }
 
     @Test func tryAgainAsksForTheAccountsMacsAgain() {
-        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio], signedIn: true,
-                              accountMacs: .unavailable)
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio, SampleMacs.pairedAir],
+                              signedIn: true, accountMacs: .unavailable)
         harness.model.becameActive()
         #expect(harness.model.macs.account == .unavailable(retrying: false))
         #expect(harness.model.macs.network == .macs([.studio(.online)]))
@@ -124,7 +124,7 @@ struct AccountTests {
         #expect(harness.account.retryCount == 1)
 
         harness.account.report(.macs([SampleMacs.onAccount(air)]))
-        #expect(harness.model.macs.account == .macs([.air(.notPaired(hostName: nil))], footnote: .overTheInternet))
+        #expect(harness.model.macs.account == .macs([.air(.online)], footnote: .overTheInternet))
     }
 
     @Test func watchesTheAccountOnlyWhileActive() {

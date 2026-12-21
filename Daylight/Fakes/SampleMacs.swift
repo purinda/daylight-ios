@@ -7,8 +7,17 @@ enum SampleMacs {
     static let studio = NearbyMac(id: studioID, name: "Studio Mac", hostName: "studio.local")
     static let air = NearbyMac(id: airID, name: "MacBook Air", hostName: "macbook-air.local")
 
+    /// The address Enter Address shows, from a private range.
+    static let address = "192.168.1.20"
+    /// Studio Mac as it answers at `address`, with Show on Local Network
+    /// off, so Bonjour doesn't find it.
+    static let studioAtAddress = NearbyMac(id: studioID, name: "Studio Mac", hostName: address)
+
     static let pairedStudio = PairedMac(id: studioID, name: "Studio Mac")
     static let pairedAir = PairedMac(id: airID, name: "MacBook Air")
+
+    /// The name Macs show for this device, as the canvas shows it.
+    static let nameOnMacs = "Device 1A2B3C4D"
 
     static func onAccount(_ mac: NearbyMac, online: Bool = true) -> AccountMac {
         AccountMac(id: mac.id, name: mac.name, isOnline: online)
