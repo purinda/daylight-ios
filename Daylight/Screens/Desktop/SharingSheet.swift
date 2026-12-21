@@ -304,6 +304,10 @@ private struct TransferRow: View {
             Text("Received · Saved in Files")
         case (_, .cancelled):
             Text("Cancelled")
+        case (.sending, .failed):
+            Text("Couldn’t send. Try again.")
+        case (.receiving, .failed):
+            Text("Couldn’t receive. Send it again from \(macName).")
         }
     }
 }

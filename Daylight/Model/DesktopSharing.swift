@@ -43,6 +43,8 @@ struct FileTransfer: Identifiable, Hashable, Sendable {
         case done
         /// Cancelled on its way, here or on the Mac.
         case cancelled
+        /// Stopped on its way by a problem, such as the connection.
+        case failed
     }
 
     let id: Int
@@ -57,7 +59,7 @@ struct FileTransfer: Identifiable, Hashable, Sendable {
 enum SharingUpdate: Equatable, Sendable {
     /// What the Mac allows this device, as first said or since changed.
     case permissions(SharingPermissions)
-    /// A transfer started, moved on, arrived or was cancelled.
+    /// A transfer started, moved on, arrived, or ended without arriving.
     case transfer(FileTransfer)
     /// Text was copied on the Mac, for this device's clipboard (A10).
     case textFromMac(String)

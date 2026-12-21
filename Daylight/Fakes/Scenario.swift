@@ -95,6 +95,9 @@ enum Scenario: String, CaseIterable, Sendable {
     /// Clipboard & Files with files in states the Sharing board doesn't
     /// draw.
     case sharingTransfers
+    /// Clipboard & Files with files that didn't arrive, which no board
+    /// draws.
+    case sharingTransferProblems
 
     /// The scenario a debug build was launched with, as `-scenario name`,
     /// or `demo`.
@@ -135,7 +138,7 @@ enum Scenario: String, CaseIterable, Sendable {
         case .functionKeys:
             return AppNavigation(desktop: DesktopChrome(isTyping: true, keyRow: KeyRow(showsFunctionKeys: true)))
         case .sharing, .sharingChecking, .sharingOff, .sharingFromMac, .sharingToMac, .sharingUnreachable,
-             .sharingTransfers:
+             .sharingTransfers, .sharingTransferProblems:
             return AppNavigation(desktop: DesktopChrome(sheet: .sharing, sleep: { _ in try await suspendUntilCancelled() }))
         case .settings, .settingsSignedIn:
             return AppNavigation(showsSettings: true)
@@ -218,6 +221,11 @@ enum Scenario: String, CaseIterable, Sendable {
         FileTransfer(id: 3, name: "Trip Photos.zip", direction: .receiving, state: .moving(0.4)),
         FileTransfer(id: 4, name: "Invoice 2041.pdf", direction: .sending, state: .done),
         FileTransfer(id: 5, name: "Keynote Draft.key", direction: .sending, state: .cancelled),
+    ]
+    /// Files that didn't arrive.
+    static let transferProblems = [
+        FileTransfer(id: 6, name: "Site Plan.pdf", direction: .sending, state: .failed),
+        FileTransfer(id: 7, name: "Recording 09.15.m4a", direction: .receiving, state: .failed),
     ]
 
     /// Studio Mac's desktop, whose session reports `updates` as sharing
@@ -317,6 +325,8 @@ enum Scenario: String, CaseIterable, Sendable {
             return Self.sharing([.unreachable])
         case .sharingTransfers:
             return Self.sharing([.permissions(.all)] + Self.otherTransfers.map(SharingUpdate.transfer))
+        case .sharingTransferProblems:
+            return Self.sharing([.permissions(.all)] + Self.transferProblems.map(SharingUpdate.transfer))
         case .sessionEnded:
             return Setup(pairs: Self.bothPaired, start: { model, connections in
                 model.connect(to: studio.id)
