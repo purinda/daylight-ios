@@ -43,7 +43,8 @@ struct ScreenRenders {
         window.rootViewController = host
         window.overrideUserInterfaceStyle = variant == .dark ? .dark : .light
         if variant == .largeText {
-            host.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
+            // On the window, so screens presented over the root get it too.
+            window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
         }
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
