@@ -135,11 +135,22 @@ struct SettingsChoices<Choice: Hashable>: View {
     }
 }
 
-/// A row that acts when tapped, shaded while pressed as list rows are.
+/// A row that acts when tapped, shaded while pressed as list rows are, and
+/// dimmed while it can't be chosen, as pill buttons are.
 struct SettingsRowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(configuration.isPressed ? Color(.select) : .clear)
+        SettingsRowButton(configuration: configuration)
+    }
+
+    private struct SettingsRowButton: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .opacity(isEnabled ? 1 : 0.45)
+                .background(configuration.isPressed ? Color(.select) : .clear)
+        }
     }
 }
 
