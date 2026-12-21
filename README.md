@@ -11,8 +11,15 @@ the only thing it connects to.
 
 ## Status
 
-Design. The product decisions, screens and architecture are being agreed
-before any app code is written.
+Design, awaiting approval. No app code is written until the screens are
+agreed.
+
+- [docs/design.md](docs/design.md): decisions, assumptions, journeys,
+  architecture, changes needed elsewhere, risks and milestones.
+- Screens and clickable prototype (private to Purinda until shared):
+  https://claude.ai/artifact/WA5Gm4P4ztwvLMxs8rWMee
+- The protocol and media code lives in the sibling repository
+  `daylight-kit`, referenced as a local package until both are on GitHub.
 
 ## How it relates to the Mac app
 
