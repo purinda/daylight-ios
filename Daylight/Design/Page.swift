@@ -18,9 +18,13 @@ struct Page<Bar: View, Content: View, Actions: View>: View {
             GeometryReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        content
+                        // Each at its full height, so no text is cut short
+                        // where space is tight: the page scrolls instead.
+                        VStack(spacing: 0) { content }
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 24)
                         actions
+                            .fixedSize(horizontal: false, vertical: true)
                             // Above the home indicator, or clear of the
                             // edge where there is none.
                             .padding(.bottom, proxy.safeAreaInsets.bottom > 0 ? 0 : 16)
