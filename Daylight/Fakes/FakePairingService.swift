@@ -1,3 +1,5 @@
+import Foundation
+
 /// Pairing that answers as it is told, for previews and tests. It never
 /// contacts a Mac.
 @MainActor
@@ -13,26 +15,41 @@ final class FakePairingService: PairingService {
         case wait
     }
 
-    /// A request to pair, as the Mac would receive it.
-    struct Request: Equatable {
-        let mac: NearbyMac
-        let pin: PIN
-    }
-
     private(set) var pairedMacs: [PairedMac]
     let nameOnMacs: String
     var outcome: Outcome
-    private(set) var requests: [Request] = []
+    /// Whether this device can't make a PIN, as when it has no random
+    /// bytes.
+    var cannotMakePIN = false
+    /// The requests sent to Macs, as the Macs received them.
+    private(set) var requests: [PairingRequest] = []
     private(set) var forgotten: [MacID] = []
+    /// The PINs requests show, in turn. The last one repeats.
+    private let pins: [PIN]
+    private var pinsUsed = 0
+    private let now: @Sendable () -> Date
 
-    init(_ pairedMacs: [PairedMac] = [], outcome: Outcome = .accept, nameOnMacs: String = SampleMacs.nameOnMacs) {
+    init(_ pairedMacs: [PairedMac] = [], outcome: Outcome = .accept, nameOnMacs: String = SampleMacs.nameOnMacs,
+         pins: [PIN] = [SampleMacs.pin], now: @escaping @Sendable () -> Date = { Date() }) {
+        precondition(!pins.isEmpty, "A fake needs a PIN to show")
         self.pairedMacs = pairedMacs
         self.outcome = outcome
         self.nameOnMacs = nameOnMacs
+        self.pins = pins
+        self.now = now
     }
 
-    func pair(with mac: NearbyMac, pin: PIN) async throws -> PairedMac {
-        requests.append(Request(mac: mac, pin: pin))
+    func begin(with mac: NearbyMac) throws -> PairingRequest {
+        if cannotMakePIN { throw PairingFailure.failed }
+        let pin = pins[min(pinsUsed, pins.count - 1)]
+        pinsUsed += 1
+        // The Mac withdraws a request after 90 seconds.
+        return PairingRequest(mac: mac, pin: pin, expires: now().addingTimeInterval(90))
+    }
+
+    func pair(_ request: PairingRequest) async throws -> PairedMac {
+        let mac = request.mac
+        requests.append(request)
         switch outcome {
         case .accept:
             break

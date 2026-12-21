@@ -1,8 +1,12 @@
 import Foundation
 
 /// The four-digit PIN this device shows while pairing. The Mac's owner
-/// enters it on the Mac (A4).
-struct PIN: Equatable, Sendable, CustomStringConvertible {
+/// enters it on the Mac (A4). The pairing service makes it, because
+/// DaylightPairing derives the exchange's key from it.
+///
+/// Its descriptions are redacted, so interpolating a PIN, or anything that
+/// holds one, never puts the digits in a log. Show `digits` instead.
+struct PIN: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     let digits: [Int]
 
     init(_ digits: [Int]) {
@@ -10,17 +14,9 @@ struct PIN: Equatable, Sendable, CustomStringConvertible {
         self.digits = digits
     }
 
-    /// A PIN from the system's cryptographically secure random source.
-    static func random() -> PIN {
-        var generator = SystemRandomNumberGenerator()
-        return random(using: &generator)
-    }
-
-    static func random(using generator: inout some RandomNumberGenerator) -> PIN {
-        PIN((0..<4).map { _ in Int.random(in: 0...9, using: &generator) })
-    }
-
-    var description: String { digits.map(String.init).joined() }
+    var description: String { "PIN(••••)" }
+    var debugDescription: String { description }
+    var customMirror: Mirror { Mirror(self, children: [], displayStyle: .struct) }
 }
 
 /// Where Pair is, from the first step to the last (section 4.2).
@@ -36,6 +32,9 @@ enum PairingStep: Equatable, Sendable {
     /// Pairing didn't finish. An alert over the PIN, which stopped counting
     /// down `at` the failure, says why.
     case failed(PairingRequest, PairingFailure, at: Date)
+    /// This device couldn't make a PIN, so nothing was sent to the Mac. An
+    /// alert over the first step says so.
+    case couldNotStart(NearbyMac)
     /// "Studio Mac is paired", with Connect Now and Done.
     case paired(NearbyMac)
 
@@ -43,17 +42,18 @@ enum PairingStep: Equatable, Sendable {
     var mac: NearbyMac? {
         switch self {
         case .address: nil
-        case .start(let mac), .paired(let mac): mac
+        case .start(let mac), .couldNotStart(let mac), .paired(let mac): mac
         case .pin(let request), .failed(let request, _, _): request.mac
         }
     }
 }
 
 /// A request to pair, which the Mac's owner can answer until it expires.
+/// The pairing service makes it.
 struct PairingRequest: Equatable, Sendable {
     let mac: NearbyMac
     let pin: PIN
-    /// When the PIN expires: "Expires in 1:30" at first.
+    /// When the Mac withdraws the request: "Expires in 1:30" at first.
     let expires: Date
 }
 

@@ -21,6 +21,8 @@ enum SampleMacs {
 
     /// The PIN the boards show.
     static let pin = PIN([4, 8, 2, 1])
+    /// The PINs the demo shows, in turn.
+    static let demoPINs = [pin, PIN([7, 3, 0, 5]), PIN([1, 9, 6, 4]), PIN([5, 0, 8, 2])]
 
     static func onAccount(_ mac: NearbyMac, online: Bool = true) -> AccountMac {
         AccountMac(id: mac.id, name: mac.name, isOnline: online)

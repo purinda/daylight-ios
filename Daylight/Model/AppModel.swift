@@ -48,10 +48,14 @@ final class AppModel {
     /// Why the last connection failed or session ended, until dismissed.
     private(set) var alert: ConnectionAlert?
 
-    /// Why pairing didn't finish, over the PIN until answered.
+    /// Why pairing didn't finish, over the PIN, or the first step when
+    /// there was no PIN, until answered.
     var pairingAlert: PairingAlert? {
-        guard case .failed(let request, let failure, _) = pairingStep else { return nil }
-        return PairingAlert(mac: request.mac, failure: failure, device: device)
+        switch pairingStep {
+        case .failed(let request, let failure, _): PairingAlert(mac: request.mac, failure: failure, device: device)
+        case .couldNotStart(let mac): PairingAlert(mac: mac, failure: .failed, device: device)
+        default: nil
+        }
     }
 
     /// That nothing answered at the address, over Enter Address until
@@ -70,7 +74,6 @@ final class AppModel {
     private let connections: any ConnectionService
     private let preferences: any Preferences
     private let timing: Timing
-    private let makePIN: () -> PIN
 
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var isLooking = false
@@ -97,8 +100,7 @@ final class AppModel {
          account: any AccountService,
          connections: any ConnectionService,
          preferences: any Preferences,
-         timing: Timing = Timing(),
-         makePIN: @escaping () -> PIN = { PIN.random() }) {
+         timing: Timing = Timing()) {
         self.device = device
         self.discovery = discovery
         self.pairing = pairing
@@ -106,7 +108,6 @@ final class AppModel {
         self.connections = connections
         self.preferences = preferences
         self.timing = timing
-        self.makePIN = makePIN
         pairs = pairing.pairedMacs
         self.account = account.isSignedIn ? .signedIn : .signedOut
         showsWelcome = !preferences.hasSeenWelcome
@@ -328,8 +329,11 @@ final class AppModel {
 
     /// Try Again when pairing didn't finish: starts over with a new PIN.
     func retryPairing() {
-        guard case .failed(let request, _, _) = pairingStep else { return }
-        requestPairing(with: request.mac)
+        switch pairingStep {
+        case .failed(let request, _, _): requestPairing(with: request.mac)
+        case .couldNotStart(let mac): requestPairing(with: mac)
+        default: return
+        }
     }
 
     /// Connect Now after pairing.
@@ -365,12 +369,17 @@ final class AppModel {
 
     private func requestPairing(with mac: NearbyMac) {
         stopPairingWork()
-        let request = PairingRequest(mac: mac, pin: makePIN(),
-                                     expires: timing.now().addingTimeInterval(timing.pin.timeInterval))
+        let request: PairingRequest
+        do {
+            request = try pairing.begin(with: mac)
+        } catch {
+            pairingStep = .couldNotStart(mac)
+            return
+        }
         pairingStep = .pin(request)
         pairingTask = Task { [weak self, pairing] in
             do {
-                _ = try await pairing.pair(with: mac, pin: request.pin)
+                _ = try await pairing.pair(request)
                 self?.pairingFinished(request, failure: nil)
             } catch is CancellationError {
                 return
@@ -378,7 +387,10 @@ final class AppModel {
                 self?.pairingFinished(request, failure: error as? PairingFailure ?? .notAnswering)
             }
         }
-        pinTimer = after(timing.pin) { $0.pairingFinished(request, failure: .expired) }
+        // The service says when the request expires. This only ends one it
+        // never answers.
+        let left = max(request.expires.timeIntervalSince(timing.now()), 0)
+        pinTimer = after(.seconds(left) + timing.pinBackstop) { $0.pairingFinished(request, failure: .expired) }
     }
 
     /// Ends the PIN step: paired, or why not.

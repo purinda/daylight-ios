@@ -19,8 +19,9 @@ struct PairingTests {
         harness.model.continuePairing()
         #expect(harness.model.pairingStep == .pin(request))
         await harness.model.pairingTask?.value
-        // The app sends no name: the Mac names the device itself.
-        #expect(harness.pairing.requests == [.init(mac: studio, pin: Harness.pin)])
+        // The service's PIN and expiry, and no name: the Mac names the
+        // device itself.
+        #expect(harness.pairing.requests == [request])
         #expect(harness.model.pairingStep == .paired(studio))
         #expect(harness.model.pairs == [SampleMacs.pairedStudio])
         #expect(harness.model.macs.network == .macs([.studio(.online)]))
@@ -41,20 +42,23 @@ struct PairingTests {
         #expect(harness.model.pairingStep == nil)
     }
 
-    @Test func thePINExpiresAfterItsTime() async {
+    @Test func endsARequestTheServiceNeverAnswersOnceItHasExpired() async {
         let harness = Harness(nearby: .found([studio]), pairingOutcome: .wait, waits: [.pin])
         harness.model.becameActive()
         harness.model.startPairing(studio.id)
         harness.model.continuePairing()
         let pairing = harness.model.pairingTask
         await harness.model.pinTimer?.value
+        // The service says when a request expires. The app waits 10 seconds
+        // past that before ending it.
+        #expect(harness.sleeps.durations.contains(.seconds(100)))
         #expect(harness.model.pairingStep == .failed(request, .expired, at: Harness.now))
         #expect(harness.model.pairingAlert == PairingAlert(mac: studio, failure: .expired, device: .iPhone))
         #expect(pairing?.isCancelled == true)
         #expect(harness.model.pairs.isEmpty)
     }
 
-    @Test(arguments: [PairingFailure.declined, .wrongPIN, .notAnswering, .unverified, .busy, .failed])
+    @Test(arguments: [PairingFailure.declined, .expired, .wrongPIN, .notAnswering, .unverified, .busy, .failed])
     func saysWhyPairingDidNotFinishAndTriesAgainWithANewPIN(_ failure: PairingFailure) async {
         let harness = Harness(nearby: .found([studio]), pairingOutcome: .fail(failure))
         harness.model.becameActive()
@@ -76,6 +80,24 @@ struct PairingTests {
         harness.model.closePairing()
         #expect(harness.model.pairingStep == nil)
         #expect(harness.model.pairingAlert == nil)
+    }
+
+    @Test func saysWhenThisDeviceCannotMakeAPINAndTriesAgain() async {
+        let harness = Harness(nearby: .found([studio]))
+        harness.pairing.cannotMakePIN = true
+        harness.model.becameActive()
+        harness.model.startPairing(studio.id)
+        harness.model.continuePairing()
+        #expect(harness.model.pairingStep == .couldNotStart(studio))
+        #expect(harness.model.pairingAlert == PairingAlert(mac: studio, failure: .failed, device: .iPhone))
+        #expect(harness.pairing.requests.isEmpty)
+        #expect(harness.model.pairingTask == nil && harness.model.pinTimer == nil)
+
+        harness.pairing.cannotMakePIN = false
+        harness.model.retryPairing()
+        #expect(harness.model.pairingStep == .pin(request))
+        await harness.model.pairingTask?.value
+        #expect(harness.model.pairingStep == .paired(studio))
     }
 
     @Test func cancelStopsWaitingForTheMacWithNoAlert() async {
@@ -117,13 +139,18 @@ struct PairingTests {
         #expect(harness.model.pairs == [SampleMacs.pairedStudio])
     }
 
-    @Test func pinsAreFourDigits() {
-        for _ in 0..<100 {
-            let pin = PIN.random()
-            #expect(pin.digits.count == 4)
-            #expect(pin.digits.allSatisfy { (0...9).contains($0) })
+    @Test func aPINsDigitsNeverReachText() {
+        let pin = PIN([0, 4, 2, 1])
+        #expect(pin.digits == [0, 4, 2, 1])
+        #expect("\(pin)" == "PIN(••••)")
+        #expect(String(reflecting: pin) == "PIN(••••)")
+        let request = PairingRequest(mac: studio, pin: pin, expires: Harness.now)
+        var dumped = ""
+        dump(request, to: &dumped)
+        for text in [String(describing: request), String(reflecting: request), dumped] {
+            #expect(text.contains("PIN(••••)"))
+            #expect(!text.contains("0421") && !text.contains("digits"))
         }
-        #expect(PIN([0, 4, 2, 1]).description == "0421")
     }
 }
 

@@ -130,7 +130,9 @@ enum Scenario: String, CaseIterable, Sendable {
     func prepare() -> (model: AppModel, ready: Task<Void, Never>) {
         let setup = setup
         let discovery = FakeDiscoveryService(setup.nearby, macsAtAddresses: setup.macsAtAddresses)
-        let pairing = FakePairingService(setup.pairs, outcome: setup.pairing)
+        // The demo shows a new PIN on each Try Again, as the app does.
+        let pairing = FakePairingService(setup.pairs, outcome: setup.pairing,
+                                         pins: self == .demo ? SampleMacs.demoPINs : [SampleMacs.pin])
         let account = FakeAccountService(signedIn: setup.signedIn, macs: setup.accountMacs)
         let connections = FakeConnectionService(outcome: setup.connection)
         let preferences: any Preferences
@@ -143,8 +145,7 @@ enum Scenario: String, CaseIterable, Sendable {
         }
         let model = AppModel(device: .current, discovery: discovery, pairing: pairing, account: account,
                              connections: connections, preferences: preferences,
-                             timing: Timing(search: setup.search),
-                             makePIN: self == .demo ? { PIN.random() } : { SampleMacs.pin })
+                             timing: Timing(search: setup.search))
         guard self != .demo, self != .firstRun else { return (model, Task {}) }
         model.becameActive()
         // A search that ends at once is part of the state; a long one isn't.

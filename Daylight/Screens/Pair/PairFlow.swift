@@ -22,27 +22,28 @@ struct PairFlow: View {
                     } message: { alert in
                         Text(alert.message)
                     }
-            case .start(let mac):
+            case .start(let mac), .couldNotStart(let mac):
                 PairStartView(mac: mac, device: model.device, onContinue: { model.continuePairing() },
                               onCancel: close)
             case .pin(let request), .failed(let request, _, _):
                 PairPINView(request: request, failedAt: step?.failedAt, nameOnMacs: model.nameOnMacs,
                             device: model.device, onCancel: close)
-                    .alert(model.pairingAlert?.title ?? "",
-                           isPresented: Binding(get: { model.pairingAlert != nil }, set: { _ in }),
-                           presenting: model.pairingAlert) { _ in
-                        Button("OK", role: .cancel, action: close)
-                        Button("Try Again") { model.retryPairing() }
-                            .keyboardShortcut(.defaultAction)
-                    } message: { alert in
-                        Text(alert.message)
-                    }
             case .paired(let mac):
                 PairedView(mac: mac, device: model.device, suggestsSignIn: model.macs.suggestsSignIn,
                            onConnect: { model.connectAfterPairing() }, onDone: close)
             case nil:
                 Color(.panel)
             }
+        }
+        // Over the PIN, or over the first step when there was no PIN.
+        .alert(model.pairingAlert?.title ?? "",
+               isPresented: Binding(get: { model.pairingAlert != nil }, set: { _ in }),
+               presenting: model.pairingAlert) { _ in
+            Button("OK", role: .cancel, action: close)
+            Button("Try Again") { model.retryPairing() }
+                .keyboardShortcut(.defaultAction)
+        } message: { alert in
+            Text(alert.message)
         }
         .onChange(of: model.pairingStep, initial: true) { _, step in
             if let step { shownStep = step }

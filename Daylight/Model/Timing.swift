@@ -5,8 +5,11 @@ import Foundation
 struct Timing: Sendable {
     /// How long Macs looks before it says no Macs were found.
     var search: Duration = .seconds(10)
-    /// How long the Mac's owner has to enter the PIN: "Expires in 1:30".
-    var pin: Duration = .seconds(90)
+    /// How long past a PIN's expiry the app waits for the pairing service
+    /// to say it expired before ending the request itself. The service
+    /// decides, so an exchange the Mac's owner approved at the last moment
+    /// can finish.
+    var pinBackstop: Duration = .seconds(10)
     var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     var now: @Sendable () -> Date = { Date() }
 }

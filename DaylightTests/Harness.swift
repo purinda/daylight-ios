@@ -22,6 +22,8 @@ struct Harness {
     let account: FakeAccountService
     let connections: FakeConnectionService
     let preferences: FakePreferences
+    /// How long each wait was asked to last, in order.
+    let sleeps = SleepLog()
     let model: AppModel
 
     init(device: DeviceKind = .iPhone,
@@ -38,37 +40,37 @@ struct Harness {
          playsSound: Bool = true,
          waits: Waits = []) {
         discovery = FakeDiscoveryService(nearby, macsAtAddresses: macsAtAddresses)
-        pairing = FakePairingService(pairs, outcome: pairingOutcome)
+        pairing = FakePairingService(pairs, outcome: pairingOutcome, pins: [Harness.pin, Harness.nextPIN],
+                                     now: { Harness.now })
         account = FakeAccountService(signedIn: signedIn, macs: accountMacs)
         connections = FakeConnectionService(outcome: connectionOutcome)
         preferences = FakePreferences(hasSeenWelcome: seenWelcome)
         preferences.pictureSettings = pictureSettings
         preferences.pointerMode = pointerMode
         preferences.playsSound = playsSound
-        // Each wait has its own length, so the sleep knows which one it is.
-        let timing = Timing(search: .seconds(10), pin: .seconds(90),
+        // Each wait has its own length, so the sleep knows which one it is:
+        // the search's 10 seconds, or a PIN's 90 and its backstop's 10.
+        let sleeps = sleeps
+        let timing = Timing(search: .seconds(10), pinBackstop: .seconds(10),
                             sleep: { duration in
+                                await sleeps.record(duration)
                                 let wait: Waits = duration == .seconds(10) ? .search : .pin
                                 if waits.contains(wait) { return }
                                 try await suspendUntilCancelled()
                             },
                             now: { Harness.now })
-        // The first PIN, then the next one for every later request.
-        let pins = PINs()
         model = AppModel(device: device, discovery: discovery, pairing: pairing, account: account,
-                         connections: connections, preferences: preferences, timing: timing,
-                         makePIN: { pins.next() })
+                         connections: connections, preferences: preferences, timing: timing)
     }
 }
 
-/// Hands out `Harness.pin`, then `Harness.nextPIN`.
+/// The lengths of the waits a model asked for.
 @MainActor
-private final class PINs {
-    private var count = 0
+final class SleepLog {
+    private(set) var durations: [Duration] = []
 
-    func next() -> PIN {
-        count += 1
-        return count == 1 ? Harness.pin : Harness.nextPIN
+    func record(_ duration: Duration) {
+        durations.append(duration)
     }
 }
 

@@ -32,10 +32,19 @@ protocol PairingService: AnyObject {
     /// nothing authenticates it, so the app sends none.
     var nameOnMacs: String { get }
 
-    /// Asks `mac` to pair with this device with `pin`. Returns once the
-    /// Mac's owner has entered the PIN and accepted. Throws
-    /// `PairingFailure`, or `CancellationError` when cancelled.
-    func pair(with mac: NearbyMac, pin: PIN) async throws -> PairedMac
+    /// Starts a request to pair with `mac`: makes the PIN this device
+    /// shows, which the Mac's owner enters on the Mac, and says when the
+    /// Mac withdraws the request, 90 seconds on. Nothing is sent yet.
+    /// Nothing may log the PIN's digits. Throws `PairingFailure.failed`
+    /// when this device can't make random bytes.
+    func begin(with mac: NearbyMac) throws -> PairingRequest
+
+    /// Sends `request` to its Mac and waits for the Mac's owner to answer.
+    /// Returns once the owner has entered the PIN and accepted, with the
+    /// pairing saved in place of any earlier pairing with the same Mac.
+    /// Throws `PairingFailure`, `.expired` once the request runs out, or
+    /// `CancellationError` when cancelled, which withdraws the request.
+    func pair(_ request: PairingRequest) async throws -> PairedMac
 
     /// Removes the pairing from this device. The Mac keeps its record of
     /// this device until it is removed there.

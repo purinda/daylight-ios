@@ -58,7 +58,7 @@ struct LookingTests {
     @Test func waitsAsLongAsTheDesignSays() {
         let timing = Timing()
         #expect(timing.search == .seconds(10))
-        // "Expires in 1:30"
-        #expect(timing.pin == .seconds(90))
+        // The pairing service says when a PIN expires, 90 seconds on.
+        #expect(timing.pinBackstop == .seconds(10))
     }
 }
