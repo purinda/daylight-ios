@@ -3,8 +3,8 @@ enum DiscoveryUpdate: Equatable, Sendable {
     /// The Macs hosting on this network now. A Mac is reported as paired
     /// only once it has proved it over a connection pinned to its
     /// certificate: each Bonjour host is checked against this device's
-    /// pairings with DaylightPairing's `PairedHostCheck.find(among:at:)`. A
-    /// Mac just paired is reported as paired, since pairing proved it.
+    /// pairings with DaylightPairing's `PairedHostCheck.check(among:at:)`.
+    /// A Mac just paired is reported as paired, since pairing proved it.
     /// Before reporting a Mac a check found, the service saves the pairing
     /// the check returned in place of the stored one, keyed by host ID, so
     /// the Mac's name and address follow it. Each Mac is reported once,
@@ -40,8 +40,9 @@ protocol DiscoveryService: AnyObject {
     /// found at, a few at once, so a Mac that doesn't advertise itself is
     /// found too. The checks use DaylightPairing's `PairedHostCheck`:
     /// `find(_:)`, which tries the Mac's last IPv4 address when it doesn't
-    /// answer at its address's host, and `find(among:host:port:)`, which
-    /// looks at one host for any of the paired Macs.
+    /// answer at its address's host, for each paired Mac in a round; and
+    /// `check(among:host:port:)`, which says what answers at one host, for
+    /// entered addresses and where other hosts answered before.
     ///
     /// The checks run in rounds: one per start, and another whenever this
     /// device's network changes in a way that may bring a Mac within reach,
