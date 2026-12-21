@@ -65,7 +65,7 @@ struct KeyRowView: View {
                 // As the row's width changes, it keeps to its end, or else
                 // keeps the same key at its start, as the scroll view does.
                 .onChange(of: visibleWidth) { oldWidth, _ in
-                    if oldWidth == 0 { memory.place.rowGetsItsWidth(showsFunctionKeys: row.showsFunctionKeys) }
+                    memory.place.widthChanges(from: oldWidth, showsFunctionKeys: row.showsFunctionKeys)
                     if memory.place.keepsToEnd { scroller.scrollTo(Self.keys, anchor: .trailing) }
                 }
             }
@@ -90,9 +90,10 @@ struct KeyRowView: View {
     private static let keys = "keys"
     private nonisolated static let scrollView = "keyRow"
 
-    /// Lays the keys out for the row's width and, before iOS 18, notes how
-    /// far they're scrolled.
+    /// Notes whether every key fits and, before iOS 18, how far the keys are
+    /// scrolled, and lays them out for the row's width.
     private func scrolled(_ now: KeyRowScroll) {
+        memory.place.keysLaidOut(now, forWidth: visibleWidth)
         if #unavailable(iOS 18.0) { memory.place.note(now) }
         if now.visibleWidth != visibleWidth { visibleWidth = now.visibleWidth }
     }
@@ -137,14 +138,18 @@ struct KeyRowScroll: Equatable, Sendable {
 }
 
 /// Where the key row keeps its place as its width changes: at its end, or
-/// with the same key at its start. The place changes only as the row gets
-/// its width, as fn turns on, and as the keys are scrolled. A resize isn't
-/// the person asking to see fn, so it never changes the place, however
-/// SwiftUI moves the keys while it settles them.
+/// with the same key at its start. Scrolling the keys and turning fn on
+/// change the place. A resize isn't the person asking to see fn, so it
+/// keeps the place, however SwiftUI moves the keys while it settles them,
+/// unless the row had no width yet, or every key fitted, so that it showed
+/// its start and its end at once. The row then shows what opening at the
+/// new width shows.
 struct KeyRowPlace: Equatable, Sendable {
     /// Whether the row keeps to its end as its width changes, rather than
     /// keeping the same key at its start.
     private(set) var keepsToEnd = false
+    /// Whether every key fitted the width they were last laid out for.
+    private var everyKeyFits = false
     /// How far the keys were scrolled as they started to move.
     private var startedAt: CGFloat?
     /// The latest reading, before iOS 18.
@@ -153,10 +158,19 @@ struct KeyRowPlace: Equatable, Sendable {
     /// the reading after they last changed.
     private var widthsHeld = false
 
-    /// As the row gets its width, it goes to its end with fn on. With fn
-    /// off, it stays at its start.
-    mutating func rowGetsItsWidth(showsFunctionKeys: Bool) {
-        keepsToEnd = showsFunctionKeys
+    /// As the keys are laid out for the row's width, notes whether every key
+    /// fits. A reading at another width comes before they're laid out for it.
+    mutating func keysLaidOut(_ scroll: KeyRowScroll, forWidth width: CGFloat) {
+        guard scroll.visibleWidth == width else { return }
+        everyKeyFits = scroll.contentWidth <= scroll.visibleWidth + 0.5
+    }
+
+    /// As the row's width changes from `oldWidth`, it keeps its place,
+    /// unless it had no width yet, or every key fitted. It then shows what
+    /// opening at the new width shows: its end, with fn in view, with fn
+    /// on, and its start with fn off.
+    mutating func widthChanges(from oldWidth: CGFloat, showsFunctionKeys: Bool) {
+        if oldWidth == 0 || everyKeyFits { keepsToEnd = showsFunctionKeys }
     }
 
     /// As fn turns on, the row goes to its end.
