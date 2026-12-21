@@ -509,6 +509,12 @@ final class AppModel {
         connection = .idle
     }
 
+    /// Sends what the keyboard typed or pressed to the open desktop's Mac.
+    func send(_ input: KeyboardInput) {
+        guard case .connected = connection else { return }
+        session?.send(input)
+    }
+
     /// Disconnect in the desktop's toolbar.
     func disconnect() {
         guard case .connected = connection else { return }

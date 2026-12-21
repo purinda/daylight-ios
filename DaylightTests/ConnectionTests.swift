@@ -46,6 +46,21 @@ struct ConnectionTests {
         #expect(offline.connections.routes.isEmpty)
     }
 
+    @Test func sendsTheKeyboardToTheOpenDesktopOnly() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        harness.model.send(.text("early"))
+        await harness.model.connectTask?.value
+        let session = harness.connections.session
+
+        harness.model.send(.text("a"))
+        harness.model.send(.key(.character("c"), .command))
+        harness.model.disconnect()
+        harness.model.send(.text("late"))
+        #expect(session?.inputs == [.text("a"), .key(.character("c"), .command)])
+    }
+
     @Test func connectsOnlyToPairedMacs() {
         let harness = Harness(nearby: .found([studio]))
         harness.model.becameActive()

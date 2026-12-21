@@ -43,6 +43,9 @@ enum SessionEnd: Equatable, Sendable {
 /// A desktop session that is open.
 @MainActor
 protocol DesktopSession: AnyObject {
+    /// Types or presses on the Mac what this device's keyboard or the
+    /// desktop's key row sent.
+    func send(_ input: KeyboardInput)
     /// Ends the session from this device. Nothing is reported after this.
     func disconnect()
 }

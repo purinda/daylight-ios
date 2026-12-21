@@ -43,14 +43,22 @@ final class FakeConnectionService: ConnectionService {
     }
 }
 
-/// A desktop session that ends when told to.
+/// A desktop session that ends when told to, and keeps what the keyboard
+/// sent.
 @MainActor
 final class FakeDesktopSession: DesktopSession {
     private let ended: @MainActor (SessionEnd) -> Void
     private(set) var isOpen = true
+    /// What the keyboard sent, in order.
+    private(set) var inputs: [KeyboardInput] = []
 
     init(ended: @escaping @MainActor (SessionEnd) -> Void) {
         self.ended = ended
+    }
+
+    func send(_ input: KeyboardInput) {
+        guard isOpen else { return }
+        inputs.append(input)
     }
 
     func disconnect() {
