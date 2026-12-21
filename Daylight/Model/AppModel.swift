@@ -22,6 +22,9 @@ final class AppModel {
     /// An account action that didn't work, for Settings to explain.
     private(set) var accountProblem: AccountProblem?
     private(set) var isSigningIn = false
+    /// Whether Delete Account is under way. Until it ends, Sign Out and
+    /// Delete Account do nothing, and nothing shows it.
+    private(set) var isDeletingAccount = false
 
     /// What Macs shows.
     var macs: MacsList {
@@ -235,9 +238,9 @@ final class AppModel {
     }
 
     /// Sign Out in Settings. Pairings stay, so Macs on this network still
-    /// work.
+    /// work. It does nothing while the account is being deleted.
     func signOut() async {
-        guard account != .signedOut else { return }
+        guard account != .signedOut, !isDeletingAccount else { return }
         stopWatchingAccount()
         account = .signedOut
         accountMacs = .loading
@@ -246,8 +249,12 @@ final class AppModel {
     }
 
     /// Delete in the Delete Account confirmation. The account goes for every
-    /// device; pairings stay on each until forgotten there.
+    /// device; pairings stay on each until forgotten there. A second Delete
+    /// while one runs does nothing.
     func deleteAccount() async {
+        guard !isDeletingAccount else { return }
+        isDeletingAccount = true
+        defer { isDeletingAccount = false }
         accountProblem = nil
         do {
             try await accountService.deleteAccount()

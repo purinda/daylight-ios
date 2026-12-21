@@ -71,6 +71,49 @@ struct AccountTests {
         #expect(harness.model.accountProblem == .deleteFailed)
     }
 
+    @Test func signOutDoesNothingWhileTheAccountIsBeingDeleted() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio, SampleMacs.pairedAir],
+                              signedIn: true,
+                              accountMacs: .macs([SampleMacs.onAccount(studio), SampleMacs.onAccount(air)]))
+        harness.account.deleteWaits = true
+        harness.model.becameActive()
+        let deleting = Task { await harness.model.deleteAccount() }
+        await harness.account.untilDeleteWaits()
+        #expect(harness.model.isDeletingAccount)
+        let macs = harness.model.macs
+
+        await harness.model.signOut()
+        #expect(harness.model.account == .signedIn)
+        #expect(harness.model.macs == macs)
+        #expect(harness.model.accountProblem == nil)
+        #expect(harness.account.signOutCount == 0)
+        #expect(harness.account.isWatching)
+
+        harness.account.finishDeleting()
+        await deleting.value
+        #expect(!harness.model.isDeletingAccount)
+        #expect(harness.model.account == .signedOut)
+        #expect(harness.account.signOutCount == 0)
+    }
+
+    @Test func aSecondDeleteDoesNotAskTheAccountServiceAgain() async {
+        let harness = Harness(signedIn: true, accountMacs: .macs([]))
+        harness.account.deleteWaits = true
+        harness.model.becameActive()
+        let deleting = Task { await harness.model.deleteAccount() }
+        await harness.account.untilDeleteWaits()
+
+        await harness.model.deleteAccount()
+        #expect(harness.account.deleteCount == 1)
+        #expect(harness.model.account == .signedIn)
+        #expect(harness.model.isDeletingAccount)
+
+        harness.account.finishDeleting()
+        await deleting.value
+        #expect(harness.account.deleteCount == 1)
+        #expect(harness.model.account == .signedOut)
+    }
+
     @Test func aCancelledSignInChangesNothing() async {
         let harness = Harness()
         harness.account.signInResult = .failure(.cancelled)

@@ -72,7 +72,10 @@ struct SettingsScreen: View {
                 .buttonStyle(.settingsRow)
                 RowDivider()
                 Button {
-                    navigation.settingsConfirmation = .deleteAccount
+                    // While a delete runs, this does nothing, as Sign Out does.
+                    if !model.isDeletingAccount {
+                        navigation.settingsConfirmation = .deleteAccount
+                    }
                 } label: {
                     SettingsRow { Text("Delete Account…").foregroundStyle(Color(.warning)) }
                 }

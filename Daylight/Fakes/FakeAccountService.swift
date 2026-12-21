@@ -7,13 +7,20 @@ final class FakeAccountService: AccountService {
     var signInResult: Result<Void, AccountError> = .success(())
     /// How deleting the account ends.
     var deleteResult: Result<Void, AccountError> = .success(())
+    /// Whether a delete waits until `finishDeleting()`, as while the
+    /// account's service answers. One waits at a time: a delete that starts
+    /// while one waits ends at once.
+    var deleteWaits = false
     /// What watching the account's Macs reports at once. Nil reports
     /// nothing, so the list stays loading.
     private(set) var current: AccountMacsUpdate?
     private(set) var isWatching = false
     private(set) var signOutCount = 0
+    private(set) var deleteCount = 0
     private(set) var retryCount = 0
     private var update: (@MainActor (AccountMacsUpdate) -> Void)?
+    private var waitingDelete: CheckedContinuation<Void, Never>?
+    private var whenDeleteWaits: CheckedContinuation<Void, Never>?
 
     init(signedIn: Bool = false, macs current: AccountMacsUpdate? = nil) {
         isSignedIn = signedIn
@@ -31,8 +38,28 @@ final class FakeAccountService: AccountService {
     }
 
     func deleteAccount() async throws {
+        deleteCount += 1
+        if deleteWaits, waitingDelete == nil {
+            await withCheckedContinuation { delete in
+                waitingDelete = delete
+                whenDeleteWaits?.resume()
+                whenDeleteWaits = nil
+            }
+        }
         try deleteResult.get()
         isSignedIn = false
+    }
+
+    /// Returns once a delete is waiting, so a test can act while it runs.
+    func untilDeleteWaits() async {
+        guard waitingDelete == nil else { return }
+        await withCheckedContinuation { whenDeleteWaits = $0 }
+    }
+
+    /// Ends the delete that is waiting, with `deleteResult`.
+    func finishDeleting() {
+        waitingDelete?.resume()
+        waitingDelete = nil
     }
 
     func watchMacs(_ update: @escaping @MainActor (AccountMacsUpdate) -> Void) {
