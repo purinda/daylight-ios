@@ -117,6 +117,14 @@ struct ScenarioTests {
         #expect(typing.isTyping && !typing.showsToolbar && typing.keyRow.latched == .command)
     }
 
+    @Test func toolbarHiddenShowsTheGrabber() async {
+        #expect(await ready(.toolbarHidden).connection == .connected(.studio))
+        let chrome = Scenario.toolbarHidden.makeNavigation().desktop
+        chrome.opened()
+        await chrome.hideTask?.value
+        #expect(!chrome.showsToolbar && !chrome.showsHint && !chrome.isTyping && chrome.sheet == nil)
+    }
+
     @Test func sharingBoard() async {
         let model = await ready(.sharing)
         #expect(model.connection == .connected(.studio))
