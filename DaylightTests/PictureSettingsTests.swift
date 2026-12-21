@@ -28,6 +28,43 @@ struct PictureSettingsTests {
         #expect(Bitrate.automatic.isValid)
     }
 
+    @Test func draftsTheSavedMbpsOrWhereManualStarts() {
+        #expect(BitrateDraft(.automatic).text == "20")
+        #expect(BitrateDraft(.manual(mbps: 40)).text == "40")
+    }
+
+    @Test(arguments: [("20", Bitrate?.some(.manual(mbps: 20))), ("5", .manual(mbps: 5)), ("150", .manual(mbps: 150)),
+                      ("4", nil), ("151", nil), ("", nil), ("2a", nil), (" 20", nil), ("-5", nil), ("٢٠", nil),
+                      ("99999999999999999999", nil)])
+    func takesOnlyWholeMbpsFrom5To150AsTyped(_ text: String, _ bitrate: Bitrate?) {
+        var draft = BitrateDraft(.automatic)
+        draft.text = text
+        #expect(draft.bitrate == bitrate)
+    }
+
+    @Test func choosingManualKeepsValidTypingOrStartsAt20() {
+        var typed = BitrateDraft(.automatic)
+        typed.text = "40"
+        #expect(typed.chooseManual() == .manual(mbps: 40))
+        #expect(typed.text == "40")
+
+        var invalid = BitrateDraft(.automatic)
+        invalid.text = "200"
+        #expect(invalid.chooseManual() == .manual(mbps: 20))
+        #expect(invalid.text == "20")
+    }
+
+    @Test func typingThatIsNotValidGoesBackToTheSavedMbpsWhenItEnds() {
+        var draft = BitrateDraft(.manual(mbps: 40))
+        draft.text = "4"
+        draft.finishTyping(saved: .manual(mbps: 40))
+        #expect(draft.text == "40")
+
+        draft.text = "60"
+        draft.finishTyping(saved: .manual(mbps: 60))
+        #expect(draft.text == "60")
+    }
+
     @Test func survivesBeingStored() throws {
         let settings = PictureSettings(resolution: .qhd, bitrate: .manual(mbps: 40))
         let data = try JSONEncoder().encode(settings)

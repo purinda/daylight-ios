@@ -9,6 +9,27 @@ struct SettingsTests {
     private let studio = SampleMacs.studio
     private let pairs = [SampleMacs.pairedStudio, SampleMacs.pairedAir]
 
+    @Test func listsPairedMacsOnThisNetworkFirstWithTheirHostNamesThenByName() {
+        let mini = NearbyMac(id: MacID("mini"), name: "Mac mini", hostName: "mini.local")
+        let harness = Harness(nearby: .found([studio, mini]),
+                              pairs: [SampleMacs.pairedAir, SampleMacs.pairedStudio])
+        harness.model.becameActive()
+
+        let air = MacSummary(id: SampleMacs.airID, name: "MacBook Air")
+        #expect(harness.model.pairedMacs == [.studio, air])
+        #expect(harness.model.pairedMac(SampleMacs.studioID) == .studio)
+        #expect(harness.model.pairedMac(SampleMacs.airID) == air)
+        // Found on this network, but not paired.
+        #expect(harness.model.pairedMac(mini.id) == nil)
+    }
+
+    @Test func listsPairedMacsByNameAwayFromThem() {
+        let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio, SampleMacs.pairedAir])
+        harness.model.becameActive()
+
+        #expect(harness.model.pairedMacs.map(\.name) == ["MacBook Air", "Studio Mac"])
+    }
+
     @Test func keepsEachMacsPictureSettingsApart() {
         let harness = Harness(pairs: pairs)
         harness.model.setResolution(.uhd, for: SampleMacs.studioID)

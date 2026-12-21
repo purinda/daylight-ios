@@ -396,6 +396,25 @@ final class AppModel {
 
     // MARK: Settings
 
+    /// The paired Macs, as Settings lists them: those on this network
+    /// first, as on Macs, then the rest, each by name. Those on this network
+    /// carry their host name.
+    var pairedMacs: [MacSummary] {
+        pairs.compactMap { summary(of: $0.id) }
+            .sorted { first, second in
+                let firstIsHere = nearbyMac(first.id) != nil
+                let secondIsHere = nearbyMac(second.id) != nil
+                return firstIsHere != secondIsHere
+                    ? firstIsHere
+                    : MacsList.precedes((first.name, first.id), (second.name, second.id))
+            }
+    }
+
+    /// A paired Mac, as its settings show it, or nil if it isn't paired.
+    func pairedMac(_ id: MacID) -> MacSummary? {
+        pairs.contains { $0.id == id } ? summary(of: id) : nil
+    }
+
     /// A paired Mac's picture settings: those chosen for it, or the
     /// defaults.
     func pictureSettings(for id: MacID) -> PictureSettings {

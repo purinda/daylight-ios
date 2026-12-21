@@ -183,7 +183,7 @@ struct MacsList: Equatable, Sendable {
 
     /// Whether one Mac comes before another: by name, as Finder sorts
     /// names, then by identity, so the order never changes between updates.
-    private static func precedes(_ first: (name: String, id: MacID), _ second: (name: String, id: MacID)) -> Bool {
+    static func precedes(_ first: (name: String, id: MacID), _ second: (name: String, id: MacID)) -> Bool {
         switch first.name.localizedStandardCompare(second.name) {
         case .orderedAscending: true
         case .orderedDescending: false
