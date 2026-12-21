@@ -40,8 +40,16 @@ protocol DiscoveryService: AnyObject {
     /// found at, a few at once, with DaylightPairing's
     /// `PairedHostCheck.find(among:host:port:)`, so a Mac that doesn't
     /// advertise itself is found too. A Mac a check finds is reported with
-    /// the others, as paired, once its check returns. Checks run once per
-    /// start, never on a timer.
+    /// the others, as paired, once its check returns.
+    ///
+    /// Checks run once per start, and again whenever this device's network
+    /// changes in a way that may bring a Mac within reach, as when it joins
+    /// Wi‑Fi or a VPN connects: Network's `NWPathMonitor`, running while
+    /// looking, reports the change, and `NetworkPath.shouldCheckAgain(after:)`
+    /// decides. Never on other path updates, and never on a timer. A new
+    /// round cancels the checks still running, and its results replace the
+    /// last round's, so a Mac that no longer answers is no longer reported,
+    /// unless Bonjour still finds it.
     func start(_ update: @escaping @MainActor (DiscoveryUpdate) -> Void)
 
     /// Stops looking, and cancels the checks still running. Nothing more is
@@ -53,4 +61,27 @@ protocol DiscoveryService: AnyObject {
     /// while looking. Throws `AddressFailure`, `LocalNetworkDenied`, or
     /// `CancellationError` when cancelled.
     func find(at address: String) async throws -> NearbyMac
+}
+
+/// This device's way onto the network, as far as finding Macs goes:
+/// whether it can reach anything, and the interfaces it can use, such as
+/// Wi‑Fi, cellular or a VPN's tunnel. From `NWPathMonitor`, it is whether
+/// the path's `status` is `.satisfied`, and the names of its
+/// `availableInterfaces`.
+struct NetworkPath: Equatable, Sendable {
+    var isSatisfied: Bool
+    /// The names of the interfaces the path can use, such as "en0".
+    var interfaces: Set<String>
+
+    /// Whether, coming from `previous`, this path may reach a Mac that
+    /// `previous` couldn't, so paired Macs are worth checking again at
+    /// their remembered addresses: the path has become satisfied, or the
+    /// interfaces it can use have changed. Other updates, such as a change
+    /// in cost, reach nothing new, and neither does a path that reaches
+    /// nothing. With no `previous`, this is the path looking started on,
+    /// whose checks are already running.
+    func shouldCheckAgain(after previous: NetworkPath?) -> Bool {
+        guard isSatisfied, let previous else { return false }
+        return !previous.isSatisfied || interfaces != previous.interfaces
+    }
 }

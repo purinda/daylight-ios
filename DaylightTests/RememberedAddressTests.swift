@@ -60,6 +60,76 @@ struct RememberedAddressTests {
         #expect(harness.model.macs.network == .macs([.studio(.online)]))
     }
 
+    @Test func checksAgainWhenThisIPhoneJoinsTheMacsNetwork() async {
+        let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        // The path looking started on.
+        harness.discovery.networkChanged(to: Paths.cellular)
+        await harness.discovery.checks?.value
+        #expect(harness.discovery.checkRounds == 1)
+        #expect(harness.model.macs.network == .looking)
+
+        harness.discovery.macsAtRememberedAddresses = [studio]
+        harness.discovery.networkChanged(to: Paths.wiFi)
+        await harness.discovery.checks?.value
+        #expect(harness.discovery.checkRounds == 2)
+        #expect(harness.model.macs.network == .macs([.studio(.online)]))
+    }
+
+    @Test func stopsListingAMacThatNoLongerAnswersAfterTheNetworkChanges() async {
+        let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio])
+        harness.discovery.macsAtRememberedAddresses = [studio]
+        harness.model.becameActive()
+        harness.discovery.networkChanged(to: Paths.wiFiAndVPN)
+        await harness.discovery.checks?.value
+        #expect(harness.model.macs.network == .macs([.studio(.online)]))
+
+        // The VPN that reached Studio Mac disconnects.
+        harness.discovery.macsAtRememberedAddresses = []
+        harness.discovery.networkChanged(to: Paths.wiFi)
+        await harness.discovery.checks?.value
+        #expect(harness.model.macs.network == .looking)
+    }
+
+    @Test func checksAgainOnlyOnChangesThatMayBringAMacWithinReach() async {
+        let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        harness.discovery.networkChanged(to: Paths.wiFi)
+        harness.discovery.networkChanged(to: Paths.wiFi)
+        harness.discovery.networkChanged(to: Paths.offline)
+        #expect(harness.discovery.checkRounds == 1)
+        harness.discovery.networkChanged(to: Paths.wiFi)
+        #expect(harness.discovery.checkRounds == 2)
+        harness.discovery.networkChanged(to: Paths.wiFiAndVPN)
+        #expect(harness.discovery.checkRounds == 3)
+        await harness.discovery.checks?.value
+    }
+
+    @Test func doesNotCheckWhenTheNetworkChangesWhileNotLooking() async {
+        let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        await harness.discovery.checks?.value
+        harness.model.movedToBackground()
+        harness.discovery.networkChanged(to: Paths.wiFi)
+        harness.discovery.networkChanged(to: Paths.wiFiAndVPN)
+        #expect(harness.discovery.checkRounds == 1)
+    }
+
+    /// Which updates of the path call for checking again.
+    @Test(arguments: [
+        (nil, Paths.wiFi, false),
+        (Paths.cellular, Paths.wiFi, true),
+        (Paths.wiFi, Paths.wiFiAndVPN, true),
+        (Paths.wiFiAndVPN, Paths.wiFi, true),
+        (Paths.offline, Paths.wiFi, true),
+        (Paths.wiFi, Paths.wiFi, false),
+        (Paths.wiFi, Paths.offline, false),
+        (Paths.offline, NetworkPath(isSatisfied: false, interfaces: ["en0"]), false),
+    ] as [(NetworkPath?, NetworkPath, Bool)])
+    func checksAgainWhenThePathMayReachMore(_ previous: NetworkPath?, _ path: NetworkPath, _ checksAgain: Bool) {
+        #expect(path.shouldCheckAgain(after: previous) == checksAgain)
+    }
+
     @Test func listsAMacFoundBothWaysOnce() async {
         let harness = Harness(nearby: .found([SampleMacs.studio]), pairs: [SampleMacs.pairedStudio])
         harness.discovery.macsAtRememberedAddresses = [studio]
@@ -67,4 +137,12 @@ struct RememberedAddressTests {
         await harness.discovery.checks?.value
         #expect(harness.model.macs.network == .macs([.studio(.online)]))
     }
+}
+
+/// Ways this iPhone might be on the network.
+private enum Paths {
+    static let offline = NetworkPath(isSatisfied: false, interfaces: [])
+    static let cellular = NetworkPath(isSatisfied: true, interfaces: ["pdp_ip0"])
+    static let wiFi = NetworkPath(isSatisfied: true, interfaces: ["en0", "pdp_ip0"])
+    static let wiFiAndVPN = NetworkPath(isSatisfied: true, interfaces: ["en0", "pdp_ip0", "utun4"])
 }

@@ -20,10 +20,15 @@ final class FakeDiscoveryService: DiscoveryService {
     private(set) var isLooking = false
     private(set) var startCount = 0
     private(set) var lookups: [String] = []
-    /// The last start's checks at remembered addresses.
+    /// The latest round of checks at remembered addresses.
     private(set) var checks: Task<Void, Never>?
-    /// The paired Macs those checks found.
+    /// How many rounds of checks have started, one per start and one per
+    /// network change that may bring a Mac within reach.
+    private(set) var checkRounds = 0
+    /// The paired Macs the last round found.
     private var foundAtRememberedAddresses: [NearbyMac] = []
+    /// The path the network last reported while looking.
+    private var path: NetworkPath?
     private var update: (@MainActor (DiscoveryUpdate) -> Void)?
 
     init(_ current: DiscoveryUpdate? = nil, macsAtAddresses: [String: NearbyMac] = [:],
@@ -38,8 +43,9 @@ final class FakeDiscoveryService: DiscoveryService {
         isLooking = true
         startCount += 1
         foundAtRememberedAddresses = []
+        path = nil
         if let latest { update(latest) }
-        checks = Task { [weak self] in await self?.checkRememberedAddresses() }
+        startChecks()
     }
 
     func stop() {
@@ -68,8 +74,26 @@ final class FakeDiscoveryService: DiscoveryService {
         if let latest { update?(latest) }
     }
 
+    /// Reports this device's network as `path`, as `NWPathMonitor` would
+    /// while looking, and checks remembered addresses again if the change
+    /// may bring a Mac within reach.
+    func networkChanged(to path: NetworkPath) {
+        guard isLooking else { return }
+        let previous = self.path
+        self.path = path
+        if path.shouldCheckAgain(after: previous) { startChecks() }
+    }
+
+    /// Starts a round of checks, cancelling the last one if it's running.
+    private func startChecks() {
+        checks?.cancel()
+        checkRounds += 1
+        checks = Task { [weak self] in await self?.checkRememberedAddresses() }
+    }
+
     /// Lists the paired Macs that prove themselves at their remembered
-    /// addresses, once the checks return.
+    /// addresses, once the checks return, in place of those the last round
+    /// found.
     private func checkRememberedAddresses() async {
         do {
             if checksWait { try await suspendUntilCancelled() }
@@ -77,9 +101,10 @@ final class FakeDiscoveryService: DiscoveryService {
             return
         }
         let found = macsAtRememberedAddresses.map(checked).filter(\.isPaired)
-        guard !Task.isCancelled, !found.isEmpty else { return }
+        guard !Task.isCancelled, found != foundAtRememberedAddresses else { return }
         foundAtRememberedAddresses = found
-        if let latest { update?(latest) }
+        // Nothing found at all, once something was, is a change too.
+        update?(latest ?? .found([]))
     }
 
     /// What looking has found: what Bonjour finds, with the paired Macs
