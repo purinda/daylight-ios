@@ -16,7 +16,8 @@ enum DiscoveryUpdate: Equatable, Sendable {
 
 /// Why no Mac was found at an address.
 enum AddressFailure: Error, Equatable, Sendable {
-    /// Nothing answered as a Mac that is hosting.
+    /// Nothing answered as a Mac that is hosting, or what answered claims a
+    /// paired Mac's ID without proving it.
     case noAnswer
 }
 
@@ -68,8 +69,10 @@ protocol DiscoveryService: AnyObject {
 
     /// Asks what answers at `address`, a host name or IP address, for the
     /// Mac hosting there. From then on, that Mac is reported with the others
-    /// while looking. Throws `AddressFailure`, `LocalNetworkDenied`, or
-    /// `CancellationError` when cancelled.
+    /// while looking. A host that claims a paired Mac's ID without proving
+    /// it isn't found, as when nothing answers, and isn't reported: see
+    /// `NearbyMac.isPaired`. Throws `AddressFailure`, `LocalNetworkDenied`,
+    /// or `CancellationError` when cancelled.
     func find(at address: String) async throws -> NearbyMac
 }
 

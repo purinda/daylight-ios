@@ -206,11 +206,30 @@ struct EnterAddressTests {
         #expect(harness.pairing.requests.isEmpty)
     }
 
-    @Test func offersPairingWhenTheMacAtTheAddressDoesNotProveItsPairing() async {
-        let harness = Harness(nearby: .found([]), macsAtAddresses: [address: studio], pairs: [SampleMacs.pairedStudio])
-        // Studio Mac removed this device.
+    @Test func findsNoMacWhereAPairedMacCannotProveItUntilItIsForgotten() async {
+        let harness = Harness(nearby: .found([]), macsAtAddresses: [address: studio], pairs: [SampleMacs.pairedStudio],
+                              waits: [.search])
+        // Studio Mac removed this device, so it can't prove the pairing.
         harness.pairing.removedThisDevice = [studio.id]
         harness.model.becameActive()
+        await harness.model.searchTimer?.value
+        harness.model.enterAddress()
+        harness.model.findMac(at: address)
+        await harness.model.lookupTask?.value
+        // Nothing is offered for pairing, and Studio Mac stays not found.
+        #expect(harness.model.pairingStep == .address(.noAnswer(address)))
+        #expect(harness.model.addressAlert == AddressAlert(address: address))
+        #expect(harness.model.macs.network == .noneFound)
+        #expect(harness.model.macs.otherPaired == [.studio(.notOnThisNetwork)])
+
+        // OK, Cancel, then Settings › Studio Mac › Forget. What answered
+        // wasn't kept, so it isn't listed.
+        harness.model.dismissAddressAlert()
+        harness.model.closePairing()
+        harness.model.forget(studio.id)
+        #expect(harness.model.macs.network == .noneFound)
+
+        // Entering the address again offers pairing.
         harness.model.enterAddress()
         harness.model.findMac(at: address)
         await harness.model.lookupTask?.value

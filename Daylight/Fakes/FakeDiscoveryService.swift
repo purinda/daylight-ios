@@ -72,13 +72,18 @@ final class FakeDiscoveryService: DiscoveryService {
         if lookupWaits { try await suspendUntilCancelled() }
         guard current != .localNetworkDenied else { throw LocalNetworkDenied() }
         guard let mac = macsAtAddresses[address] else { throw AddressFailure.noAnswer }
-        // Reported with the others from now on, as the real service does.
+        let answer = checked(mac)
+        // A host that claims a paired Mac's ID without proving it isn't
+        // found, as when nothing answers, and isn't reported.
+        guard !claimsAPairedMac(answer) else { throw AddressFailure.noAnswer }
+        // Any other Mac is reported with the others from now on, as the
+        // real service does.
         var macs: [NearbyMac] = []
         if case .found(let found) = current { macs = found }
         if !macs.contains(where: { $0.id == mac.id }) {
             report(.found(macs + [mac]))
         }
-        return checked(mac)
+        return answer
     }
 
     /// Reports a change on the network, as Bonjour would while looking.
