@@ -232,6 +232,24 @@ struct EnterAddressTests {
         #expect(harness.model.addressAlert == nil)
     }
 
+    @Test func tryAgainLooksUpTheSameAddressAgain() async {
+        let harness = Harness(nearby: .found([]), macsAtAddresses: [:])
+        harness.model.becameActive()
+        harness.model.enterAddress()
+        harness.model.findMac(at: address)
+        await harness.model.lookupTask?.value
+        #expect(harness.model.pairingStep == .address(.noAnswer(address)))
+
+        // Daylight opens on Studio Mac.
+        harness.discovery.macsAtAddresses = [address: studio]
+        harness.model.retryAddress()
+        #expect(harness.model.pairingStep == .address(.lookingUp(address)))
+        #expect(harness.model.addressAlert == nil)
+        await harness.model.lookupTask?.value
+        #expect(harness.discovery.lookups == [address, address])
+        #expect(harness.model.pairingStep == .start(studio))
+    }
+
     @Test func showsLocalNetworkInsteadOfNoMacFoundWhenLookingUpIsDeniedIt() async {
         let harness = Harness(nearby: .found([]), macsAtAddresses: [address: studio])
         harness.model.becameActive()

@@ -319,6 +319,22 @@ final class AppModel {
         guard pairingStep == .address(.editing) else { return }
         let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !address.isEmpty else { return }
+        lookUp(address)
+    }
+
+    /// OK on No Mac Found at an address: back to editing it.
+    func dismissAddressAlert() {
+        guard case .address(.noAnswer) = pairingStep else { return }
+        pairingStep = .address(.editing)
+    }
+
+    /// Try Again on No Mac Found at an address: looks it up again.
+    func retryAddress() {
+        guard case .address(.noAnswer(let address)) = pairingStep else { return }
+        lookUp(address)
+    }
+
+    private func lookUp(_ address: String) {
         pairingStep = .address(.lookingUp(address))
         lookupTask = Task { [weak self, discovery] in
             do {
@@ -333,12 +349,6 @@ final class AppModel {
                 self?.lookupFinished(address, found: nil)
             }
         }
-    }
-
-    /// OK on No Mac Found at an address: back to editing it.
-    func dismissAddressAlert() {
-        guard case .address(.noAnswer) = pairingStep else { return }
-        pairingStep = .address(.editing)
     }
 
     /// Continue on Pair: shows the PIN and waits for the Mac's owner to

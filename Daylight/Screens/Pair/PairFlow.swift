@@ -18,7 +18,9 @@ struct PairFlow: View {
                     .alert(model.addressAlert?.title ?? "",
                            isPresented: Binding(get: { model.addressAlert != nil }, set: { _ in }),
                            presenting: model.addressAlert) { _ in
-                        Button("OK") { model.dismissAddressAlert() }
+                        Button("OK", role: .cancel) { model.dismissAddressAlert() }
+                        Button("Try Again") { model.retryAddress() }
+                            .keyboardShortcut(.defaultAction)
                     } message: { alert in
                         Text(alert.message)
                     }
