@@ -7,6 +7,7 @@ struct EnterAddressView: View {
     let onPair: (String) -> Void
     let onCancel: () -> Void
     @State private var address = ""
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         Page {
@@ -27,6 +28,7 @@ struct EnterAddressView: View {
                 // The field says it to VoiceOver.
                 .accessibilityHidden(true)
             AddressField(address: $address, onSubmit: pair)
+                .focused($isTyping)
                 .disabled(isLookingUp)
                 .padding(.horizontal, 16)
             Text("On the Mac, Daylight shows its address under Host This Mac.")
@@ -53,11 +55,13 @@ struct EnterAddressView: View {
             }
             .padding(.horizontal, 16)
         }
-        // Shows the address being looked up, as the model has it.
+        // Shows the address being looked up, as the model has it. Typing
+        // is this screen's only job, so the field is focused when it opens,
+        // as iOS focuses such fields, and again after OK on No Mac Found.
         .onChange(of: lookup, initial: true) { _, lookup in
             switch lookup {
             case .lookingUp(let looked), .noAnswer(let looked): address = looked
-            case .editing: break
+            case .editing: isTyping = true
             }
         }
     }
