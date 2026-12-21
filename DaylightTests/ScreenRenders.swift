@@ -52,6 +52,8 @@ struct ScreenRenders {
             window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
         }
         window.makeKeyAndVisible()
+        // Follows the keyboard from now on.
+        let keyboard = host.view.keyboardLayoutGuide
         defer {
             window.isHidden = true
             // The desktop holds landscape; the next screen may not.
@@ -62,15 +64,44 @@ struct ScreenRenders {
         try await Task.sleep(for: .seconds(1.5))
 
         // With the windows over it, which show the keyboard's accessory.
-        let windows = [window] + scene.windows.filter { !$0.isHidden && $0.windowLevel > window.windowLevel }
+        let windowsAbove = scene.windows.filter { !$0.isHidden && $0.windowLevel > window.windowLevel }
             .sorted { $0.windowLevel < $1.windowLevel }
+        let keyboardFrame = upKeyboard(keyboard, in: host.view, of: window)
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            for each in windows {
+            window.drawHierarchy(in: window.frame, afterScreenUpdates: true)
+            if let keyboardFrame {
+                drawKeyboardStandIn(in: keyboardFrame, traits: window.traitCollection)
+            }
+            for each in windowsAbove {
                 each.drawHierarchy(in: each.frame, afterScreenUpdates: true)
             }
         }
         let png = try #require(image.pngData())
         try png.write(to: folder.appending(path: "\(scenario.rawValue)-\(variant.rawValue).png"))
+    }
+
+    /// Where the keyboard is in `window`, if it's up: across the window's
+    /// width at its bottom, and taller than the bottom of the safe area,
+    /// which the guide follows while it's down. A frame left from before
+    /// the screen turned fits none of that.
+    private func upKeyboard(_ keyboard: UIKeyboardLayoutGuide, in view: UIView, of window: UIWindow) -> CGRect? {
+        let frame = view.convert(keyboard.layoutFrame, to: window)
+        let isUp = abs(frame.width - window.bounds.width) < 1 && abs(frame.maxY - window.bounds.maxY) < 1
+            && frame.height > view.safeAreaInsets.bottom + 1
+        return isUp ? frame : nil
+    }
+
+    /// iOS draws the keyboard in another process, so a render can't show
+    /// it. This marks where it is, in the keyboard's grey.
+    private func drawKeyboardStandIn(in frame: CGRect, traits: UITraitCollection) {
+        UIColor.systemGray4.resolvedColor(with: traits).setFill()
+        UIRectFill(frame)
+        let label = NSAttributedString(string: "Keyboard", attributes: [
+            .font: UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits),
+            .foregroundColor: UIColor.secondaryLabel.resolvedColor(with: traits),
+        ])
+        let size = label.size()
+        label.draw(at: CGPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
     }
 
     /// Turns the scene upright, if it isn't, and waits up to two seconds
