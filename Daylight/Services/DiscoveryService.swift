@@ -37,9 +37,11 @@ protocol DiscoveryService: AnyObject {
     /// time, iOS asks for Local Network access (A14).
     ///
     /// Each start also checks every paired Mac at the address it was last
-    /// found at, a few at once, with DaylightPairing's
-    /// `PairedHostCheck.find(among:host:port:)`, so a Mac that doesn't
-    /// advertise itself is found too.
+    /// found at, a few at once, so a Mac that doesn't advertise itself is
+    /// found too. The checks use DaylightPairing's `PairedHostCheck`:
+    /// `find(_:)`, which tries the Mac's last IPv4 address when it doesn't
+    /// answer at its address's host, and `find(among:host:port:)`, which
+    /// looks at one host for any of the paired Macs.
     ///
     /// The checks run in rounds: one per start, and another whenever this
     /// device's network changes in a way that may bring a Mac within reach,
