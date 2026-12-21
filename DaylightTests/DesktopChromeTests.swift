@@ -2,8 +2,11 @@ import Testing
 @testable import Daylight
 
 /// The desktop's toolbar, which hides a few seconds after its last use, its
-/// hint, sheets and keyboard (section 4.4).
+/// hint, sheets and keyboard (section 4.4). Every wait here ends when the
+/// test is cancelled, so the time limit fails a lost wake-up rather than
+/// stalling the run.
 @MainActor
+@Suite(.timeLimit(.minutes(1)))
 struct DesktopChromeTests {
     private let sleeps = Sleeps()
 
@@ -11,70 +14,78 @@ struct DesktopChromeTests {
         DesktopChrome(sheet: sheet, sleep: { [sleeps] in try await sleeps.sleep($0) })
     }
 
-    @Test func showsTheToolbarAndHintWhenTheDesktopOpensThenHidesThem() async {
+    /// Waits for a hide task to end, cancelling it if the test is
+    /// cancelled meanwhile.
+    private func finish(_ task: Task<Void, Never>?) async {
+        guard let task else { return }
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    @Test func showsTheToolbarAndHintWhenTheDesktopOpensThenHidesThem() async throws {
         let chrome = makeChrome()
         chrome.opened()
         #expect(chrome.showsToolbar && chrome.showsHint)
-        await sleeps.waitUntilStarted(1)
+        try await sleeps.waitUntilStarted(1)
         #expect(sleeps.durations == [DesktopChrome.hideDelay])
 
         sleeps.endAll()
-        await chrome.hideTask?.value
+        await finish(chrome.hideTask)
         #expect(!chrome.showsToolbar && !chrome.showsHint)
     }
 
-    @Test func theGrabberBringsTheToolbarBackWithoutTheHint() async {
+    @Test func theGrabberBringsTheToolbarBackWithoutTheHint() async throws {
         let chrome = makeChrome()
         chrome.opened()
-        await sleeps.waitUntilStarted(1)
+        try await sleeps.waitUntilStarted(1)
         sleeps.endAll()
-        await chrome.hideTask?.value
+        await finish(chrome.hideTask)
 
         chrome.showToolbar()
         #expect(chrome.showsToolbar && !chrome.showsHint)
-        await sleeps.waitUntilStarted(2)
+        try await sleeps.waitUntilStarted(2)
         sleeps.endAll()
-        await chrome.hideTask?.value
+        await finish(chrome.hideTask)
         #expect(!chrome.showsToolbar)
     }
 
-    @Test func usingTheToolbarStartsItsDelayAgain() async {
+    @Test func usingTheToolbarStartsItsDelayAgain() async throws {
         let chrome = makeChrome()
         chrome.opened()
         let first = chrome.hideTask
         chrome.used()
-        await sleeps.waitUntilStarted(2)
-
-        sleeps.end(0)
-        await first?.value
+        // Its delay cancelled, the first ends by itself, without hiding.
+        await finish(first)
         #expect(chrome.showsToolbar)
 
+        try await sleeps.waitUntilStarted(2)
+        #expect(sleeps.durations == [DesktopChrome.hideDelay, DesktopChrome.hideDelay])
         sleeps.endAll()
-        await chrome.hideTask?.value
+        await finish(chrome.hideTask)
         #expect(!chrome.showsToolbar)
     }
 
-    @Test func staysWhileASheetIsUpAndHidesAfterItHasGone() async {
+    @Test func staysWhileASheetIsUpAndHidesAfterItHasGone() async throws {
         let chrome = makeChrome()
         chrome.opened()
         let beforeSheet = chrome.hideTask
         chrome.open(.controls)
         #expect(chrome.sheet == .controls && chrome.isSheetUp && !chrome.showsHint)
-        await sleeps.waitUntilStarted(1)
-
-        sleeps.endAll()
-        await beforeSheet?.value
+        await finish(beforeSheet)
         #expect(chrome.showsToolbar)
 
         chrome.sheetClosed()
         #expect(chrome.sheet == nil && !chrome.isSheetUp)
-        await sleeps.waitUntilStarted(2)
+        try await sleeps.waitUntilStarted(2)
         sleeps.endAll()
-        await chrome.hideTask?.value
+        await finish(chrome.hideTask)
         #expect(!chrome.showsToolbar)
     }
 
-    @Test func theKeyboardTakesTheToolbarsPlaceUntilItGoes() async {
+    @Test func theKeyboardTakesTheToolbarsPlaceUntilItGoes() async throws {
         let chrome = makeChrome()
         chrome.opened()
         chrome.startTyping()
@@ -84,9 +95,9 @@ struct DesktopChromeTests {
 
         chrome.stopTyping()
         #expect(!chrome.isTyping && chrome.showsToolbar && !chrome.showsHint)
-        await sleeps.waitUntilStarted(2)
+        try await sleeps.waitUntilStarted(2)
         sleeps.endAll()
-        await chrome.hideTask?.value
+        await finish(chrome.hideTask)
         #expect(!chrome.showsToolbar)
     }
 
@@ -119,19 +130,19 @@ struct DesktopChromeTests {
         #expect(!chrome.isSheetUp)
     }
 
-    @Test func holdsTheToolbarWhileVoiceOverOrSwitchControlRuns() async {
+    @Test func holdsTheToolbarWhileVoiceOverOrSwitchControlRuns() async throws {
         let chrome = makeChrome()
         chrome.holdsToolbar = true
         chrome.opened()
-        await sleeps.waitUntilStarted(1)
+        try await sleeps.waitUntilStarted(1)
         sleeps.endAll()
-        await chrome.hideTask?.value
+        await finish(chrome.hideTask)
         #expect(chrome.showsToolbar && !chrome.showsHint)
 
         chrome.holdsToolbar = false
-        await sleeps.waitUntilStarted(2)
+        try await sleeps.waitUntilStarted(2)
         sleeps.endAll()
-        await chrome.hideTask?.value
+        await finish(chrome.hideTask)
         #expect(!chrome.showsToolbar)
     }
 
@@ -143,31 +154,39 @@ struct DesktopChromeTests {
     }
 }
 
-/// Sleeps that end when a test says.
+/// Sleeps that end when a test says or, as `Task.sleep` does, with
+/// `CancellationError` once their task is cancelled, before or during the
+/// sleep.
 @MainActor
 private final class Sleeps {
+    /// How long each sleep was for, in the order they started.
     private(set) var durations: [Duration] = []
-    private var waiting: [CheckedContinuation<Void, Never>?] = []
+    private var sleeps: [Promise<Void>] = []
+    /// Waits for a number of sleeps to have started.
+    private var starts: [(count: Int, started: Promise<Void>)] = []
 
     func sleep(_ duration: Duration) async throws {
+        let sleep = Promise<Void>()
+        sleeps.append(sleep)
         durations.append(duration)
-        await withCheckedContinuation { waiting.append($0) }
-    }
-
-    /// Ends the sleep that started `index`th.
-    func end(_ index: Int) {
-        waiting[index]?.resume()
-        waiting[index] = nil
-    }
-
-    func endAll() {
-        for index in waiting.indices { end(index) }
-    }
-
-    /// Waits until `count` sleeps have started, as tasks run in turn.
-    func waitUntilStarted(_ count: Int) async {
-        for _ in 0..<1_000 where durations.count < count {
-            await Task.yield()
+        for start in starts where durations.count >= start.count {
+            start.started.fulfil(())
         }
+        starts.removeAll { durations.count >= $0.count }
+        try await sleep.value
+    }
+
+    /// Ends every sleep still going.
+    func endAll() {
+        for sleep in sleeps { sleep.fulfil(()) }
+    }
+
+    /// Returns once `count` sleeps have started, whichever task started
+    /// them.
+    func waitUntilStarted(_ count: Int) async throws {
+        guard durations.count < count else { return }
+        let started = Promise<Void>()
+        starts.append((count, started))
+        try await started.value
     }
 }
