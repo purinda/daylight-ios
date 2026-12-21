@@ -23,6 +23,14 @@ struct DeviceKeychainStorage: DeviceIdentityStorage {
         request[kSecMatchLimit] = kSecMatchLimitOne
         var item: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &item)
+        return try Self.record(item, status: status)
+    }
+
+    /// The record the Keychain's answer to a read holds: nil only when it
+    /// says there is none. Any other refusal throws, as while this device is
+    /// locked after it starts, so a record that exists is never taken for
+    /// none.
+    static func record(_ item: CFTypeRef?, status: OSStatus) throws -> Data? {
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess else { throw DeviceIdentityError.keychain(status) }
         guard let data = item as? Data else { throw DeviceIdentityError.invalidRecord }
@@ -34,7 +42,13 @@ struct DeviceKeychainStorage: DeviceIdentityStorage {
         item[kSecValueData] = data
         item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         item[kSecAttrLabel] = "Daylight pairing identity"
-        let status = SecItemAdd(item as CFDictionary, nil)
+        return try Self.wasMade(status: SecItemAdd(item as CFDictionary, nil))
+    }
+
+    /// Whether the Keychain's answer to a new record says it was made: false
+    /// only when it says there is one already. Any other refusal throws, so
+    /// a record that wasn't kept is never taken for one that was.
+    static func wasMade(status: OSStatus) throws -> Bool {
         if status == errSecDuplicateItem { return false }
         guard status == errSecSuccess else { throw DeviceIdentityError.keychain(status) }
         return true

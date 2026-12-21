@@ -38,6 +38,26 @@ struct DeviceKeychainStorageTests {
         }
     }
 
+    @Test func takesOnlyAMissingRecordForNone() throws {
+        #expect(try DeviceKeychainStorage.record(nil, status: errSecItemNotFound) == nil)
+        #expect(try DeviceKeychainStorage.record(Data([1]) as CFData, status: errSecSuccess) == Data([1]))
+        // What the Keychain says until this device is first unlocked.
+        #expect(throws: DeviceIdentityError.keychain(errSecInteractionNotAllowed)) {
+            try DeviceKeychainStorage.record(nil, status: errSecInteractionNotAllowed)
+        }
+        #expect(throws: DeviceIdentityError.invalidRecord) {
+            try DeviceKeychainStorage.record(nil, status: errSecSuccess)
+        }
+    }
+
+    @Test func takesOnlyAnAcceptedRecordForMade() throws {
+        #expect(try DeviceKeychainStorage.wasMade(status: errSecSuccess))
+        #expect(try !DeviceKeychainStorage.wasMade(status: errSecDuplicateItem))
+        #expect(throws: DeviceIdentityError.keychain(errSecInteractionNotAllowed)) {
+            try DeviceKeychainStorage.wasMade(status: errSecInteractionNotAllowed)
+        }
+    }
+
     @Test func keepsTheRecordOnThisDeviceReadableOnceItHasBeenUnlocked() throws {
         try withKeychain { storage throws in
             #expect(try storage.create(Data([1])))

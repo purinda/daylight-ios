@@ -138,6 +138,18 @@ struct DeviceIdentityStoreTests {
         #expect(try DeviceIdentityStore(storage: storage).pairedHosts == [studio])
     }
 
+    @Test func refusesAPairingThatWouldMakeTheRecordTooLargeToReadAgain() throws {
+        let storage = StandInRecordStorage()
+        let store = try DeviceIdentityStore(storage: storage)
+        let studio = pairing(of: store, with: LiveDiscovery.studio)
+        try store.save(studio)
+
+        let oversized = pairing(of: store, with: LiveDiscovery.air, named: String(repeating: "A", count: 256 * 1024))
+        #expect(throws: DeviceIdentityError.invalidRecord) { try store.save(oversized) }
+        #expect(store.pairedHosts == [studio])
+        #expect(try DeviceIdentityStore(storage: storage).pairedHosts == [studio])
+    }
+
     @Test func refusesAPairingItsIdentityDidntMake() throws {
         let storage = StandInRecordStorage()
         let store = try DeviceIdentityStore(storage: storage)
