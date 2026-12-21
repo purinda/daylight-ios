@@ -172,7 +172,9 @@ struct SharingSheet: View {
                 NotAllowed(Text("\(macName) doesn’t accept files from this \(device.rawValue)."))
             }
             ForEach(sharing.transfers) { transfer in
+                // Under a message, nothing is above the first file.
                 TransferRow(transfer: transfer, macName: macName,
+                            divided: permissions != nil || transfer.id != sharing.transfers.first?.id,
                             cancel: { sharing.cancel(transfer.id) },
                             show: { preview = transfer.savedAt })
             }
@@ -247,6 +249,8 @@ private struct SharingCard<Content: View>: View {
 private struct TransferRow: View {
     let transfer: FileTransfer
     let macName: String
+    /// Whether a line parts the file from what's above it in the card.
+    let divided: Bool
     let cancel: () -> Void
     let show: () -> Void
 
@@ -284,11 +288,13 @@ private struct TransferRow: View {
                     .buttonStyle(.text(.subheadline.weight(.medium), padding: 6))
             }
         }
-        .padding(.top, 8)
+        .padding(.top, divided ? 8 : 0)
         .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Color(.line))
-                .frame(height: 1)
+            if divided {
+                Rectangle()
+                    .fill(Color(.line))
+                    .frame(height: 1)
+            }
         }
     }
 
