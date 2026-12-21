@@ -44,7 +44,14 @@ struct SharingSheet: View {
 
     private func content(_ sharing: DesktopSharing) -> some View {
         VStack(spacing: 0) {
-            if let permissions = sharing.permissions {
+            if let permissions = sharing.permissions, permissions.isEmpty {
+                SharingMessage(Text("Sharing is off for this \(device.rawValue). Change access in Paired Devices on \(macName)."))
+                if !sharing.transfers.isEmpty {
+                    files(nil, sharing)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 16)
+                }
+            } else if let permissions = sharing.permissions {
                 if permissions == .all {
                     Text("\(macName) allows clipboard and files both ways for this \(device.rawValue).")
                         .daylightFont(.footnote)
@@ -104,9 +111,11 @@ struct SharingSheet: View {
         }
     }
 
-    private func files(_ permissions: SharingPermissions, _ sharing: DesktopSharing) -> some View {
+    /// The Files card, with Send a File where the Mac allows it, or only
+    /// the transfers where sharing is off.
+    private func files(_ permissions: SharingPermissions?, _ sharing: DesktopSharing) -> some View {
         SharingCard(title: "Files", spacing: 8) {
-            if permissions.contains(.filesToMac) {
+            if permissions?.contains(.filesToMac) == true {
                 Button {
                     picksFile = true
                 } label: {
@@ -126,6 +135,33 @@ struct SharingSheet: View {
                             show: { preview = transfer.savedAt })
             }
         }
+    }
+}
+
+/// A card that says where sharing stands, with what can be done about it,
+/// in place of Clipboard and Files.
+private struct SharingMessage<Action: View>: View {
+    let text: Text
+    @ViewBuilder let action: Action
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            text
+                .daylightFont(.subheadline)
+                .foregroundStyle(Color(.text))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            action
+        }
+        .padding(14)
+        .card(cornerRadius: 13)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+    }
+}
+
+extension SharingMessage where Action == EmptyView {
+    init(_ text: Text) {
+        self.init(text: text) { EmptyView() }
     }
 }
 
