@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 import UniformTypeIdentifiers
 @testable import Daylight
 
@@ -78,6 +79,37 @@ struct SharingTests {
         #expect(text == "Hello")
     }
 
+    @Test func putsTextCopiedOnTheMacOnThisDevicesClipboard() async throws {
+        let (harness, session, _) = try await openDesktop(sharing: [.permissions(.all)])
+        session.report(.textFromMac("Hello from the Mac"))
+        #expect(harness.clipboard.written == ["Hello from the Mac"])
+    }
+
+    @Test func leavesTheClipboardAloneUnlessTheMacAllowsItsText() async throws {
+        let (harness, session, _) = try await openDesktop(sharing: [])
+        session.report(.textFromMac("Before the Mac says"))
+        session.report(.permissions([.textToMac, .filesToMac, .filesFromMac]))
+        session.report(.textFromMac("Not allowed"))
+        #expect(harness.clipboard.written.isEmpty)
+    }
+
+    @Test func writesOnlyTextThatDiffersFromWhatItLastWroteEvenInALaterSession() async throws {
+        let (harness, session, _) = try await openDesktop(sharing: [.permissions(.all)])
+        session.report(.textFromMac("First"))
+        session.report(.textFromMac("First"))
+        session.report(.textFromMac("Second"))
+        #expect(harness.clipboard.written == ["First", "Second"])
+
+        harness.model.disconnect()
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        let later = try #require(harness.connections.session)
+        later.report(.textFromMac("Second"))
+        #expect(harness.clipboard.written == ["First", "Second"])
+        later.report(.textFromMac("First"))
+        #expect(harness.clipboard.written == ["First", "Second", "First"])
+    }
+
     @Test func sharingEndsWithTheSession() async throws {
         let (harness, session, _) = try await openDesktop(sharing: [.permissions(.all)])
         session.end(.endedByHost)
@@ -89,5 +121,20 @@ struct SharingTests {
         #expect(harness.model.sharing?.permissions == .all)
         harness.model.disconnect()
         #expect(harness.model.sharing == nil)
+    }
+}
+
+/// The system clipboard, on a pasteboard of the tests' own rather than the
+/// one this device shares.
+@MainActor
+struct SystemClipboardTests {
+    @Test func writesPlainText() throws {
+        let name = UIPasteboard.Name("app.daylight.tests.\(UUID().uuidString)")
+        let pasteboard = try #require(UIPasteboard(name: name, create: true))
+        defer { UIPasteboard.remove(withName: name) }
+
+        SystemClipboard(pasteboard).write("Hello from the Mac")
+        #expect(pasteboard.string == "Hello from the Mac")
+        #expect(pasteboard.types == [UTType.utf8PlainText.identifier])
     }
 }

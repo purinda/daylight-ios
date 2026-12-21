@@ -59,11 +59,14 @@ enum SharingUpdate: Equatable, Sendable {
     case transfer(FileTransfer)
     /// A transfer was cancelled, here or on the Mac.
     case transferGone(FileTransfer.ID)
+    /// Text was copied on the Mac, for this device's clipboard (A10).
+    case textFromMac(String)
 }
 
 /// What the open desktop shares with its Mac, for Clipboard & Files
-/// (section 4.5): what the Mac allows, and the files on their way or
-/// arrived this session.
+/// (section 4.5): what the Mac allows, the files on their way or arrived
+/// this session, and text copied on the Mac, which it puts on this
+/// device's clipboard.
 @MainActor
 @Observable
 final class DesktopSharing {
@@ -73,9 +76,11 @@ final class DesktopSharing {
     private(set) var transfers: [FileTransfer] = []
 
     @ObservationIgnored private let session: any DesktopSession
+    @ObservationIgnored private let clipboard: MacClipboard
 
-    init(session: any DesktopSession) {
+    init(session: any DesktopSession, clipboard: MacClipboard) {
         self.session = session
+        self.clipboard = clipboard
         session.startSharing { [weak self] update in
             self?.apply(update)
         }
@@ -111,6 +116,9 @@ final class DesktopSharing {
             }
         case .transferGone(let id):
             transfers.removeAll { $0.id == id }
+        case .textFromMac(let text):
+            guard permissions?.contains(.textFromMac) == true else { return }
+            clipboard.receive(text)
         }
     }
 }

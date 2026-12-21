@@ -22,6 +22,7 @@ struct Harness {
     let account: FakeAccountService
     let connections: FakeConnectionService
     let preferences: FakePreferences
+    let clipboard = FakeClipboard()
     /// How long each wait was asked to last, in order.
     let sleeps = SleepLog()
     let model: AppModel
@@ -60,7 +61,7 @@ struct Harness {
                             },
                             now: { Harness.now })
         model = AppModel(device: device, discovery: discovery, pairing: pairing, account: account,
-                         connections: connections, preferences: preferences, timing: timing)
+                         connections: connections, preferences: preferences, clipboard: clipboard, timing: timing)
     }
 }
 

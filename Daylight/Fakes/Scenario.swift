@@ -144,7 +144,7 @@ enum Scenario: String, CaseIterable, Sendable {
             preferences = fake
         }
         let model = AppModel(device: .current, discovery: discovery, pairing: pairing, account: account,
-                             connections: connections, preferences: preferences,
+                             connections: connections, preferences: preferences, clipboard: FakeClipboard(),
                              timing: Timing(search: setup.search))
         guard self != .demo, self != .firstRun else { return (model, Task {}) }
         model.becameActive()
