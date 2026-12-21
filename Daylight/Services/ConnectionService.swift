@@ -50,10 +50,11 @@ protocol DesktopSession: AnyObject {
 /// Opens desktop sessions with paired Macs.
 @MainActor
 protocol ConnectionService: AnyObject {
-    /// Connects to a Mac by `route`, within the same 12-second deadline as
-    /// the Mac client, and returns once the desktop is ready. Calls `ended`
-    /// once if the session later ends other than by `disconnect()`. Throws
-    /// `ConnectionFailure`, or `CancellationError` when cancelled.
-    func connect(_ route: ConnectionRoute,
+    /// Connects to a Mac by `route`, asking for the picture its settings
+    /// choose, within the same 12-second deadline as the Mac client, and
+    /// returns once the desktop is ready. Calls `ended` once if the session
+    /// later ends other than by `disconnect()`. Throws `ConnectionFailure`,
+    /// or `CancellationError` when cancelled.
+    func connect(_ route: ConnectionRoute, picture: PictureSettings,
                  ended: @escaping @MainActor (SessionEnd) -> Void) async throws -> any DesktopSession
 }

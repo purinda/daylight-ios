@@ -28,6 +28,15 @@ final class AppModel {
         MacsList(nearby: nearby, pairs: pairs, account: account, accountMacs: accountMacs)
     }
 
+    // MARK: Settings
+
+    /// How touches drive the pointer when a desktop opens.
+    private(set) var pointerMode: PointerMode
+    /// Whether the Mac's sound plays (A13).
+    private(set) var playsSound: Bool
+    /// The picture settings of the paired Macs whose settings were changed.
+    private var pictureSettingsByMac: [MacID: PictureSettings]
+
     // MARK: Pair and connect
 
     /// Where Pair is, while it is open.
@@ -94,6 +103,9 @@ final class AppModel {
         pairs = pairing.pairedMacs
         self.account = account.isSignedIn ? .signedIn : .signedOut
         showsWelcome = !preferences.hasSeenWelcome
+        pointerMode = preferences.pointerMode
+        playsSound = preferences.playsSound
+        pictureSettingsByMac = preferences.pictureSettings
     }
 
     // MARK: Lifecycle
@@ -326,11 +338,15 @@ final class AppModel {
         pairingStep = nil
     }
 
-    /// Forget in a paired Mac's settings. Only this device's pairing goes:
-    /// the Mac keeps its record of this device until it is removed there.
+    /// Forget in a paired Mac's settings. This device's pairing and the
+    /// Mac's picture settings go; the Mac keeps its record of this device
+    /// until it is removed there.
     func forget(_ id: MacID) {
         pairing.forget(id)
         pairs = pairing.pairedMacs
+        if pictureSettingsByMac.removeValue(forKey: id) != nil {
+            preferences.pictureSettings = pictureSettingsByMac
+        }
     }
 
     private func lookupFinished(_ address: String, found mac: NearbyMac?) {
@@ -378,6 +394,46 @@ final class AppModel {
         pinTimer = nil
     }
 
+    // MARK: Settings
+
+    /// A paired Mac's picture settings: those chosen for it, or the
+    /// defaults.
+    func pictureSettings(for id: MacID) -> PictureSettings {
+        pictureSettingsByMac[id] ?? PictureSettings()
+    }
+
+    /// Resolution in a paired Mac's settings.
+    func setResolution(_ resolution: Resolution, for id: MacID) {
+        changePictureSettings(of: id) { $0.resolution = resolution }
+    }
+
+    /// Bitrate in a paired Mac's settings. A manual bitrate outside 5–150
+    /// Mbps isn't saved, as in the Mac app.
+    func setBitrate(_ bitrate: Bitrate, for id: MacID) {
+        guard bitrate.isValid else { return }
+        changePictureSettings(of: id) { $0.bitrate = bitrate }
+    }
+
+    /// Pointer in Settings: the mode a desktop opens in.
+    func setPointerMode(_ mode: PointerMode) {
+        pointerMode = mode
+        preferences.pointerMode = mode
+    }
+
+    /// Sound in Settings.
+    func setPlaysSound(_ plays: Bool) {
+        playsSound = plays
+        preferences.playsSound = plays
+    }
+
+    private func changePictureSettings(of id: MacID, _ change: (inout PictureSettings) -> Void) {
+        guard pairs.contains(where: { $0.id == id }) else { return }
+        var settings = pictureSettings(for: id)
+        change(&settings)
+        pictureSettingsByMac[id] = settings
+        preferences.pictureSettings = pictureSettingsByMac
+    }
+
     // MARK: Connecting
 
     /// Connect on a paired Mac's card. A Mac on this network connects
@@ -393,10 +449,11 @@ final class AppModel {
         }
         attempt += 1
         let current = attempt
+        let picture = pictureSettings(for: id)
         connection = .connecting(mac)
         connectTask = Task { [weak self, connections] in
             do {
-                let session = try await connections.connect(route) { [weak self] end in
+                let session = try await connections.connect(route, picture: picture) { [weak self] end in
                     self?.sessionEnded(end, attempt: current)
                 }
                 guard let self, attempt == current, connection == .connecting(mac) else {

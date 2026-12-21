@@ -14,6 +14,8 @@ final class FakeConnectionService: ConnectionService {
 
     var outcome: Outcome
     private(set) var routes: [ConnectionRoute] = []
+    /// The picture asked for by each connection, in order.
+    private(set) var pictures: [PictureSettings] = []
     /// The session of the last connection made.
     private(set) var session: FakeDesktopSession?
 
@@ -21,9 +23,10 @@ final class FakeConnectionService: ConnectionService {
         self.outcome = outcome
     }
 
-    func connect(_ route: ConnectionRoute,
+    func connect(_ route: ConnectionRoute, picture: PictureSettings,
                  ended: @escaping @MainActor (SessionEnd) -> Void) async throws -> any DesktopSession {
         routes.append(route)
+        pictures.append(picture)
         switch outcome {
         case .connect:
             break

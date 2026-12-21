@@ -33,12 +33,18 @@ struct Harness {
          accountMacs: AccountMacsUpdate? = nil,
          connectionOutcome: FakeConnectionService.Outcome = .connect,
          seenWelcome: Bool = true,
+         pictureSettings: [MacID: PictureSettings] = [:],
+         pointerMode: PointerMode = .trackpad,
+         playsSound: Bool = true,
          waits: Waits = []) {
         discovery = FakeDiscoveryService(nearby, macsAtAddresses: macsAtAddresses)
         pairing = FakePairingService(pairs, outcome: pairingOutcome)
         account = FakeAccountService(signedIn: signedIn, macs: accountMacs)
         connections = FakeConnectionService(outcome: connectionOutcome)
         preferences = FakePreferences(hasSeenWelcome: seenWelcome)
+        preferences.pictureSettings = pictureSettings
+        preferences.pointerMode = pointerMode
+        preferences.playsSound = playsSound
         // Each wait has its own length, so the sleep knows which one it is.
         let timing = Timing(search: .seconds(10), pin: .seconds(90),
                             sleep: { duration in
