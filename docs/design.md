@@ -90,13 +90,20 @@ Exact wording is in the canvas. "Studio Mac" stands for the Mac's name.
 
 ### 4.2 Pair once on the same network
 
-1. Pair explains that pairing happens once, on the same Wi-Fi. The
-   device's name on the Mac defaults to "iPhone" or "iPad" and can be
-   changed.
+1. Pair explains that pairing happens once, on the same Wi-Fi.
 2. The app looks for Studio Mac with Bonjour. If the Mac does not
    advertise itself, Enter Mac's Address takes an IP address.
-3. The app shows a four-digit PIN. On the Mac, Daylight asks to pair the
-   device. The owner enters the PIN and chooses Pair & Allow.
+3. The app shows a four-digit PIN and the name the Mac shows for this
+   device, such as Device 1A2B3C4D. On the Mac, Daylight asks "Pair Device
+   1A2B3C4D?". The owner enters the PIN and chooses Pair & Allow, or
+   Decline if the Mac names a different device.
+
+   The Mac names every device from its pairing certificate: "Device"
+   and the first four bytes of the certificate's SHA-256 in hex. It never
+   shows a name the device sends, because nothing authenticates that
+   name. The app sends none and shows the Mac's name instead, here and in
+   Settings, so the owner can match the request and find the device in
+   Paired Devices.
 4. Studio Mac is paired. It connects whenever both are on the same
    Wi-Fi, and signing in from Settings adds connections from anywhere.
    Connect Now opens the desktop.
@@ -171,8 +178,8 @@ Settings opens from the gear on Macs. Signed out, Connect From Anywhere
 offers Sign in with Apple and says the same Wi-Fi works without an
 account. Signed in, it shows the Apple Account, Sign Out and Delete
 Account. Settings also holds paired Macs (Forget), desktop preferences
-(pointer mode, picture quality, frame rate, sound) and the device's name
-on Macs.
+(pointer mode, picture quality, frame rate, sound) and, read-only, the
+name Macs show for this device.
 
 Signing out keeps pairings, so Macs on the same Wi-Fi still work.
 
