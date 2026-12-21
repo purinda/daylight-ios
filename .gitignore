@@ -1,0 +1,23 @@
+.DS_Store
+
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved.bak
+
+# Archives and exports
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xcarchive
+
+# Native libraries built from source by the scripts
+/Vendor/build/
