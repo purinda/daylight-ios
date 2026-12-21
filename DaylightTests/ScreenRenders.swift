@@ -39,7 +39,9 @@ struct ScreenRenders {
         await ready.value
 
         let window = UIWindow(windowScene: scene)
-        let host = UIHostingController(rootView: RootView(model: model))
+        // Outside the app's SwiftUI scene, the phase would read as
+        // background, which ends a connection.
+        let host = UIHostingController(rootView: RootView(model: model).environment(\.scenePhase, .active))
         window.rootViewController = host
         window.overrideUserInterfaceStyle = variant == .dark ? .dark : .light
         if variant == .largeText {
