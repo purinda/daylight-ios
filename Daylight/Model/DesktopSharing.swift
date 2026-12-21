@@ -41,6 +41,8 @@ struct FileTransfer: Identifiable, Hashable, Sendable {
         case moving(Double)
         /// Arrived.
         case done
+        /// Cancelled on its way, here or on the Mac.
+        case cancelled
     }
 
     let id: Int
@@ -55,10 +57,8 @@ struct FileTransfer: Identifiable, Hashable, Sendable {
 enum SharingUpdate: Equatable, Sendable {
     /// What the Mac allows this device, as first said or since changed.
     case permissions(SharingPermissions)
-    /// A transfer started, moved on or arrived.
+    /// A transfer started, moved on, arrived or was cancelled.
     case transfer(FileTransfer)
-    /// A transfer was cancelled, here or on the Mac.
-    case transferGone(FileTransfer.ID)
     /// Text was copied on the Mac, for this device's clipboard (A10).
     case textFromMac(String)
     /// Sharing couldn't be reached as it started, or on Try Again, though
@@ -143,8 +143,6 @@ final class DesktopSharing {
             } else {
                 transfers.append(transfer)
             }
-        case .transferGone(let id):
-            transfers.removeAll { $0.id == id }
         case .textFromMac(let text):
             guard permissions?.contains(.textFromMac) == true else { return }
             clipboard.receive(text)

@@ -239,8 +239,8 @@ private struct SharingCard<Content: View>: View {
     }
 }
 
-/// A file on its way, with its progress and a cancel button, or one that
-/// arrived, with Show.
+/// A file on its way, with its progress and a cancel button, one that
+/// arrived, with Show, or one that didn't, saying why.
 private struct TransferRow: View {
     let transfer: FileTransfer
     let macName: String
@@ -260,11 +260,9 @@ private struct TransferRow: View {
                         .padding(.top, 5)
                         .padding(.bottom, 4)
                 }
-                if let status {
-                    status
-                        .daylightFont(.footnote)
-                        .foregroundStyle(Color(.detail))
-                }
+                status
+                    .daylightFont(.footnote)
+                    .foregroundStyle(Color(.detail))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -292,8 +290,9 @@ private struct TransferRow: View {
     }
 
     /// What the boards say of a file, "Sending · 62%" and "Received ·
-    /// Saved in Files", and the same of a file going the other way.
-    private var status: Text? {
+    /// Saved in Files", the same of a file going the other way, and how
+    /// one that didn't arrive ended.
+    private var status: Text {
         switch (transfer.direction, transfer.state) {
         case (.sending, .moving(let fraction)):
             Text("Sending · \(fraction, format: .percent.precision(.fractionLength(0)))")
@@ -303,6 +302,8 @@ private struct TransferRow: View {
             Text("Sent to \(macName)")
         case (.receiving, .done):
             Text("Received · Saved in Files")
+        case (_, .cancelled):
+            Text("Cancelled")
         }
     }
 }

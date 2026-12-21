@@ -81,7 +81,7 @@ struct SharingTests {
         #expect(sharing.transfers == [moved, received])
     }
 
-    @Test func cancelsATransferOnItsWayAndDropsIt() async throws {
+    @Test func cancelsATransferOnItsWayAndKeepsItCancelled() async throws {
         var arrived = FileTransfer(id: 2, name: "Screenshot 10.42.png", direction: .receiving, state: .done)
         arrived.savedAt = URL(filePath: "/Fake/Received/Screenshot 10.42.png")
         let (_, session, sharing) = try await openDesktop(sharing: [.permissions(.all), .transfer(sending), .transfer(arrived)])
@@ -90,7 +90,12 @@ struct SharingTests {
         #expect(session.cancelledTransfers.isEmpty)
         sharing.cancel(sending.id)
         #expect(session.cancelledTransfers == [sending.id])
-        #expect(sharing.transfers == [arrived])
+        var cancelled = sending
+        cancelled.state = .cancelled
+        #expect(sharing.transfers == [cancelled, arrived])
+
+        sharing.cancel(sending.id)
+        #expect(session.cancelledTransfers == [sending.id])
     }
 
     @Test(.timeLimit(.minutes(1)))

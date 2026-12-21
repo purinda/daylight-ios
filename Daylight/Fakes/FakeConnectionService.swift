@@ -67,6 +67,8 @@ final class FakeDesktopSession: DesktopSession {
     private(set) var cancelledTransfers: [FileTransfer.ID] = []
     /// How many times sharing was tried again.
     private(set) var sharingRetries = 0
+    /// Each transfer as last reported, to report it cancelled.
+    private var transfers: [FileTransfer.ID: FileTransfer] = [:]
 
     init(sharing: [SharingUpdate] = [.permissions(.all)], ended: @escaping @MainActor (SessionEnd) -> Void) {
         sharingStart = sharing
@@ -101,12 +103,17 @@ final class FakeDesktopSession: DesktopSession {
     func cancelTransfer(_ id: FileTransfer.ID) {
         guard isOpen else { return }
         cancelledTransfers.append(id)
-        report(.transferGone(id))
+        guard var transfer = transfers[id], case .moving = transfer.state else { return }
+        transfer.state = .cancelled
+        report(.transfer(transfer))
     }
 
     /// Reports a change in sharing, as the Mac would.
     func report(_ update: SharingUpdate) {
         guard isOpen else { return }
+        if case .transfer(let transfer) = update {
+            transfers[transfer.id] = transfer
+        }
         sharingUpdate?(update)
     }
 

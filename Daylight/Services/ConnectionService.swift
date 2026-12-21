@@ -61,7 +61,7 @@ protocol DesktopSession: AnyObject {
     /// with security-scoped access, and reports its transfer. Files over
     /// 8 GB aren't sent (A11).
     func sendFile(at url: URL)
-    /// Cancels a transfer on its way, and reports it gone.
+    /// Cancels a transfer on its way, and reports it cancelled.
     func cancelTransfer(_ id: FileTransfer.ID)
     /// Ends the session from this device. Nothing is reported after this.
     func disconnect()

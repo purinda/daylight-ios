@@ -217,6 +217,7 @@ enum Scenario: String, CaseIterable, Sendable {
     static let otherTransfers = [
         FileTransfer(id: 3, name: "Trip Photos.zip", direction: .receiving, state: .moving(0.4)),
         FileTransfer(id: 4, name: "Invoice 2041.pdf", direction: .sending, state: .done),
+        FileTransfer(id: 5, name: "Keynote Draft.key", direction: .sending, state: .cancelled),
     ]
 
     /// Studio Mac's desktop, whose session reports `updates` as sharing
