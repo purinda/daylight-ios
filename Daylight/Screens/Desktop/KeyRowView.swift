@@ -40,9 +40,13 @@ struct KeyRowView: View {
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                // fn stays in view as the function keys come and go.
+                // fn stays in view as the function keys come and go, and
+                // while they show.
                 .onChange(of: row.showsFunctionKeys) {
                     withAnimation { scroller.scrollTo(Self.functionKey, anchor: .trailing) }
+                }
+                .onAppear {
+                    if row.showsFunctionKeys { scroller.scrollTo(Self.functionKey, anchor: .trailing) }
                 }
             }
             Button(action: hideKeyboard) {

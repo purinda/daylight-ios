@@ -125,6 +125,12 @@ struct ScenarioTests {
         #expect(!chrome.showsToolbar && !chrome.showsHint && !chrome.isTyping && chrome.sheet == nil)
     }
 
+    @Test func functionKeysShowsF1ToF12() async {
+        #expect(await ready(.functionKeys).connection == .connected(.studio))
+        let chrome = Scenario.functionKeys.makeNavigation().desktop
+        #expect(chrome.isTyping && chrome.keyRow.showsFunctionKeys && chrome.keyRow.latched.isEmpty)
+    }
+
     @Test func sharingBoard() async {
         let model = await ready(.sharing)
         #expect(model.connection == .connected(.studio))

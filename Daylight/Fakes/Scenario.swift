@@ -72,6 +72,8 @@ enum Scenario: String, CaseIterable, Sendable {
     /// The desktop once its toolbar has hidden, with the grabber that brings
     /// it back, which no board draws.
     case toolbarHidden
+    /// The key row with fn on, showing F1 to F12, which no board draws.
+    case functionKeys
     /// Clipboard & Files over the desktop, with a file on its way and one
     /// arrived (Sharing).
     case sharing
@@ -112,6 +114,8 @@ enum Scenario: String, CaseIterable, Sendable {
         case .toolbarHidden:
             // The toolbar hides at once, rather than after a few seconds.
             return AppNavigation(desktop: DesktopChrome(sleep: { _ in }))
+        case .functionKeys:
+            return AppNavigation(desktop: DesktopChrome(isTyping: true, keyRow: KeyRow(showsFunctionKeys: true)))
         case .sharing:
             return AppNavigation(desktop: DesktopChrome(sheet: .sharing, sleep: { _ in try await suspendUntilCancelled() }))
         case .settings, .settingsSignedIn:
@@ -258,7 +262,7 @@ enum Scenario: String, CaseIterable, Sendable {
                 model.connect(to: studio.id)
                 return waits ? nil : model.connectTask
             })
-        case .desktop, .touchControls, .desktopKeyboard, .toolbarHidden:
+        case .desktop, .touchControls, .desktopKeyboard, .toolbarHidden, .functionKeys:
             return Setup(pairs: Self.bothPaired, start: { model, _ in
                 model.connect(to: studio.id)
                 return model.connectTask
