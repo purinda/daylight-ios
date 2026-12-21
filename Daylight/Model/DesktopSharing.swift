@@ -19,6 +19,16 @@ struct SharingPermissions: OptionSet, Hashable, Sendable {
     static let all: SharingPermissions = [.textToMac, .textFromMac, .filesToMac, .filesFromMac]
 }
 
+/// Where files from the Mac are saved: Received, in the app's Documents
+/// folder, which Files shows as On My iPhone › Daylight › Received (A11).
+/// Files shows everything in Documents, so nothing else goes there: other
+/// data lives in Application Support or the Keychain.
+enum ReceivedFolder {
+    static var url: URL {
+        URL.documentsDirectory.appending(path: "Received", directoryHint: .isDirectory)
+    }
+}
+
 /// A file on its way to or from the Mac.
 struct FileTransfer: Identifiable, Hashable, Sendable {
     enum Direction: Hashable, Sendable {
@@ -37,8 +47,7 @@ struct FileTransfer: Identifiable, Hashable, Sendable {
     let name: String
     let direction: Direction
     var state: State
-    /// Where a received file was saved: On My iPhone › Daylight › Received
-    /// (A11).
+    /// Where a received file was saved, in `ReceivedFolder`.
     var savedAt: URL?
 }
 

@@ -3,8 +3,8 @@ import UIKit
 @testable import Daylight
 
 /// What the app's bundle carries: its identity, the Local Network
-/// declarations the design requires (A14), the icon, the artwork and the
-/// Mac app's named colours (D5).
+/// declarations the design requires (A14), the Received folder in Files
+/// (A11), the icon, the artwork and the Mac app's named colours (D5).
 struct BundleTests {
     @Test func identifiesAsDaylightForIPhoneAndIPad() {
         let bundle = Bundle.main
@@ -21,6 +21,17 @@ struct BundleTests {
         #expect(bundle.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription") as? String
             == "Daylight finds your Macs on this Wi‑Fi so you can pair and connect without an account.")
         #expect(bundle.object(forInfoDictionaryKey: "NSBonjourServices") as? [String] == ["_nvstream._tcp"])
+    }
+
+    @Test func showsTheReceivedFolderInFiles() {
+        // Files shows the app's Documents folder as On My iPhone › Daylight,
+        // where Received is the only thing (A11).
+        let bundle = Bundle.main
+        #expect(bundle.object(forInfoDictionaryKey: "UIFileSharingEnabled") as? Bool == true)
+        #expect(bundle.object(forInfoDictionaryKey: "LSSupportsOpeningDocumentsInPlace") as? Bool == true)
+        #expect(ReceivedFolder.url.deletingLastPathComponent().standardizedFileURL
+            == URL.documentsDirectory.standardizedFileURL)
+        #expect(ReceivedFolder.url.lastPathComponent == "Received")
     }
 
     @Test func usesTheAppIconAndTintsControlsWithTheLinkColour() {

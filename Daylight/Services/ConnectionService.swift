@@ -49,7 +49,8 @@ protocol DesktopSession: AnyObject {
     /// desktop's key row sent.
     func send(_ input: KeyboardInput)
     /// Starts reporting what the Mac allows this device to share and how
-    /// files move, until the session ends (section 4.5).
+    /// files move, until the session ends (section 4.5). Files from the Mac
+    /// are saved in `ReceivedFolder`. Nothing else is written to Documents.
     func startSharing(_ update: @escaping @MainActor (SharingUpdate) -> Void)
     /// Paste to Mac: puts `text` on the Mac's clipboard.
     func pasteToMac(_ text: String)

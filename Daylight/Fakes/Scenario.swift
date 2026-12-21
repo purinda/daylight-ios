@@ -182,7 +182,7 @@ enum Scenario: String, CaseIterable, Sendable {
     /// A file that arrived from the Mac, as on the Sharing board. Nothing is
     /// saved there.
     static let received = FileTransfer(id: 2, name: "Screenshot 10.42.png", direction: .receiving, state: .done,
-                                       savedAt: URL.documentsDirectory.appending(path: "Received/Screenshot 10.42.png"))
+                                       savedAt: ReceivedFolder.url.appending(path: "Screenshot 10.42.png"))
 
     private var setup: Setup {
         let studio = SampleMacs.studio
