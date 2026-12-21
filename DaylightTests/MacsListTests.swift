@@ -50,7 +50,7 @@ struct MacsListTests {
                         accountMacs: .loaded([SampleMacs.onAccount(studio), SampleMacs.onAccount(air, online: false)]))
         #expect(macs.network == .noneFound)
         #expect(!macs.isEmpty)
-        #expect(macs.account == .macs([.air(.notOnline), .studio(.online)], footnote: .whileHosting))
+        #expect(macs.account == .macs([.studio(.online), .air(.notOnline)], footnote: .whileHosting))
         #expect(macs.otherPaired.isEmpty)
     }
 
@@ -174,6 +174,18 @@ struct MacsListTests {
                             accountMacs: .loaded([SampleMacs.onAccount(studio)]))
         #expect(!signedIn.isLocalNetworkOffOnly)
         #expect(!list(nearby: denied, account: .expired).isLocalNetworkOffOnly)
+    }
+
+    @Test func listsHostingMacsFirstOnTheAccountThenByName() {
+        let mini = AccountMac(id: MacID("mini"), name: "Mac mini", isOnline: true)
+        let pairs = [pairedStudio, pairedAir, PairedMac(id: mini.id, name: mini.name)]
+        let macs = list(nearby: searched, pairs: pairs, account: .signedIn,
+                        accountMacs: .loaded([SampleMacs.onAccount(air, online: false), SampleMacs.onAccount(studio), mini]))
+        guard case .macs(let cards, _) = macs.account else {
+            Issue.record("Expected cards")
+            return
+        }
+        #expect(cards.map(\.id) == [mini.id, SampleMacs.studioID, SampleMacs.airID])
     }
 
     @Test func sortsMacsByNameAsFinderDoes() {

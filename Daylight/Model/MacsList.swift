@@ -137,9 +137,16 @@ struct MacsList: Equatable, Sendable {
             account = .unavailable(retrying: retrying)
         case (.signedIn, .loaded(let macs)):
             accountIDs = Set(macs.map(\.id))
+            // Hosting Macs come first, as the boards show them: they are
+            // the ones that connect, and away from home their cards are
+            // large.
             let cards = macs
                 .filter { paired.contains($0.id) && !nearbyIDs.contains($0.id) }
-                .sorted { Self.precedes(($0.name, $0.id), ($1.name, $1.id)) }
+                .sorted { first, second in
+                    first.isOnline != second.isOnline
+                        ? first.isOnline
+                        : Self.precedes((first.name, first.id), (second.name, second.id))
+                }
                 .map { MacCard(id: $0.id, name: $0.name, status: $0.isOnline ? .online : .notOnline) }
             let anyOffline = cards.contains { $0.status == .notOnline }
             account = cards.isEmpty ? .hidden : .macs(cards, footnote: anyOffline ? .whileHosting : .overTheInternet)

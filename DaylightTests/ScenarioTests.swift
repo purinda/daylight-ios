@@ -37,7 +37,7 @@ struct ScenarioTests {
 
         let away = await ready(.away).macs
         #expect(away.network == .noneFound)
-        #expect(away.account == .macs([.air(.notOnline), .studio(.online)], footnote: .whileHosting))
+        #expect(away.account == .macs([.studio(.online), .air(.notOnline)], footnote: .whileHosting))
 
         let expired = await ready(.expired).macs
         #expect(expired.network == .macs([.studio(.online)]))
@@ -56,7 +56,7 @@ struct ScenarioTests {
         let localOffSignedIn = await ready(.localNetworkOffSignedIn).macs
         #expect(localOffSignedIn.network == .localNetworkOff)
         #expect(!localOffSignedIn.isLocalNetworkOffOnly)
-        #expect(localOffSignedIn.account == .macs([.air(.notOnline), .studio(.online)], footnote: .whileHosting))
+        #expect(localOffSignedIn.account == .macs([.studio(.online), .air(.notOnline)], footnote: .whileHosting))
     }
 
     @Test func pairBoards() async {
