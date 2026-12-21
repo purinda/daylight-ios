@@ -71,6 +71,23 @@ struct LookingTests {
         #expect(harness.discovery.startCount == 2)
     }
 
+    /// Pair's first step says what was found on this network, and Enter
+    /// Address lists the Mac it finds, so looking carries on while Pair
+    /// is open over Macs, as it does under Settings.
+    @Test func keepsLookingWhilePairIsOpenOverMacs() {
+        let harness = Harness(nearby: .found([SampleMacs.studio]))
+        harness.model.becameActive()
+        harness.model.startPairing(SampleMacs.studioID)
+        #expect(harness.model.pairingStep != nil)
+        #expect(harness.discovery.isLooking)
+
+        harness.model.closePairing()
+        harness.model.enterAddress()
+        #expect(harness.model.pairingStep == .address(.editing))
+        #expect(harness.discovery.isLooking)
+        #expect(harness.discovery.startCount == 1)
+    }
+
     @Test func looksAgainOnceASessionsEndIsAnswered() async {
         let harness = Harness(nearby: .found([SampleMacs.studio]), pairs: [SampleMacs.pairedStudio])
         harness.model.becameActive()
