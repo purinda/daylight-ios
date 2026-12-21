@@ -19,6 +19,9 @@ enum SampleMacs {
     /// The name Macs show for this device, as the canvas shows it.
     static let nameOnMacs = "Device 1A2B3C4D"
 
+    /// The PIN the boards show.
+    static let pin = PIN([4, 8, 2, 1])
+
     static func onAccount(_ mac: NearbyMac, online: Bool = true) -> AccountMac {
         AccountMac(id: mac.id, name: mac.name, isOnline: online)
     }

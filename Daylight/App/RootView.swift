@@ -15,6 +15,10 @@ struct RootView: View {
                 MacsScreen(model: model, openSettings: {})
             }
         }
+        .fullScreenCover(isPresented: Binding(get: { model.pairingStep != nil },
+                                              set: { if !$0 { model.closePairing() } })) {
+            PairFlow(model: model, openSettings: {})
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active: model.becameActive()

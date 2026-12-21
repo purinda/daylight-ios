@@ -79,7 +79,8 @@ enum Scenario: String, CaseIterable, Sendable {
             : FakePreferences(hasSeenWelcome: self != .firstRun)
         let model = AppModel(device: .current, discovery: discovery, pairing: pairing, account: account,
                              connections: connections, preferences: preferences,
-                             timing: Timing(search: setup.search))
+                             timing: Timing(search: setup.search),
+                             makePIN: self == .demo ? { PIN.random() } : { SampleMacs.pin })
         guard self != .demo, self != .firstRun else { return (model, Task {}) }
         model.becameActive()
         // A search that ends at once is part of the state; a long one isn't.

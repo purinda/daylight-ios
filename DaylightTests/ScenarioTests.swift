@@ -67,6 +67,8 @@ struct ScenarioTests {
             return
         }
         #expect(request.mac == studio)
+        // The board's PIN.
+        #expect(request.pin == PIN([4, 8, 2, 1]))
 
         let failed = await ready(.pairFailed)
         #expect(failed.pairingAlert?.failure == .expired)
