@@ -21,6 +21,7 @@ struct Harness {
     let pairing: FakePairingService
     let account: FakeAccountService
     let connections: FakeConnectionService
+    let preferences: FakePreferences
     let model: AppModel
 
     init(device: DeviceKind = .iPhone,
@@ -31,11 +32,13 @@ struct Harness {
          signedIn: Bool = false,
          accountMacs: AccountMacsUpdate? = nil,
          connectionOutcome: FakeConnectionService.Outcome = .connect,
+         seenWelcome: Bool = true,
          waits: Waits = []) {
         discovery = FakeDiscoveryService(nearby, macsAtAddresses: macsAtAddresses)
         pairing = FakePairingService(pairs, outcome: pairingOutcome)
         account = FakeAccountService(signedIn: signedIn, macs: accountMacs)
         connections = FakeConnectionService(outcome: connectionOutcome)
+        preferences = FakePreferences(hasSeenWelcome: seenWelcome)
         // Each wait has its own length, so the sleep knows which one it is.
         let timing = Timing(search: .seconds(10), pin: .seconds(90),
                             sleep: { duration in
@@ -47,7 +50,8 @@ struct Harness {
         // The first PIN, then the next one for every later request.
         let pins = PINs()
         model = AppModel(device: device, discovery: discovery, pairing: pairing, account: account,
-                         connections: connections, timing: timing, makePIN: { pins.next() })
+                         connections: connections, preferences: preferences, timing: timing,
+                         makePIN: { pins.next() })
     }
 }
 

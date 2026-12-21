@@ -65,6 +65,10 @@ private let namedColours: [NamedColour] = [
     NamedColour(name: "link", light: 0x0063CB, dark: 0x62ADFF),
     NamedColour(name: "warning", light: 0xB03628, dark: 0xFF8877),
     NamedColour(name: "positive", light: 0x087644, dark: 0x55D293),
+    // Not in the Mac app: the filled buttons, which the canvas draws in the
+    // light link colour. It stays in dark mode, where white text on the
+    // dark link colour would miss 4.5:1.
+    NamedColour(name: "button", light: 0x0063CB, dark: 0x0063CB),
 ]
 
 /// The named colour's sRGB value under `style`, as 0xRRGGBB.

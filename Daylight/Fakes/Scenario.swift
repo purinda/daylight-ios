@@ -1,0 +1,189 @@
+import Foundation
+
+/// The states the screens are shown in, made of fakes and the sample
+/// Macs, for previews, screenshots and running the app before the kit's
+/// services exist. Nothing here touches a real Mac, account or network.
+enum Scenario: String, CaseIterable, Sendable {
+    /// Running the app: Welcome on the first launch, then Studio Mac on this
+    /// network, which pairs and connects after a moment.
+    case demo
+    /// Welcome (Main).
+    case firstRun
+    /// Looking for Macs on this network (MacsLoading).
+    case looking
+    /// Studio Mac found, not paired (Macs).
+    case macFound
+    /// Studio Mac paired here, MacBook Air elsewhere (MacsReady).
+    case paired
+    /// Signed in at home (MacsSignedIn).
+    case signedIn
+    /// Signed in away from home (MacsAway).
+    case away
+    /// The account session expired (Expired).
+    case expired
+    /// The account's list can't be loaded (MacsOffline).
+    case accountUnavailable
+    /// No Macs found (MacsEmpty).
+    case noMacs
+    /// Local Network off, signed out (LocalDenied).
+    case localNetworkOff
+    /// Local Network off, signed in (MacsLocalOff).
+    case localNetworkOffSignedIn
+    /// Pair's first step (PairStart).
+    case pairStart
+    /// Pair's PIN (PairPIN).
+    case pairPIN
+    /// The PIN expired (PairFailed).
+    case pairFailed
+    /// Studio Mac is paired (Paired).
+    case pairDone
+    /// Enter Address (EnterAddress).
+    case enterAddress
+    /// Nothing answered at the address.
+    case addressNotFound
+    /// Connecting (Connecting).
+    case connecting
+    /// Couldn't connect (ConnectError).
+    case connectError
+    /// The Mac ended the session (Ended).
+    case sessionEnded
+
+    /// The scenario a debug build was launched with, as `-scenario name`,
+    /// or `demo`.
+    static var launch: Scenario {
+        #if DEBUG
+        if let name = UserDefaults.standard.string(forKey: "scenario"), let scenario = Scenario(rawValue: name) {
+            return scenario
+        }
+        #endif
+        return .demo
+    }
+
+    /// An app model in this scenario's state.
+    @MainActor
+    func makeModel() -> AppModel {
+        prepare().model
+    }
+
+    /// An app model, and a task that ends once the model reaches this
+    /// scenario's state.
+    @MainActor
+    func prepare() -> (model: AppModel, ready: Task<Void, Never>) {
+        let setup = setup
+        let discovery = FakeDiscoveryService(setup.nearby, macsAtAddresses: setup.macsAtAddresses)
+        let pairing = FakePairingService(setup.pairs, outcome: setup.pairing)
+        let account = FakeAccountService(signedIn: setup.signedIn, macs: setup.accountMacs)
+        let connections = FakeConnectionService(outcome: setup.connection)
+        let preferences: any Preferences = self == .demo
+            ? StoredPreferences(.standard)
+            : FakePreferences(hasSeenWelcome: self != .firstRun)
+        let model = AppModel(device: .current, discovery: discovery, pairing: pairing, account: account,
+                             connections: connections, preferences: preferences,
+                             timing: Timing(search: setup.search))
+        guard self != .demo, self != .firstRun else { return (model, Task {}) }
+        model.becameActive()
+        // A search that ends at once is part of the state; a long one isn't.
+        let search = setup.search == .zero ? model.searchTimer : nil
+        let ready = setup.start(model, connections)
+        return (model, Task {
+            await search?.value
+            await ready?.value
+        })
+    }
+
+    private struct Setup {
+        var nearby: DiscoveryUpdate? = .found([SampleMacs.studio])
+        var macsAtAddresses: [String: NearbyMac] = [:]
+        var pairs: [PairedMac] = []
+        var pairing: FakePairingService.Outcome = .accept
+        var signedIn = false
+        var accountMacs: AccountMacsUpdate?
+        var connection: FakeConnectionService.Outcome = .connect
+        /// How long Macs looks before it says what it didn't find. Long
+        /// enough to keep a screen still, or nothing at all.
+        var search: Duration = .zero
+        /// Puts the model in the scenario's state, returning a task that
+        /// ends when it gets there.
+        var start: @MainActor (AppModel, FakeConnectionService) -> Task<Void, Never>? = { _, _ in nil }
+    }
+
+    private static let stillForADay: Duration = .seconds(86_400)
+    private static let bothPaired = [SampleMacs.pairedStudio, SampleMacs.pairedAir]
+
+    private var setup: Setup {
+        let studio = SampleMacs.studio
+        switch self {
+        case .demo:
+            return Setup(macsAtAddresses: [SampleMacs.address: SampleMacs.studioAtAddress],
+                         pairing: .acceptAfter(.seconds(4)), connection: .connectAfter(.seconds(2)),
+                         search: .seconds(10))
+        case .firstRun:
+            return Setup()
+        case .looking:
+            return Setup(nearby: nil, search: Self.stillForADay)
+        case .macFound:
+            return Setup(search: Self.stillForADay)
+        case .paired:
+            return Setup(pairs: Self.bothPaired)
+        case .signedIn:
+            return Setup(pairs: Self.bothPaired, signedIn: true,
+                         accountMacs: .macs([SampleMacs.onAccount(studio), SampleMacs.onAccount(SampleMacs.air)]))
+        case .away:
+            return Setup(nearby: .found([]), pairs: Self.bothPaired, signedIn: true,
+                         accountMacs: .macs([SampleMacs.onAccount(studio),
+                                             SampleMacs.onAccount(SampleMacs.air, online: false)]))
+        case .expired:
+            return Setup(pairs: Self.bothPaired, signedIn: true, accountMacs: .expired)
+        case .accountUnavailable:
+            return Setup(pairs: Self.bothPaired, signedIn: true, accountMacs: .unavailable)
+        case .noMacs:
+            return Setup(nearby: .found([]))
+        case .localNetworkOff:
+            return Setup(nearby: .localNetworkDenied, pairs: Self.bothPaired)
+        case .localNetworkOffSignedIn:
+            return Setup(nearby: .localNetworkDenied, pairs: Self.bothPaired, signedIn: true,
+                         accountMacs: .macs([SampleMacs.onAccount(studio),
+                                             SampleMacs.onAccount(SampleMacs.air, online: false)]))
+        case .pairStart:
+            return Setup(search: Self.stillForADay, start: { model, _ in
+                model.startPairing(studio.id)
+                return nil
+            })
+        case .pairPIN, .pairFailed, .pairDone:
+            let outcome: FakePairingService.Outcome = switch self {
+            case .pairPIN: .wait
+            case .pairFailed: .fail(.expired)
+            default: .accept
+            }
+            let waits = self == .pairPIN
+            return Setup(pairing: outcome, search: Self.stillForADay, start: { model, _ in
+                model.startPairing(studio.id)
+                model.continuePairing()
+                return waits ? nil : model.pairingTask
+            })
+        case .enterAddress, .addressNotFound:
+            let lookUp = self == .addressNotFound
+            return Setup(nearby: .found([]), search: Self.stillForADay, start: { model, _ in
+                model.enterAddress()
+                guard lookUp else { return nil }
+                model.findMac(at: SampleMacs.address)
+                return model.lookupTask
+            })
+        case .connecting, .connectError:
+            let waits = self == .connecting
+            return Setup(pairs: Self.bothPaired, connection: waits ? .wait : .fail(.notFound), start: { model, _ in
+                model.connect(to: studio.id)
+                return waits ? nil : model.connectTask
+            })
+        case .sessionEnded:
+            return Setup(pairs: Self.bothPaired, start: { model, connections in
+                model.connect(to: studio.id)
+                let connecting = model.connectTask
+                return Task {
+                    await connecting?.value
+                    connections.session?.end(.endedByHost)
+                }
+            })
+        }
+    }
+}

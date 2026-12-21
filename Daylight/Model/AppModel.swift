@@ -10,6 +10,9 @@ final class AppModel {
     /// The device the app runs on, as the wording names it.
     let device: DeviceKind
 
+    /// Whether Welcome is on screen, on the first launch only.
+    private(set) var showsWelcome: Bool
+
     // MARK: Macs
 
     private(set) var nearby = Nearby()
@@ -53,6 +56,7 @@ final class AppModel {
     private let pairing: any PairingService
     private let accountService: any AccountService
     private let connections: any ConnectionService
+    private let preferences: any Preferences
     private let timing: Timing
     private let makePIN: () -> PIN
 
@@ -76,6 +80,7 @@ final class AppModel {
          pairing: any PairingService,
          account: any AccountService,
          connections: any ConnectionService,
+         preferences: any Preferences,
          timing: Timing = Timing(),
          makePIN: @escaping () -> PIN = { PIN.random() }) {
         self.device = device
@@ -83,18 +88,32 @@ final class AppModel {
         self.pairing = pairing
         self.accountService = account
         self.connections = connections
+        self.preferences = preferences
         self.timing = timing
         self.makePIN = makePIN
         pairs = pairing.pairedMacs
         self.account = account.isSignedIn ? .signedIn : .signedOut
+        showsWelcome = !preferences.hasSeenWelcome
     }
 
     // MARK: Lifecycle
 
-    /// The app is active, past Welcome: look for Macs on this network, and
+    /// The app is active: past Welcome, look for Macs on this network, and
     /// on the account when signed in.
     func becameActive() {
         isActive = true
+        guard !showsWelcome else { return }
+        startLooking()
+        watchAccount()
+    }
+
+    /// Continue on Welcome. Looking for Macs starts now, so iOS asks for
+    /// Local Network access right after Welcome (A14).
+    func finishWelcome() {
+        guard showsWelcome else { return }
+        preferences.hasSeenWelcome = true
+        showsWelcome = false
+        guard isActive else { return }
         startLooking()
         watchAccount()
     }

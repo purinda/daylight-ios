@@ -5,6 +5,8 @@ final class FakeConnectionService: ConnectionService {
     /// How a connection attempt ends.
     enum Outcome {
         case connect
+        /// Connects after a while, for running the app on sample data.
+        case connectAfter(Duration)
         case fail(ConnectionFailure)
         /// No answer, until cancelled.
         case wait
@@ -24,14 +26,17 @@ final class FakeConnectionService: ConnectionService {
         routes.append(route)
         switch outcome {
         case .connect:
-            let session = FakeDesktopSession(ended: ended)
-            self.session = session
-            return session
+            break
+        case .connectAfter(let delay):
+            try await Task.sleep(for: delay)
         case .fail(let failure):
             throw failure
         case .wait:
             try await suspendUntilCancelled()
         }
+        let session = FakeDesktopSession(ended: ended)
+        self.session = session
+        return session
     }
 }
 

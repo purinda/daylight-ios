@@ -36,6 +36,19 @@ xcodebuild test -project Daylight.xcodeproj -scheme Daylight \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
 
+Until the kit's services are wired in, the app runs on fakes and sample
+Macs. A debug build opens in one of the canvas's states when launched
+with `-scenario` and a name from `Daylight/Fakes/Scenario.swift`, such as
+`-scenario away`. To render every scenario's screens to PNG files, in
+light and dark and at a large text size, for comparing with the canvas:
+
+```
+TEST_RUNNER_DAYLIGHT_RENDER_DIR=/path/to/folder xcodebuild test \
+  -project Daylight.xcodeproj -scheme Daylight \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+  -only-testing:DaylightTests/ScreenRenders
+```
+
 The app icon is cropped from the Mac app's icon:
 
 ```
