@@ -117,10 +117,19 @@ struct ScreenRenders {
             window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
         }
         window.makeKeyAndVisible()
-        let shown = Shown(scene: scene, window: window, view: host.view)
+        var shown = Shown(scene: scene, window: window, view: host.view)
         // Long enough for SwiftUI to present covers and alerts, and for the
         // desktop to turn. Not a test: nothing waits on this but the picture.
         try await Task.sleep(for: .seconds(1.5))
+        if variant == .largeText {
+            // The keyboard's key row is in a window of the system's, which
+            // takes its text size from the system rather than this window.
+            shown.enlarged = shown.windowsAbove
+            shown.enlarged.forEach { $0.traitOverrides.preferredContentSizeCategory = .accessibilityLarge }
+            if !shown.enlarged.isEmpty {
+                try await Task.sleep(for: .seconds(0.5))
+            }
+        }
         return shown
     }
 
@@ -164,6 +173,8 @@ private struct Shown {
     let view: UIView
     /// Follows the keyboard from when the screen is shown.
     private let keyboard: UIKeyboardLayoutGuide
+    /// The windows over this one given its large text size.
+    var enlarged: [UIWindow] = []
 
     init(scene: UIWindowScene, window: UIWindow, view: UIView) {
         self.scene = scene
@@ -184,8 +195,16 @@ private struct Shown {
         return screen.convert(screen.bounds.inset(by: screen.safeAreaInsets), to: window)
     }
 
+    /// The windows over this one, such as the keyboard's, lowest first.
+    var windowsAbove: [UIWindow] {
+        scene.windows.filter { !$0.isHidden && $0.windowLevel > window.windowLevel }
+            .sorted { $0.windowLevel < $1.windowLevel }
+    }
+
     func close() {
         window.isHidden = true
+        // They outlast this window, and the next picture may not be large.
+        enlarged.forEach { $0.traitOverrides.remove(UITraitPreferredContentSizeCategory.self) }
         // The desktop holds landscape; the next screen may not.
         OrientationLock.shared.release()
     }
@@ -204,8 +223,7 @@ private struct Shown {
     /// The window as a PNG, with the windows over it, which show the
     /// keyboard's accessory.
     func picture() throws -> Data {
-        let windowsAbove = scene.windows.filter { !$0.isHidden && $0.windowLevel > window.windowLevel }
-            .sorted { $0.windowLevel < $1.windowLevel }
+        let windowsAbove = windowsAbove
         let keyboardFrame = keyboardFrame
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
