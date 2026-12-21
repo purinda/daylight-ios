@@ -63,6 +63,10 @@ enum Scenario: String, CaseIterable, Sendable {
     case pointer
     /// Forget's confirmation (ForgetMac).
     case forgetMac
+    /// The desktop with its toolbar (Desktop).
+    case desktop
+    /// Touch Controls over the desktop (Gestures).
+    case touchControls
 
     /// The scenario a debug build was launched with, as `-scenario name`,
     /// or `demo`.
@@ -90,6 +94,11 @@ enum Scenario: String, CaseIterable, Sendable {
              .noMacs, .localNetworkOff, .localNetworkOffSignedIn, .pairStart, .pairPIN, .pairFailed, .pairDone,
              .enterAddress, .addressNotFound, .connecting, .connectError, .sessionEnded:
             return AppNavigation()
+        case .desktop:
+            // The toolbar stays, rather than hiding after a few seconds.
+            return AppNavigation(desktop: DesktopChrome(sleep: { _ in try await suspendUntilCancelled() }))
+        case .touchControls:
+            return AppNavigation(desktop: DesktopChrome(sheet: .controls, sleep: { _ in try await suspendUntilCancelled() }))
         case .settings, .settingsSignedIn:
             return AppNavigation(showsSettings: true)
         case .deleteAccount:
@@ -226,6 +235,11 @@ enum Scenario: String, CaseIterable, Sendable {
             return Setup(pairs: Self.bothPaired, connection: waits ? .wait : .fail(.notFound), start: { model, _ in
                 model.connect(to: studio.id)
                 return waits ? nil : model.connectTask
+            })
+        case .desktop, .touchControls:
+            return Setup(pairs: Self.bothPaired, start: { model, _ in
+                model.connect(to: studio.id)
+                return model.connectTask
             })
         case .sessionEnded:
             return Setup(pairs: Self.bothPaired, start: { model, connections in

@@ -29,6 +29,8 @@ struct DaylightFont: Sendable {
     static let footnote = DaylightFont(size: 13, lineHeight: 18, weight: .regular, tracking: 0, textStyle: .footnote)
     /// The PIN's digits: 42 medium.
     static let pin = DaylightFont(size: 42, lineHeight: 50, weight: .medium, tracking: 0, textStyle: .largeTitle)
+    /// The labels in the desktop's toolbar: 11/13.
+    static let caption2 = DaylightFont(size: 11, lineHeight: 13, weight: .regular, tracking: 0, textStyle: .caption2)
     /// The numbers in Pair's steps: 14 semibold.
     static let stepNumber = DaylightFont(size: 14, lineHeight: 18, weight: .semibold, tracking: 0, textStyle: .footnote)
 

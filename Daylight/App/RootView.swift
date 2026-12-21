@@ -19,7 +19,7 @@ struct RootView: View {
             case .connecting(let mac):
                 ConnectingView(mac: mac) { model.cancelConnecting() }
             case .desktop:
-                DesktopPlaceholder()
+                DesktopView(model: model, chrome: navigation.desktop)
             }
         }
         .transition(.opacity)
@@ -32,8 +32,9 @@ struct RootView: View {
         .sheet(isPresented: $navigation.showsSettings) {
             SettingsScreen(model: model, navigation: navigation)
         }
+        // Waits for a sheet over the desktop to go, since only one can show.
         .alert(model.alert?.title ?? "",
-               isPresented: Binding(get: { model.alert != nil }, set: { _ in }),
+               isPresented: Binding(get: { model.alert != nil && !navigation.desktop.isSheetUp }, set: { _ in }),
                presenting: model.alert) { alert in
             Button("OK", role: .cancel) { model.dismissAlert() }
             switch alert.retry {

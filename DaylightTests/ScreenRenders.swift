@@ -35,6 +35,8 @@ struct ScreenRenders {
     func render(_ scenario: Scenario, _ variant: Variant) async throws {
         let folder = try #require(renderFolder)
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        // Each screen starts upright. On iPhone the desktop turns itself.
+        await turnUpright(scene)
         let (model, ready) = scenario.prepare()
         await ready.value
 
@@ -50,9 +52,13 @@ struct ScreenRenders {
             window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
         }
         window.makeKeyAndVisible()
-        defer { window.isHidden = true }
-        // Long enough for SwiftUI to present covers and alerts. Not a test:
-        // nothing waits on this but the picture.
+        defer {
+            window.isHidden = true
+            // The desktop holds landscape; the next screen may not.
+            OrientationLock.shared.release()
+        }
+        // Long enough for SwiftUI to present covers and alerts, and for the
+        // desktop to turn. Not a test: nothing waits on this but the picture.
         try await Task.sleep(for: .seconds(1.5))
 
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
@@ -60,5 +66,16 @@ struct ScreenRenders {
         }
         let png = try #require(image.pngData())
         try png.write(to: folder.appending(path: "\(scenario.rawValue)-\(variant.rawValue).png"))
+    }
+
+    /// Turns the scene upright, if it isn't, and waits up to two seconds
+    /// for it to finish.
+    private func turnUpright(_ scene: UIWindowScene) async {
+        guard scene.effectiveGeometry.interfaceOrientation != .portrait else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+        for _ in 0..<40 where scene.effectiveGeometry.interfaceOrientation != .portrait {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        try? await Task.sleep(for: .milliseconds(500))
     }
 }

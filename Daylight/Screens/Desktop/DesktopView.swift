@@ -1,0 +1,205 @@
+import SwiftUI
+
+/// The Mac's desktop (section 4.4). The artwork stands in for the Mac's
+/// picture until the kit's media arrive. Over it are the toolbar, which
+/// hides a few seconds after its last use, and its sheets. On iPhone the
+/// desktop holds landscape while it is open.
+struct DesktopView: View {
+    let model: AppModel
+    @Bindable var chrome: DesktopChrome
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isOpen: Bool {
+        if case .connected = model.connection { true } else { false }
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            MacArtwork()
+                .ignoresSafeArea()
+            // A sheet covers the toolbar, which shows again as it goes.
+            if chrome.sheet == nil {
+                if chrome.showsToolbar {
+                    DesktopToolbar(pointerMode: model.desktopPointerMode,
+                                   switchPointerMode: switchPointerMode,
+                                   openControls: { chrome.open(.controls) },
+                                   disconnect: { model.disconnect() })
+                        .padding(.top, 10)
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                } else if isOpen, !chrome.isTyping {
+                    ToolbarGrabber { chrome.showToolbar() }
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if chrome.showsHint {
+                DesktopHint()
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black)
+        .animation(.easeInOut(duration: 0.25), value: chrome.showsToolbar)
+        .animation(.easeInOut(duration: 0.25), value: chrome.showsHint)
+        .animation(.easeInOut(duration: 0.25), value: chrome.sheet)
+        .persistentSystemOverlays(.hidden)
+        .sheet(item: $chrome.sheet, onDismiss: { chrome.sheetClosed() }) { sheet in
+            switch sheet {
+            case .controls:
+                TouchControlsSheet(pointerMode: model.desktopPointerMode) { model.switchDesktopPointerMode(to: $0) }
+            }
+        }
+        .onAppear {
+            OrientationLock.shared.holdLandscape()
+            if isOpen { chrome.opened() } else { chrome.close() }
+        }
+        .onDisappear {
+            chrome.desktopGone()
+            OrientationLock.shared.release()
+        }
+        .onChange(of: isOpen) { _, isOpen in
+            if !isOpen { chrome.close() }
+        }
+        // A toolbar that hides is hard to find with VoiceOver or Switch
+        // Control, so it stays while either runs.
+        .onChange(of: voiceOver || switchControl, initial: true) { _, holds in
+            chrome.holdsToolbar = holds
+        }
+    }
+
+    private func switchPointerMode() {
+        model.switchDesktopPointerMode(to: model.desktopPointerMode == .trackpad ? .touch : .trackpad)
+        chrome.used()
+    }
+}
+
+/// The toolbar over the desktop: Pointer mode, Touch Controls and
+/// Disconnect. Like the system's bars, its labels stop growing at the
+/// largest standard text size, and each shows in the large content viewer
+/// beyond that.
+struct DesktopToolbar: View {
+    let pointerMode: PointerMode
+    let switchPointerMode: () -> Void
+    let openControls: () -> Void
+    let disconnect: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ToolbarButton(title: Text(pointerMode.name), symbol: "cursorarrow", width: 76,
+                          action: switchPointerMode)
+                .accessibilityLabel(Text("Pointer mode: \(pointerMode.name)"))
+            ToolbarButton(title: Text("Controls"), symbol: "hand.raised", width: 76, action: openControls)
+            Rectangle()
+                .fill(.white.opacity(0.27))
+                .frame(width: 1)
+                .padding(.vertical, 16)
+                .padding(.horizontal, 2)
+                .accessibilityHidden(true)
+            ToolbarButton(title: Text("Disconnect"), symbol: "power", width: 80, action: disconnect)
+        }
+        .padding(4)
+        .fixedSize()
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+            shape
+                .fill(LinearGradient(colors: [Color(white: 0x3D / 255), Color(white: 0x22 / 255)],
+                                     startPoint: .top, endPoint: .bottom))
+                .overlay { shape.strokeBorder(.white.opacity(0.29), lineWidth: 0.7) }
+                .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Desktop controls"))
+    }
+}
+
+/// A button in the desktop's toolbar: a symbol over its label.
+private struct ToolbarButton: View {
+    let title: Text
+    let symbol: String
+    let width: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                SymbolIcon(symbol, size: 19, box: 22, relativeTo: .caption2)
+                title
+                    .daylightFont(.caption2)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6)
+            .frame(minWidth: width, minHeight: 52)
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(ToolbarButtonStyle())
+        .accessibilityShowsLargeContentViewer {
+            Image(systemName: symbol)
+            title
+        }
+    }
+}
+
+private struct ToolbarButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(.white.opacity(configuration.isPressed ? 0.18 : 0))
+            }
+    }
+}
+
+/// What stays at the top while the toolbar is hidden, to bring it back.
+private struct ToolbarGrabber: View {
+    let show: () -> Void
+
+    var body: some View {
+        Button(action: show) {
+            Capsule()
+                .fill(.white.opacity(0.75))
+                .frame(width: 36, height: 5)
+                .shadow(color: .black.opacity(0.5), radius: 2)
+                .frame(width: 88, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Show Controls"))
+    }
+}
+
+/// "Drag with two fingers to scroll · Pinch to zoom", when the desktop
+/// opens.
+private struct DesktopHint: View {
+    var body: some View {
+        Text("Drag with two fingers to scroll · Pinch to zoom")
+            .daylightFont(.footnote)
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 14)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                shape
+                    .fill(Color(white: 0x22 / 255).opacity(0.92))
+                    .overlay { shape.strokeBorder(.white.opacity(0.22), lineWidth: 0.7) }
+            }
+            .padding(.horizontal, 16)
+            // 62 points above the screen's bottom edge, as on the board,
+            // where the home indicator takes 21.
+            .padding(.bottom, 41)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            .allowsHitTesting(false)
+    }
+}
+
+#Preview("Desktop") {
+    RootView(model: Scenario.desktop.makeModel(), navigation: Scenario.desktop.makeNavigation())
+}
+
+#Preview("Session ended") {
+    RootView(model: Scenario.sessionEnded.makeModel(), navigation: Scenario.sessionEnded.makeNavigation())
+}

@@ -1,8 +1,9 @@
 import Observation
 
-/// Where the screens are in Settings, apart from the model's state: whether
-/// Settings is open, the pages pushed in it and the confirmation over it.
-/// Scenarios set it to show a board's state.
+/// Where the screens are, apart from the model's state: whether Settings
+/// is open, the pages pushed in it and the confirmation over it, and what
+/// the desktop shows over the Mac's picture. Scenarios set it to show a
+/// board's state.
 @MainActor
 @Observable
 final class AppNavigation {
@@ -11,14 +12,17 @@ final class AppNavigation {
     var settingsPath: [SettingsPage]
     /// The confirmation over Settings, while it asks.
     var settingsConfirmation: SettingsConfirmation?
+    /// What the desktop shows over the Mac's picture.
+    let desktop: DesktopChrome
     /// Settings opens once Pair, which asked for it, has closed.
     @ObservationIgnored private var opensSettingsAfterPair = false
 
     init(showsSettings: Bool = false, settingsPath: [SettingsPage] = [],
-         settingsConfirmation: SettingsConfirmation? = nil) {
+         settingsConfirmation: SettingsConfirmation? = nil, desktop: DesktopChrome = DesktopChrome()) {
         self.showsSettings = showsSettings
         self.settingsPath = settingsPath
         self.settingsConfirmation = settingsConfirmation
+        self.desktop = desktop
     }
 
     /// The gear on Macs, or "Daylight Settings" in a footnote: Settings at

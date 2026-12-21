@@ -107,6 +107,13 @@ struct ScenarioTests {
             == "1920 × 1080 · 60 fps · 20 Mbps")
     }
 
+    @Test func desktopBoards() async {
+        #expect(await ready(.desktop).connection == .connected(.studio))
+        #expect(await ready(.touchControls).connection == .connected(.studio))
+        #expect(Scenario.touchControls.makeNavigation().desktop.sheet == .controls)
+        #expect(Scenario.desktop.makeNavigation().desktop.sheet == nil)
+    }
+
     @Test func settingsBoardsOpenTheirPages() {
         let studio = SampleMacs.studioID
         let settings = Scenario.settings.makeNavigation()

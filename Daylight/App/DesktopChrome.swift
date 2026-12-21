@@ -1,0 +1,133 @@
+import Observation
+
+/// What the desktop shows over the Mac's picture (section 4.4): the
+/// toolbar, which hides a few seconds after its last use, the hint shown
+/// when the desktop opens, the keyboard and the sheet over it.
+@MainActor
+@Observable
+final class DesktopChrome {
+    /// How long the toolbar stays after its last use.
+    static let hideDelay: Duration = .seconds(4)
+
+    private(set) var showsToolbar = true
+    /// "Drag with two fingers to scroll · Pinch to zoom", with the toolbar
+    /// when the desktop opens.
+    private(set) var showsHint = true
+    /// Whether the system keyboard and its extra key row are up.
+    private(set) var isTyping = false
+    /// The sheet over the desktop. Set it to open one; `sheetClosed()` once
+    /// it has gone.
+    var sheet: DesktopSheet?
+    /// Whether a sheet is on screen, from opening until it has gone, so
+    /// nothing else presents over the desktop meanwhile.
+    private(set) var isSheetUp = false
+    /// Whether the toolbar stays rather than hiding, as it does while
+    /// VoiceOver or Switch Control runs. The hint still goes.
+    var holdsToolbar = false {
+        didSet {
+            if oldValue && !holdsToolbar { scheduleHide() }
+        }
+    }
+
+    /// Hides the toolbar after the delay.
+    @ObservationIgnored private(set) var hideTask: Task<Void, Never>?
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+
+    init(sheet: DesktopSheet? = nil, isTyping: Bool = false,
+         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+        self.sheet = sheet
+        isSheetUp = sheet != nil
+        self.isTyping = isTyping
+        showsToolbar = !isTyping
+        showsHint = !isTyping
+        self.sleep = sleep
+    }
+
+    /// The desktop has opened: the toolbar and the hint show, then hide.
+    func opened() {
+        if !isTyping {
+            showsToolbar = true
+            showsHint = sheet == nil
+        }
+        scheduleHide()
+    }
+
+    /// The grabber brings the toolbar back, without the hint.
+    func showToolbar() {
+        guard !isTyping else { return }
+        showsToolbar = true
+        scheduleHide()
+    }
+
+    /// A toolbar button was used, so the toolbar stays a while longer.
+    func used() {
+        scheduleHide()
+    }
+
+    /// Opens a sheet, which takes the hint's place. The toolbar shows
+    /// again once the sheet has gone.
+    func open(_ sheet: DesktopSheet) {
+        self.sheet = sheet
+        isSheetUp = true
+        showsHint = false
+        hideTask?.cancel()
+    }
+
+    /// The sheet has gone, by Done or by a swipe.
+    func sheetClosed() {
+        sheet = nil
+        isSheetUp = false
+        scheduleHide()
+    }
+
+    /// Keyboard in the toolbar: the keyboard comes up and the toolbar goes.
+    func startTyping() {
+        isTyping = true
+        showsToolbar = false
+        showsHint = false
+        hideTask?.cancel()
+    }
+
+    /// The keyboard has gone: the toolbar comes back, then hides.
+    func stopTyping() {
+        guard isTyping else { return }
+        isTyping = false
+        showsToolbar = true
+        scheduleHide()
+    }
+
+    /// The session has ended: the toolbar, the sheet and the keyboard
+    /// close, so the alert that says why can show once the sheet has gone.
+    func close() {
+        hideTask?.cancel()
+        sheet = nil
+        isTyping = false
+        showsToolbar = false
+        showsHint = false
+    }
+
+    /// The desktop has gone, and any sheet over it with it.
+    func desktopGone() {
+        close()
+        isSheetUp = false
+    }
+
+    private func scheduleHide() {
+        hideTask?.cancel()
+        guard sheet == nil, !isTyping, showsToolbar else { return }
+        hideTask = Task { [weak self, sleep] in
+            do { try await sleep(Self.hideDelay) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            showsHint = false
+            if !holdsToolbar { showsToolbar = false }
+        }
+    }
+}
+
+/// A sheet over the desktop.
+enum DesktopSheet: String, Identifiable, Sendable {
+    /// Touch Controls (Gestures).
+    case controls
+
+    var id: String { rawValue }
+}
