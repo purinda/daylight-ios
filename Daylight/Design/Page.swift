@@ -5,37 +5,56 @@ import SwiftUI
 /// content doesn't fit, as at large text sizes or with the keyboard up,
 /// and keeps a readable width on wide screens. Its bar, such as Cancel and
 /// the title, stays at the top while the rest scrolls, as the system's bars
-/// do.
+/// do. From iOS 26 the page scrolls under it, behind the edge the system
+/// draws under its own bars; before, up to a plain edge.
 struct Page<Bar: View, Content: View, Actions: View>: View {
     @ViewBuilder var bar: Bar
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
 
     var body: some View {
-        VStack(spacing: 0) {
-            bar
-                .frame(maxWidth: Layout.readableWidth)
-            GeometryReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        // Each at its full height, so no text is cut short
-                        // where space is tight: the page scrolls instead.
-                        VStack(spacing: 0) { content }
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 24)
-                        actions
-                            .fixedSize(horizontal: false, vertical: true)
-                            // Above the home indicator, or clear of the
-                            // edge where there is none.
-                            .padding(.bottom, proxy.safeAreaInsets.bottom > 0 ? 0 : 16)
-                    }
-                    .frame(maxWidth: Layout.readableWidth)
-                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+        Group {
+            // A page with no bar, such as Connecting, has no edge to draw.
+            if #available(iOS 26, *), Bar.self != EmptyView.self {
+                // The edge's style is left to the system, so it matches the
+                // system's own bars on each version of iOS.
+                scroller
+                    .safeAreaBar(edge: .top) { pinnedBar }
+            } else {
+                VStack(spacing: 0) {
+                    pinnedBar
+                    scroller
                 }
-                .scrollBounceBehavior(.basedOnSize)
             }
         }
         .background(Color(.panel))
+    }
+
+    private var pinnedBar: some View {
+        bar
+            .frame(maxWidth: Layout.readableWidth)
+    }
+
+    private var scroller: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    // Each at its full height, so no text is cut short
+                    // where space is tight: the page scrolls instead.
+                    VStack(spacing: 0) { content }
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 24)
+                    actions
+                        .fixedSize(horizontal: false, vertical: true)
+                        // Above the home indicator, or clear of the
+                        // edge where there is none.
+                        .padding(.bottom, proxy.safeAreaInsets.bottom > 0 ? 0 : 16)
+                }
+                .frame(maxWidth: Layout.readableWidth)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
     }
 }
 
