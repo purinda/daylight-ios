@@ -39,17 +39,24 @@ protocol DiscoveryService: AnyObject {
     /// Each start also checks every paired Mac at the address it was last
     /// found at, a few at once, with DaylightPairing's
     /// `PairedHostCheck.find(among:host:port:)`, so a Mac that doesn't
-    /// advertise itself is found too. A Mac a check finds is reported with
-    /// the others, as paired, once its check returns.
+    /// advertise itself is found too.
     ///
-    /// Checks run once per start, and again whenever this device's network
-    /// changes in a way that may bring a Mac within reach, as when it joins
-    /// Wi‑Fi or a VPN connects: Network's `NWPathMonitor`, running while
-    /// looking, reports the change, and `NetworkPath.shouldCheckAgain(after:)`
-    /// decides. Never on other path updates, and never on a timer. A new
-    /// round cancels the checks still running, and its results replace the
-    /// last round's, so a Mac that no longer answers is no longer reported,
-    /// unless Bonjour still finds it.
+    /// The checks run in rounds: one per start, and another whenever this
+    /// device's network changes in a way that may bring a Mac within reach,
+    /// as when it joins Wi‑Fi, moves to another Wi‑Fi network, or a VPN
+    /// connects. Network's `NWPathMonitor`, running while looking, reports
+    /// the change, and `NetworkPath.shouldCheckAgain(after:)` decides. Never
+    /// on other path updates, and never on a timer. A round's results land
+    /// like this:
+    /// - A Mac a check finds is reported with the others, as paired, as soon
+    ///   as its check returns, without waiting for the round's other checks.
+    /// - The paired Macs the round didn't find are dropped when it ends,
+    ///   once its last check has returned, so a Mac that no longer answers
+    ///   is no longer reported, unless Bonjour still finds it. Until then,
+    ///   the Macs already reported stay.
+    /// - A newer round cancels a round still running, as `stop()` does. A
+    ///   cancelled round changes nothing more: its checks still running
+    ///   report nothing, and it drops nothing.
     func start(_ update: @escaping @MainActor (DiscoveryUpdate) -> Void)
 
     /// Stops looking, and cancels the checks still running. Nothing more is
