@@ -40,6 +40,11 @@ struct AccountAlert: Equatable, Sendable {
     }
 
     var message: String {
-        String(localized: "Check your internet connection, then try again.")
+        switch problem {
+        case .signInFailed:
+            String(localized: "Check your internet connection, then try again. Macs on this network still work.")
+        case .deleteFailed:
+            String(localized: "Check your internet connection, then try again.")
+        }
     }
 }

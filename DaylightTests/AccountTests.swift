@@ -184,7 +184,8 @@ struct AccountTests {
     @Test func saysWhatDidNotWorkInTheApprovedWords() {
         let signIn = AccountAlert(problem: .signInFailed)
         #expect(signIn.title == "Couldn’t sign in")
-        #expect(signIn.message == "Check your internet connection, then try again.")
+        #expect(signIn.message
+            == "Check your internet connection, then try again. Macs on this network still work.")
         let delete = AccountAlert(problem: .deleteFailed)
         #expect(delete.title == "Couldn’t delete your account")
         #expect(delete.message == "Check your internet connection, then try again.")
