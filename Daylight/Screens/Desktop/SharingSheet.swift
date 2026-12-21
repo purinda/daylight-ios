@@ -42,10 +42,9 @@ struct SharingSheet: View {
         .quickLookPreview($preview)
     }
 
-    @ViewBuilder
     private func content(_ sharing: DesktopSharing) -> some View {
-        if let permissions = sharing.permissions {
-            VStack(spacing: 0) {
+        VStack(spacing: 0) {
+            if let permissions = sharing.permissions {
                 if permissions == .all {
                     Text("\(macName) allows clipboard and files both ways for this \(device.rawValue).")
                         .daylightFont(.footnote)
@@ -64,14 +63,22 @@ struct SharingSheet: View {
                     }
                 }
                 .padding(.horizontal, 16)
+            } else {
+                // Until the Mac says what it allows.
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Checking permissions with \(macName)…")
+                        .daylightFont(.subheadline)
+                        .foregroundStyle(Color(.detail))
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 24)
+                .accessibilityElement(children: .combine)
             }
-            .frame(maxWidth: Layout.readableWidth)
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 24)
-        } else {
-            ProgressView()
-                .padding(.top, 40)
         }
+        .frame(maxWidth: Layout.readableWidth)
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 24)
     }
 
     /// Two columns, as on the board, or one at the accessibility sizes.

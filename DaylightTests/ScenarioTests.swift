@@ -139,6 +139,14 @@ struct ScenarioTests {
         #expect(Scenario.sharing.makeNavigation().desktop.sheet == .sharing)
     }
 
+    @Test func sharingStatesNoBoardDraws() async {
+        for scenario in [Scenario.sharingChecking] {
+            #expect(scenario.makeNavigation().desktop.sheet == .sharing)
+            #expect(await ready(scenario).connection == .connected(.studio))
+        }
+        #expect(await ready(.sharingChecking).sharing?.permissions == nil)
+    }
+
     @Test func settingsBoardsOpenTheirPages() {
         let studio = SampleMacs.studioID
         let settings = Scenario.settings.makeNavigation()

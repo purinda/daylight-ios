@@ -77,6 +77,9 @@ enum Scenario: String, CaseIterable, Sendable {
     /// Clipboard & Files over the desktop, with a file on its way and one
     /// arrived (Sharing).
     case sharing
+    /// Clipboard & Files while the Mac hasn't yet said what it allows,
+    /// which no board draws.
+    case sharingChecking
 
     /// The scenario a debug build was launched with, as `-scenario name`,
     /// or `demo`.
@@ -116,7 +119,7 @@ enum Scenario: String, CaseIterable, Sendable {
             return AppNavigation(desktop: DesktopChrome(sleep: { _ in }))
         case .functionKeys:
             return AppNavigation(desktop: DesktopChrome(isTyping: true, keyRow: KeyRow(showsFunctionKeys: true)))
-        case .sharing:
+        case .sharing, .sharingChecking:
             return AppNavigation(desktop: DesktopChrome(sheet: .sharing, sleep: { _ in try await suspendUntilCancelled() }))
         case .settings, .settingsSignedIn:
             return AppNavigation(showsSettings: true)
@@ -194,6 +197,16 @@ enum Scenario: String, CaseIterable, Sendable {
     static let received = FileTransfer(id: 2, name: "Screenshot 10.42.png", direction: .receiving, state: .done,
                                        savedAt: ReceivedFolder.url.appending(path: "Screenshot 10.42.png"))
 
+    /// Studio Mac's desktop, whose session reports `updates` as sharing
+    /// starts.
+    private static func sharing(_ updates: [SharingUpdate]) -> Setup {
+        Setup(pairs: bothPaired, start: { model, connections in
+            connections.sharing = updates
+            model.connect(to: SampleMacs.studio.id)
+            return model.connectTask
+        })
+    }
+
     private var setup: Setup {
         let studio = SampleMacs.studio
         switch self {
@@ -268,11 +281,9 @@ enum Scenario: String, CaseIterable, Sendable {
                 return model.connectTask
             })
         case .sharing:
-            return Setup(pairs: Self.bothPaired, start: { model, connections in
-                connections.sharing = [.permissions(.all), .transfer(Self.sending), .transfer(Self.received)]
-                model.connect(to: studio.id)
-                return model.connectTask
-            })
+            return Self.sharing([.permissions(.all), .transfer(Self.sending), .transfer(Self.received)])
+        case .sharingChecking:
+            return Self.sharing([])
         case .sessionEnded:
             return Setup(pairs: Self.bothPaired, start: { model, connections in
                 model.connect(to: studio.id)
