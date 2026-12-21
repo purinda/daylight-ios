@@ -82,6 +82,23 @@ struct SettingsTests {
         #expect(harness.connections.pictures == [chosen])
     }
 
+    @Test func eachDesktopOpensInSettingsPointerModeUntilSwitched() async {
+        let harness = Harness(nearby: .found([studio]), pairs: pairs, pointerMode: .touch)
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        #expect(harness.model.desktopPointerMode == .touch)
+
+        harness.model.switchDesktopPointerMode(to: .trackpad)
+        #expect(harness.model.desktopPointerMode == .trackpad)
+        #expect(harness.model.pointerMode == .touch)
+        #expect(harness.preferences.pointerMode == .touch)
+
+        harness.model.disconnect()
+        harness.model.connect(to: studio.id)
+        #expect(harness.model.desktopPointerMode == .touch)
+    }
+
     @Test func savesThePointerModeAndSound() {
         let harness = Harness()
         harness.model.setPointerMode(.touch)

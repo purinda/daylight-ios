@@ -32,6 +32,9 @@ final class AppModel {
 
     /// How touches drive the pointer when a desktop opens.
     private(set) var pointerMode: PointerMode
+    /// How touches drive the pointer on the open desktop: Settings' mode
+    /// when it opened, until switched there.
+    private(set) var desktopPointerMode: PointerMode
     /// Whether the Mac's sound plays (A13).
     private(set) var playsSound: Bool
     /// The picture settings of the paired Macs whose settings were changed.
@@ -104,6 +107,7 @@ final class AppModel {
         self.account = account.isSignedIn ? .signedIn : .signedOut
         showsWelcome = !preferences.hasSeenWelcome
         pointerMode = preferences.pointerMode
+        desktopPointerMode = preferences.pointerMode
         playsSound = preferences.playsSound
         pictureSettingsByMac = preferences.pictureSettings
     }
@@ -439,6 +443,12 @@ final class AppModel {
         preferences.pointerMode = mode
     }
 
+    /// Pointer mode in the desktop's toolbar or Touch Controls: for this
+    /// desktop only.
+    func switchDesktopPointerMode(to mode: PointerMode) {
+        desktopPointerMode = mode
+    }
+
     /// Sound in Settings.
     func setPlaysSound(_ plays: Bool) {
         playsSound = plays
@@ -469,6 +479,7 @@ final class AppModel {
         attempt += 1
         let current = attempt
         let picture = pictureSettings(for: id)
+        desktopPointerMode = pointerMode
         connection = .connecting(mac)
         connectTask = Task { [weak self, connections] in
             do {
