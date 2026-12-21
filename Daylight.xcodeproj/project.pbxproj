@@ -6,6 +6,14 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		D1A000000000000000000051 /* DaylightPairing in Frameworks */ = {isa = PBXBuildFile; productRef = D1A000000000000000000041 /* DaylightPairing */; };
+		D1A000000000000000000052 /* DaylightInput in Frameworks */ = {isa = PBXBuildFile; productRef = D1A000000000000000000042 /* DaylightInput */; };
+		D1A000000000000000000053 /* DaylightAccount in Frameworks */ = {isa = PBXBuildFile; productRef = D1A000000000000000000043 /* DaylightAccount */; };
+		D1A000000000000000000054 /* DaylightIdentity in Frameworks */ = {isa = PBXBuildFile; productRef = D1A000000000000000000044 /* DaylightIdentity */; };
+		D1A000000000000000000055 /* DaylightWire in Frameworks */ = {isa = PBXBuildFile; productRef = D1A000000000000000000045 /* DaylightWire */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		D1A000000000000000000025 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -52,6 +60,11 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1A000000000000000000051 /* DaylightPairing in Frameworks */,
+				D1A000000000000000000052 /* DaylightInput in Frameworks */,
+				D1A000000000000000000053 /* DaylightAccount in Frameworks */,
+				D1A000000000000000000054 /* DaylightIdentity in Frameworks */,
+				D1A000000000000000000055 /* DaylightWire in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -103,6 +116,11 @@
 			);
 			name = Daylight;
 			packageProductDependencies = (
+				D1A000000000000000000041 /* DaylightPairing */,
+				D1A000000000000000000042 /* DaylightInput */,
+				D1A000000000000000000043 /* DaylightAccount */,
+				D1A000000000000000000044 /* DaylightIdentity */,
+				D1A000000000000000000045 /* DaylightWire */,
 			);
 			productName = Daylight;
 			productReference = D1A000000000000000000006 /* Daylight.app */;
@@ -159,6 +177,9 @@
 			);
 			mainGroup = D1A000000000000000000002;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				D1A000000000000000000040 /* XCLocalSwiftPackageReference "../daylight-kit" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = D1A000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -461,6 +482,36 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		D1A000000000000000000040 /* XCLocalSwiftPackageReference "../daylight-kit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../daylight-kit";
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		D1A000000000000000000041 /* DaylightPairing */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DaylightPairing;
+		};
+		D1A000000000000000000042 /* DaylightInput */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DaylightInput;
+		};
+		D1A000000000000000000043 /* DaylightAccount */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DaylightAccount;
+		};
+		D1A000000000000000000044 /* DaylightIdentity */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DaylightIdentity;
+		};
+		D1A000000000000000000045 /* DaylightWire */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DaylightWire;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = D1A000000000000000000001 /* Project object */;
 }
