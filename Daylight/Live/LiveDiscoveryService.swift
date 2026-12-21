@@ -225,9 +225,11 @@ final class LiveDiscoveryService: DiscoveryService {
     }
 
     /// What answered at `place`. A Mac that proved its pairing has the
-    /// pairing it proved saved, so its name and address follow it.
+    /// pairing it proved saved, so its name and address follow it. If that
+    /// can't be saved, the Mac is still listed as it proved, and the next
+    /// check that finds it saves it.
     private func record(_ result: CheckedHost, at place: Place) -> Sighting {
-        if case .paired(let host) = result, pairing(host.hostID) != host { store.save(host) }
+        if case .paired(let host) = result, pairing(host.hostID) != host { try? store.save(host) }
         return Sighting(place: place, result: result)
     }
 

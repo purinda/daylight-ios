@@ -224,18 +224,35 @@ actor StandInChecks: HostChecking {
 /// This device's pairings, kept in memory for the live services' tests.
 @MainActor
 final class StandInPairings: PairedHostStore {
+    /// Why the store couldn't save or remove a pairing, as when the Keychain
+    /// refuses.
+    struct Refused: Error {}
+
     var pairedHosts: [PairedHost]
     /// Each pairing saved, in order.
     private(set) var saved: [PairedHost] = []
+    /// The host ID of each pairing removed, in order.
+    private(set) var removed: [UUID] = []
+    /// Whether saving fails, keeping the pairings as they are.
+    var refusesToSave = false
+    /// Whether removing fails, keeping the pairings as they are.
+    var refusesToRemove = false
 
     init(_ pairedHosts: [PairedHost]) {
         self.pairedHosts = pairedHosts
     }
 
-    func save(_ host: PairedHost) {
+    func save(_ host: PairedHost) throws {
+        guard !refusesToSave else { throw Refused() }
         saved.append(host)
         pairedHosts.removeAll { $0.hostID == host.hostID }
         pairedHosts.append(host)
+    }
+
+    func remove(_ id: UUID) throws {
+        guard !refusesToRemove else { throw Refused() }
+        removed.append(id)
+        pairedHosts.removeAll { $0.hostID == id }
     }
 }
 

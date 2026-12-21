@@ -472,10 +472,10 @@ struct LiveDiscoveryServiceTests {
         #expect(live.pairings.pairedHosts == [pairedStudio])
     }
 
-    @Test func doesNotTakeAPairingMadeBeforeACheckAsProofOfWhatAnswers() async {
+    @Test func doesNotTakeAPairingMadeBeforeACheckAsProofOfWhatAnswers() async throws {
         let live = LiveDiscovery()
         live.start()
-        live.pairings.save(pairedStudio)
+        try live.pairings.save(pairedStudio)
         live.service.pairingMade(pairedStudio)
         // Since then, what answers where Studio Mac paired claims to be it,
         // but can't prove it.
@@ -494,7 +494,7 @@ struct LiveDiscoveryServiceTests {
         try await live.reports.until(1)
 
         // Pairing saves the pairing it made at studio.local, then says so.
-        live.pairings.save(pairedStudio)
+        try live.pairings.save(pairedStudio)
         live.service.pairingMade(pairedStudio)
         #expect(live.reports.all == [.found([.studio(paired: false)]), .found([.studio(paired: true)])])
     }
@@ -507,7 +507,7 @@ struct LiveDiscoveryServiceTests {
         live.browser.find(studioService, at: "studio.local.")
         try await live.checks.until(.held("studio.local"))
 
-        live.pairings.save(pairedStudio)
+        try live.pairings.save(pairedStudio)
         live.service.pairingMade(pairedStudio)
         await live.checks.release("studio.local")
         try await live.reports.until(1)
@@ -523,7 +523,7 @@ struct LiveDiscoveryServiceTests {
 
         // The check proves the pairing that pairing again replaces.
         let pairedAgain = LiveDiscovery.pairing(with: studio, at: "studio.local", pairID: 9)
-        live.pairings.save(pairedAgain)
+        try live.pairings.save(pairedAgain)
         live.service.pairingMade(pairedAgain)
         await live.checks.release("studio.local")
         await live.roundEnds()
@@ -558,6 +558,18 @@ struct LiveDiscoveryServiceTests {
         #expect(live.pairings.saved.isEmpty)
         #expect(live.pairings.pairedHosts.isEmpty)
         #expect(live.reports.all == [.found([.studio(paired: false, name: "Studio")])])
+    }
+
+    @Test func listsAPairedMacAsItProvedItselfEvenIfItsPairingCantBeSaved() async {
+        let live = LiveDiscovery(pairings: [pairedStudio])
+        live.pairings.refusesToSave = true
+        // Studio Mac was renamed, so the check that proves it returns a
+        // pairing to save.
+        await live.checks.answer(at: "studio.local", with: StandInChecks.Host(id: studio.id, name: "Studio"))
+        live.start()
+        await live.roundEnds()
+        #expect(live.reports.all == [.found([.studio(paired: true, name: "Studio")])])
+        #expect(live.pairings.pairedHosts == [pairedStudio])
     }
 
     /// The Macs `update` lists, in any order, or nil if it doesn't list any.
