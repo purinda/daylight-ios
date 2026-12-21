@@ -31,9 +31,11 @@ struct DesktopView: View {
                                    openControls: { chrome.open(.controls) },
                                    disconnect: { model.disconnect() })
                         .padding(.top, 10)
+                        .clearOfWindowControls()
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 } else if isOpen, !chrome.isTyping {
                     ToolbarGrabber { chrome.showToolbar() }
+                        .clearOfWindowControls()
                 }
             }
         }
@@ -199,6 +201,20 @@ private struct ToolbarGrabber: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Show Controls"))
+    }
+}
+
+private extension View {
+    /// Centres a view across the top, clear of iPad's window controls,
+    /// which sit in a top corner of a window that doesn't fill the screen.
+    @ViewBuilder
+    func clearOfWindowControls() -> some View {
+        if #available(iOS 26, *) {
+            frame(maxWidth: .infinity)
+                .containerCornerOffset(.horizontal, sizeToFit: true)
+        } else {
+            frame(maxWidth: .infinity)
+        }
     }
 }
 
