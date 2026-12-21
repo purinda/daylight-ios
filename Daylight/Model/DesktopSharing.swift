@@ -68,6 +68,9 @@ enum SharingUpdate: Equatable, Sendable {
     /// Sharing couldn't be reached as it started, or on Try Again, though
     /// the desktop is still connected.
     case unreachable
+    /// Sharing stopped for the rest of the session, though the desktop
+    /// stays connected. Files still on their way are cancelled with it.
+    case stopped
 }
 
 /// What the open desktop shares with its Mac, for Clipboard & Files
@@ -87,6 +90,8 @@ final class DesktopSharing {
         /// Sharing couldn't be reached, though the desktop is still
         /// connected.
         case unreachable
+        /// Sharing stopped until the desktop connects again.
+        case stopped
     }
 
     private(set) var status = Status.checking
@@ -104,8 +109,8 @@ final class DesktopSharing {
         }
     }
 
-    /// What the Mac allows, or nil while it hasn't said or can't be
-    /// reached.
+    /// What the Mac allows, or nil while it hasn't said, can't be reached
+    /// or has stopped sharing.
     var permissions: SharingPermissions? {
         if case .allowed(let permissions) = status { permissions } else { nil }
     }
@@ -141,6 +146,11 @@ final class DesktopSharing {
             status = .allowed(permissions)
         case .unreachable:
             status = .unreachable
+        case .stopped:
+            status = .stopped
+            for index in transfers.indices {
+                if case .moving = transfers[index].state { transfers[index].state = .cancelled }
+            }
         case .transfer(let transfer):
             if let index = transfers.firstIndex(where: { $0.id == transfer.id }) {
                 transfers[index] = transfer

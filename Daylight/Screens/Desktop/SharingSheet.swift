@@ -5,8 +5,8 @@ import SwiftUI
 /// Paste to Mac, which uses the system paste button (A10), Send a File,
 /// which uses the document picker (A11), and the files on their way or
 /// arrived. Each card shows what the Mac allows and says what it doesn't.
-/// While the Mac hasn't said, allows nothing or can't be reached, a
-/// message takes the cards' place.
+/// While the Mac hasn't said, allows nothing or can't be reached, or once
+/// sharing has stopped, a message takes the cards' place.
 struct SharingSheet: View {
     /// Nil once the session has ended, as the sheet goes.
     let sharing: DesktopSharing?
@@ -57,6 +57,9 @@ struct SharingSheet: View {
                     Button("Try Again", action: sharing.retry)
                         .buttonStyle(.pill(.medium, .secondary, padding: nil))
                 }
+                earlierFiles(sharing)
+            case .stopped:
+                SharingMessage(Text("Sharing stopped. The desktop stays connected. Reconnect to share again."))
                 earlierFiles(sharing)
             case .allowed(let permissions):
                 summary(permissions)

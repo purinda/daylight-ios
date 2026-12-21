@@ -98,6 +98,9 @@ enum Scenario: String, CaseIterable, Sendable {
     /// Clipboard & Files with files that didn't arrive, which no board
     /// draws.
     case sharingTransferProblems
+    /// Clipboard & Files once sharing has stopped, with the Sharing
+    /// board's files, which no board draws.
+    case sharingStopped
 
     /// The scenario a debug build was launched with, as `-scenario name`,
     /// or `demo`.
@@ -138,7 +141,7 @@ enum Scenario: String, CaseIterable, Sendable {
         case .functionKeys:
             return AppNavigation(desktop: DesktopChrome(isTyping: true, keyRow: KeyRow(showsFunctionKeys: true)))
         case .sharing, .sharingChecking, .sharingOff, .sharingFromMac, .sharingToMac, .sharingUnreachable,
-             .sharingTransfers, .sharingTransferProblems:
+             .sharingTransfers, .sharingTransferProblems, .sharingStopped:
             return AppNavigation(desktop: DesktopChrome(sheet: .sharing, sleep: { _ in try await suspendUntilCancelled() }))
         case .settings, .settingsSignedIn:
             return AppNavigation(showsSettings: true)
@@ -328,6 +331,8 @@ enum Scenario: String, CaseIterable, Sendable {
             return Self.sharing([.permissions(.all)] + Self.otherTransfers.map(SharingUpdate.transfer))
         case .sharingTransferProblems:
             return Self.sharing([.permissions(.all)] + Self.transferProblems.map(SharingUpdate.transfer))
+        case .sharingStopped:
+            return Self.sharing([.permissions(.all), .transfer(Self.sending), .transfer(Self.received), .stopped])
         case .sessionEnded:
             return Setup(pairs: Self.bothPaired, start: { model, connections in
                 model.connect(to: studio.id)

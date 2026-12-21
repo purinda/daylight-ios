@@ -141,7 +141,7 @@ struct ScenarioTests {
 
     @Test func sharingStatesNoBoardDraws() async {
         for scenario in [Scenario.sharingChecking, .sharingOff, .sharingFromMac, .sharingToMac, .sharingUnreachable,
-                         .sharingTransfers, .sharingTransferProblems] {
+                         .sharingTransfers, .sharingTransferProblems, .sharingStopped] {
             #expect(scenario.makeNavigation().desktop.sheet == .sharing)
             #expect(await ready(scenario).connection == .connected(.studio))
         }
@@ -152,6 +152,7 @@ struct ScenarioTests {
         #expect(await ready(.sharingUnreachable).sharing?.status == .unreachable)
         #expect(await ready(.sharingTransfers).sharing?.transfers == Scenario.otherTransfers)
         #expect(await ready(.sharingTransferProblems).sharing?.transfers == Scenario.transferProblems)
+        #expect(await ready(.sharingStopped).sharing?.status == .stopped)
     }
 
     @Test func settingsBoardsOpenTheirPages() {

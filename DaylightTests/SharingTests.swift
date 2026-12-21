@@ -58,6 +58,23 @@ struct SharingTests {
         #expect(session.pastes.isEmpty && session.sentFiles.isEmpty)
     }
 
+    @Test func stoppingCancelsFilesOnTheirWayAndKeepsThoseThatArrived() async throws {
+        var arrived = FileTransfer(id: 2, name: "Screenshot 10.42.png", direction: .receiving, state: .done)
+        arrived.savedAt = URL(filePath: "/Fake/Received/Screenshot 10.42.png")
+        let (_, session, sharing) = try await openDesktop(sharing: [.permissions(.all), .transfer(sending), .transfer(arrived)])
+
+        session.report(.stopped)
+        var cancelled = sending
+        cancelled.state = .cancelled
+        #expect(sharing.status == .stopped && sharing.permissions == nil)
+        #expect(sharing.transfers == [cancelled, arrived])
+
+        sharing.pasteToMac("Hello")
+        sharing.sendFile(at: file)
+        sharing.retry()
+        #expect(session.pastes.isEmpty && session.sentFiles.isEmpty && session.sharingRetries == 0)
+    }
+
     @Test func pastesAndSendsOnlyWhatTheMacAllows() async throws {
         let (_, session, sharing) = try await openDesktop(sharing: [.permissions([.textFromMac, .filesFromMac])])
         sharing.pasteToMac("Hello")
