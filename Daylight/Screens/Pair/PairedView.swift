@@ -72,4 +72,4 @@ private struct PairedBadge: View {
     }
 }
 
-#Preview("Paired") { RootView(model: Scenario.pairDone.makeModel()) }
+#Preview("Pair, done") { RootView(model: Scenario.pairDone.makeModel()) }
