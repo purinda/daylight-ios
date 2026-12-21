@@ -88,10 +88,8 @@ struct PairingAlert: Equatable, Sendable {
             return String(localized: "Check that \(name) is still hosting and on the same Wi‑Fi as this \(device.rawValue), then try again.")
         case .unverified:
             return String(localized: "\(name) couldn’t be verified. Pair only on a network you trust, such as your home Wi‑Fi.")
-        // Pending approval: proposed wording, not yet in the design.
         case .busy:
             return String(localized: "\(name) is already pairing with another device. Try again in a moment.")
-        // Pending approval: proposed wording, not yet in the design.
         case .failed:
             return String(localized: "This \(device.rawValue) couldn’t finish pairing. Try again.")
         }

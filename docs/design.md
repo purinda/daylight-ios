@@ -124,6 +124,8 @@ pairing with no alert.
 | Wrong PIN entered on the Mac | Couldn't pair with Studio Mac | The PIN entered on Studio Mac didn't match. Try again for a new PIN. |
 | Mac stopped answering | Couldn't pair with Studio Mac | Check that Studio Mac is still hosting and on the same Wi-Fi as this iPhone, then try again. |
 | Mac couldn't be verified | Couldn't pair with Studio Mac | Studio Mac couldn't be verified. Pair only on a network you trust, such as your home Wi-Fi. |
+| Mac is pairing with another device | Couldn't pair with Studio Mac | Studio Mac is already pairing with another device. Try again in a moment. |
+| This device couldn't finish | Couldn't pair with Studio Mac | This iPhone couldn't finish pairing. Try again. |
 | Nothing answers at an entered address | No Mac Found at 192.168.1.20 | Check the address, and that Daylight is open on the Mac with Host This Mac turned on. |
 
 `DaylightPairing` reports each case as its own error. Where the protocol
@@ -151,13 +153,14 @@ can't tell two cases apart, they share one message instead of guessing.
 - Touch mode: tap where you want to click, touch and hold to right-click.
 - The keyboard button shows the system keyboard with a row of Esc, Tab,
   Control, Option, Command, arrow and function keys. Modifiers latch for
-  the next key.
+  the next key. fn swaps the arrows for F1 to F12.
 - Hardware keyboards, trackpads and mice work on iPhone and iPad. On iPad
   the pointer is captured while the desktop is in front, so it moves the
   Mac's pointer directly. iOS keeps a few shortcuts, such as Command-Tab
   and Command-Space, for itself.
 - A small toolbar holds Keyboard, Pointer mode, Clipboard & Files,
-  Touch Controls and Disconnect. It hides after a few seconds.
+  Touch Controls and Disconnect. It hides after a few seconds, leaving a
+  grabber that brings it back.
 
 ### 4.5 Clipboard and files
 
@@ -166,6 +169,37 @@ same four directions as the Mac. Text copied on the Mac is ready to paste
 on the device. Paste to Mac sends the device's text. Send a File opens the
 document picker. Transfers show progress and can be cancelled. When
 sharing is off, the sheet says so and explains where to change it.
+
+Without permissions to show, a message takes the cards' place. Files
+from earlier in the session stay under it, except while checking:
+
+| State | Message | Actions |
+|---|---|---|
+| The Mac hasn't said what it allows | Checking permissions with Studio Mac… | |
+| The Mac allows nothing | Sharing is off for this iPhone. Change access in Paired Devices on Studio Mac. | |
+| Sharing can't be reached | Couldn't reach sharing on Studio Mac. Check the connection and try again. Your desktop is still connected. | Try Again |
+| Sharing stopped | Sharing stopped. The desktop stays connected. Reconnect to share again. | |
+
+When the Mac allows only some directions, the sheet says "Studio Mac
+allows some sharing for this iPhone. Change access for this iPhone in
+Paired Devices on Studio Mac." Clipboard and Files each show if either of
+their directions is allowed, and say what isn't:
+
+| Not allowed | Message |
+|---|---|
+| Text from the Mac | Text you copy on Studio Mac stays on Studio Mac. |
+| Text to the Mac | Studio Mac doesn't accept text from this iPhone. |
+| Files to the Mac | Studio Mac doesn't accept files from this iPhone. If files from the Mac are allowed, "Files from Studio Mac are saved in Files." comes first. |
+
+A file in the list says how it is doing:
+
+| State | Sending | Receiving |
+|---|---|---|
+| On its way | Sending · 62% | Receiving · 62% |
+| Arrived | Sent to Studio Mac | Received · Saved in Files |
+| Failed | Couldn't send. Send it again. | Couldn't receive. Send it again from Studio Mac. |
+| Declined | Declined by Studio Mac | |
+| Cancelled | Cancelled | Cancelled |
 
 ### 4.6 Ending and recovery
 
@@ -218,6 +252,8 @@ The Mac app's Match Mac Display and Custom sizes, and its Sharpening
 setting, are left out on iPhone.
 
 Signing out keeps pairings, so Macs on the same Wi-Fi still work.
+While the account is being deleted, Sign Out and Delete Account are
+dimmed.
 
 Delete Account is required by App Review for apps that create accounts.
 It asks the user to confirm with Sign in with Apple, then deletes the

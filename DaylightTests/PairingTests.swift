@@ -321,7 +321,6 @@ struct PairingAlertTests {
             message: "Check that Studio Mac is still hosting and on the same Wi‑Fi as this iPhone, then try again."),
         Row(failure: .unverified,
             message: "Studio Mac couldn’t be verified. Pair only on a network you trust, such as your home Wi‑Fi."),
-        // Pending approval.
         Row(failure: .busy, message: "Studio Mac is already pairing with another device. Try again in a moment."),
         Row(failure: .failed, message: "This iPhone couldn’t finish pairing. Try again."),
     ]

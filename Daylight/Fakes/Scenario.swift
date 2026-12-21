@@ -54,7 +54,7 @@ enum Scenario: String, CaseIterable, Sendable {
     /// Delete Account's confirmation (DeleteAccount).
     case deleteAccount
     /// Settings while the account is being deleted, with Sign Out and
-    /// Delete Account dimmed. Pending approval: not on the boards.
+    /// Delete Account dimmed, which no board draws.
     case settingsDeleting
     /// Studio Mac's settings (MacDetail).
     case macDetail

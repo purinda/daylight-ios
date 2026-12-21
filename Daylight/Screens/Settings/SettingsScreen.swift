@@ -70,7 +70,6 @@ struct SettingsScreen: View {
                     SettingsRow { Text("Sign Out").foregroundStyle(Color(.link)) }
                 }
                 .buttonStyle(.settingsRow)
-                // Pending approval: proposed, not yet in the design.
                 .disabled(model.isDeletingAccount)
                 RowDivider()
                 Button {
@@ -82,7 +81,6 @@ struct SettingsScreen: View {
                     SettingsRow { Text("Delete Account…").foregroundStyle(Color(.warning)) }
                 }
                 .buttonStyle(.settingsRow)
-                // Pending approval: proposed, not yet in the design.
                 .disabled(model.isDeletingAccount)
             }
         case .signedOut, .expired:
