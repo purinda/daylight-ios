@@ -12,7 +12,7 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 struct DeviceKeychainStorageTests {
     @Test func keepsTheAppsRecordUnderItsOwnService() {
-        #expect(DeviceKeychainStorage().service == "app.daylight.ios.pairing")
+        #expect(DeviceKeychainStorage().service == "org.nerdstorm.daylight.ios.pairing")
     }
 
     @Test func keepsOneRecordUnderItsService() throws {
@@ -93,7 +93,7 @@ struct DeviceKeychainStorageTests {
     /// Runs `body` with storage under a service of its own, which it removes
     /// afterwards.
     private func withKeychain(_ body: (DeviceKeychainStorage) throws -> Void) throws {
-        let storage = DeviceKeychainStorage(service: "app.daylight.ios.tests.\(UUID().uuidString)")
+        let storage = DeviceKeychainStorage(service: "org.nerdstorm.daylight.ios.tests.\(UUID().uuidString)")
         defer {
             SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: storage.service] as CFDictionary)
         }

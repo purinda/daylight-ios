@@ -71,7 +71,7 @@ final class AppStart {
             model = try makeModel()
         } catch {
             // The error says what failed, and never what the record holds.
-            Logger(subsystem: "app.daylight.ios", category: "start")
+            Logger(subsystem: "org.nerdstorm.daylight.ios", category: "start")
                 .error("Can't start without the pairing record: \(String(describing: error), privacy: .public)")
         }
     }

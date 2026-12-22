@@ -8,7 +8,7 @@ import UIKit
 struct BundleTests {
     @Test func identifiesAsDaylightForIPhoneAndIPad() {
         let bundle = Bundle.main
-        #expect(bundle.bundleIdentifier == "app.daylight.ios")
+        #expect(bundle.bundleIdentifier == "org.nerdstorm.daylight.ios")
         #expect(bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "Daylight")
         #expect(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == "1.0")
         #expect(bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "1")

@@ -9,7 +9,7 @@ import Security
 struct DeviceKeychainStorage: DeviceIdentityStorage {
     /// The service the app's record is kept under. Tests keep theirs under
     /// services of their own.
-    static let appService = "app.daylight.ios.pairing"
+    static let appService = "org.nerdstorm.daylight.ios.pairing"
 
     let service: String
 
