@@ -25,8 +25,13 @@ struct PairFlow: View {
                         Text(alert.message)
                     }
             case .start(let mac), .couldNotStart(let mac):
-                PairStartView(mac: mac, device: model.device, onContinue: { model.continuePairing() },
-                              onCancel: close)
+                if model.isPairingAgain(with: mac) {
+                    PairAgainView(mac: mac, device: model.device, isOnAccount: model.isOnAccount(mac.id),
+                                  onContinue: { model.continuePairing() }, onCancel: close)
+                } else {
+                    PairStartView(mac: mac, device: model.device, onContinue: { model.continuePairing() },
+                                  onCancel: close)
+                }
             case .pin(let request), .failed(let request, _, _):
                 PairPINView(request: request, failedAt: step?.failedAt, nameOnMacs: model.nameOnMacs,
                             device: model.device, onCancel: close)

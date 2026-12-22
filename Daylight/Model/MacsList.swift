@@ -4,6 +4,9 @@ import Foundation
 struct Nearby: Equatable, Sendable {
     /// The Macs hosting on this network, as discovery last reported them.
     var macs: [NearbyMac] = []
+    /// The computers that say they're paired Macs without proving it, as of
+    /// the same report.
+    var unverified: [UnverifiedMac] = []
     /// Whether iOS denied Local Network access, so the app can't look.
     var localNetworkDenied = false
     /// Whether the app has looked for the whole search time, so an empty

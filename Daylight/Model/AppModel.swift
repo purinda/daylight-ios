@@ -222,11 +222,13 @@ final class AppModel {
         case .found(let macs):
             nearby.localNetworkDenied = false
             nearby.macs = macs
+            nearby.unverified = discovery.unverified
             // A check that found a paired Mac saved its name as it is now.
             pairs = pairing.pairedMacs
         case .localNetworkDenied:
             nearby.localNetworkDenied = true
             nearby.macs = []
+            nearby.unverified = []
         }
     }
 
@@ -323,6 +325,28 @@ final class AppModel {
     func startPairing(_ id: MacID) {
         guard pairingStep == nil, let mac = nearbyMac(id) else { return }
         pairingStep = .start(mac)
+    }
+
+    /// Pair Again on the row of a computer that says it's a paired Mac but
+    /// couldn't prove it. Pairing goes to that computer, under the name this
+    /// device knows the Mac by rather than the one the computer gives, and
+    /// the current pairing stays until the new one is made.
+    func pairAgain(_ id: MacID) {
+        guard pairingStep == nil, let known = pairedMac(id),
+              var mac = nearby.unverified.first(where: { $0.id == id })?.toPairAgain else { return }
+        mac.name = known.name
+        pairingStep = .start(mac)
+    }
+
+    /// Whether pairing with `mac` would replace a pairing this device has,
+    /// which Pair's first step explains.
+    func isPairingAgain(with mac: NearbyMac) -> Bool {
+        pairs.contains { $0.id == mac.id }
+    }
+
+    /// Whether the account's list, as last loaded, has the Mac.
+    func isOnAccount(_ id: MacID) -> Bool {
+        accountMac(id) != nil
     }
 
     /// Enter Address… on Macs, for a Mac that isn't listed.
@@ -481,7 +505,12 @@ final class AppModel {
             // discovery reports it from now on.
             if let index = nearby.macs.firstIndex(where: { $0.id == request.mac.id }) {
                 nearby.macs[index].isPaired = true
+            } else if nearby.unverified.contains(where: { $0.id == request.mac.id }) {
+                var proved = request.mac
+                proved.isPaired = true
+                nearby.macs.append(proved)
             }
+            nearby.unverified.removeAll { $0.id == request.mac.id }
             pairingStep = .paired(request.mac)
         }
     }

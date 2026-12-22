@@ -299,6 +299,29 @@ and makes a new key. If the record can't be removed, "Couldn't start again"
 says that nothing has changed, with Try Again and OK. A record that can be
 read is never removed this way.
 
+### 4.9 A Mac that can't be verified
+
+A computer on this network can say it's a paired Mac without proving it.
+The Mac may have removed this iPhone in Paired Devices, or it may be a
+different computer. The app can't tell which, so it blames neither, and it
+names the Mac as this iPhone knows it, never as the computer says.
+
+Pair Again opens Pair with a first step of its own:
+
+- "This computer says it's Studio Mac, but it couldn't be verified with
+  this iPhone's pairing."
+- "That can happen if this iPhone was removed from Paired Devices on Studio
+  Mac, or if this is a different computer. Pair again only if you know it's
+  Studio Mac."
+- The usual three steps.
+- "This iPhone keeps its current pairing until the new one is finished."
+- If Studio Mac is on the account, whose connections use the same pairing:
+  "If this turns out to be a different computer, you'll need to pair with
+  Studio Mac again to connect to it on your account."
+
+The PIN, the failures and the last step are as in section 4.2. The request
+goes to the computer that was chosen, even if another answers meanwhile.
+
 ## 5. Architecture
 
 ### 5.1 Repositories

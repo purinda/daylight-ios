@@ -61,6 +61,14 @@ final class FakeDiscoveryService: DiscoveryService {
         startChecks()
     }
 
+    /// The Macs Bonjour finds that claim a paired Mac's ID and can't prove
+    /// it, as those that removed this device can't.
+    var unverified: [UnverifiedMac] {
+        guard case .found(let macs) = current else { return [] }
+        return macs.map(checked).filter(claimsAPairedMac)
+            .map { UnverifiedMac(id: $0.id, name: $0.name, hostName: $0.hostName) }
+    }
+
     func stop() {
         checks?.cancel()
         update = nil
@@ -209,7 +217,7 @@ final class FakeDiscoveryService: DiscoveryService {
     /// What looking has found: what Bonjour finds, with the paired Macs
     /// found at their remembered addresses. A Mac found both ways is
     /// reported once, as it proved itself. A host that claims a paired
-    /// Mac's ID without proving it isn't reported at all.
+    /// Mac's ID without proving it is in `unverified` instead.
     private var latest: DiscoveryUpdate? {
         let remembered = foundAtRememberedAddresses
         switch current {

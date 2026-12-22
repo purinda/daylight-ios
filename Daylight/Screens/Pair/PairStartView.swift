@@ -9,25 +9,11 @@ struct PairStartView: View {
     let onCancel: () -> Void
 
     var body: some View {
-        Page {
-            NavigationRow(title: Text("Pair"), cancel: onCancel)
-        } content: {
-            macCard
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
+        PairFirstStep(title: Text("Pair"), mac: mac, onContinue: onContinue, onCancel: onCancel) {
             Text("Pairing lets this \(device.rawValue) connect to \(mac.name). You only need to do it once.")
                 .daylightFont(.body)
                 .foregroundStyle(Color(.text))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
-            NumberedSteps([
-                Text("Keep Daylight open on \(mac.name) with Host This Mac turned on."),
-                Text("Choose Continue to get a PIN."),
-                Text("Enter the PIN on \(mac.name), then choose Pair & Allow."),
-            ])
-            .padding(.horizontal, 16)
-            .padding(.top, 18)
+        } ending: {
             HStack(spacing: 8) {
                 SymbolIcon("checkmark.circle", size: 18, box: 20, relativeTo: .subheadline)
                 Text("Found \(mac.name) on this network.")
@@ -38,33 +24,7 @@ struct PairStartView: View {
             .padding(.horizontal, 20)
             .padding(.top, 18)
             .accessibilityElement(children: .combine)
-        } actions: {
-            VStack(spacing: 10) {
-                Button("Continue", action: onContinue)
-                    .buttonStyle(.pill(.large, padding: nil))
-                TrustedNetworkNote()
-            }
-            .padding(.horizontal, 16)
         }
-    }
-
-    private var macCard: some View {
-        HStack(spacing: 14) {
-            MacArtwork(cornerRadius: 12)
-                .frame(width: 72, height: 72)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(mac.name)
-                    .daylightFont(.cardTitle)
-                    .foregroundStyle(Color(.text))
-                Text(mac.hostName)
-                    .daylightFont(.subheadline)
-                    .foregroundStyle(Color(.detail))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-        }
-        .padding(12)
-        .card()
     }
 }
 

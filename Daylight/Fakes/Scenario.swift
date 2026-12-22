@@ -31,6 +31,10 @@ enum Scenario: String, CaseIterable, Sendable {
     case localNetworkOffSignedIn
     /// Pair's first step (PairStart).
     case pairStart
+    /// Pair Again's first step (4c-2).
+    case pairAgain
+    /// Pair Again's first step when Studio Mac is on the account too (4c-6).
+    case pairAgainOnAccount
     /// Pair's PIN (PairPIN).
     case pairPIN
     /// The PIN expired (PairFailed).
@@ -126,8 +130,9 @@ enum Scenario: String, CaseIterable, Sendable {
         let studio = SampleMacs.studioID
         switch self {
         case .demo, .firstRun, .looking, .macFound, .paired, .signedIn, .away, .expired, .accountUnavailable,
-             .noMacs, .localNetworkOff, .localNetworkOffSignedIn, .pairStart, .pairPIN, .pairFailed, .pairDone,
-             .enterAddress, .addressNotFound, .connecting, .connectError, .sessionEnded, .signInAgainFailed:
+             .noMacs, .localNetworkOff, .localNetworkOffSignedIn, .pairStart, .pairAgain, .pairAgainOnAccount,
+             .pairPIN, .pairFailed, .pairDone, .enterAddress, .addressNotFound, .connecting, .connectError,
+             .sessionEnded, .signInAgainFailed:
             return AppNavigation()
         case .desktop:
             // The toolbar stays, rather than hiding after a few seconds.
@@ -169,6 +174,7 @@ enum Scenario: String, CaseIterable, Sendable {
         let pairing = FakePairingService(setup.pairs, outcome: setup.pairing,
                                          pins: self == .demo ? SampleMacs.demoPINs : [SampleMacs.pin])
         pairing.cannotForget = setup.cannotForget
+        pairing.removedThisDevice = setup.removedThisDevice
         let discovery = FakeDiscoveryService(setup.nearby, macsAtAddresses: setup.macsAtAddresses, pairing: pairing)
         let account = FakeAccountService(signedIn: setup.signedIn, macs: setup.accountMacs)
         account.deleteWaits = setup.deletesAccount
@@ -211,6 +217,9 @@ enum Scenario: String, CaseIterable, Sendable {
         var pairing: FakePairingService.Outcome = .accept
         /// Whether pairings can't be removed.
         var cannotForget = false
+        /// The paired Macs that removed this device, so what answers as them
+        /// can't be verified.
+        var removedThisDevice: Set<MacID> = []
         var signedIn = false
         var accountMacs: AccountMacsUpdate?
         var connection: FakeConnectionService.Outcome = .connect
@@ -319,6 +328,13 @@ enum Scenario: String, CaseIterable, Sendable {
         case .pairStart:
             return Setup(search: Self.stillForADay, start: { model, _ in
                 model.startPairing(studio.id)
+                return nil
+            })
+        case .pairAgain, .pairAgainOnAccount:
+            let isOnAccount = self == .pairAgainOnAccount
+            return Setup(pairs: [SampleMacs.pairedStudio], removedThisDevice: [studio.id], signedIn: isOnAccount,
+                         accountMacs: isOnAccount ? .macs([SampleMacs.onAccount(studio)]) : nil, start: { model, _ in
+                model.pairAgain(studio.id)
                 return nil
             })
         case .pairPIN, .pairFailed, .pairDone:

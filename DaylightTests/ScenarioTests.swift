@@ -62,6 +62,13 @@ struct ScenarioTests {
     @Test func pairBoards() async {
         #expect(await ready(.pairStart).pairingStep == .start(studio))
 
+        let again = await ready(.pairAgain)
+        #expect(again.pairingStep == .start(studio) && again.isPairingAgain(with: studio))
+        #expect(!again.isOnAccount(studio.id))
+        let onAccount = await ready(.pairAgainOnAccount)
+        #expect(onAccount.pairingStep == .start(studio) && onAccount.isPairingAgain(with: studio))
+        #expect(onAccount.isOnAccount(studio.id))
+
         guard case .pin(let request) = await ready(.pairPIN).pairingStep else {
             Issue.record("Expected the PIN")
             return
