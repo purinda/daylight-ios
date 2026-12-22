@@ -9,18 +9,43 @@ import os
 import Testing
 @testable import Daylight
 
-/// A desktop's pictures that never come. It keeps count of who asked to
-/// be shown them.
+/// A desktop's pictures, which are the ones a test sends. It keeps count
+/// of who asked to be shown them.
 final class StandInPictures: DesktopPictures {
-    private let state = OSAllocatedUnfairLock(initialState: (shows: 0, stops: 0))
+    private struct State {
+        var shows = 0
+        var stops = 0
+        var show: (@Sendable (CVPixelBuffer) -> Void)?
+        var newest: CVPixelBuffer?
+    }
+
+    private let state = OSAllocatedUnfairLock(uncheckedState: State())
 
     /// How many times something asked to be shown the pictures.
-    var shows: Int { state.withLock(\.shows) }
+    var shows: Int { state.withLockUnchecked(\.shows) }
     /// How many times something asked not to be shown them any more.
-    var stops: Int { state.withLock(\.stops) }
+    var stops: Int { state.withLockUnchecked(\.stops) }
+    /// Whether something is being shown the pictures now.
+    var isShowing: Bool { state.withLockUnchecked { $0.show != nil } }
 
     func show(_ show: (@Sendable (CVPixelBuffer) -> Void)?) {
-        state.withLock { if show == nil { $0.stops += 1 } else { $0.shows += 1 } }
+        let newest = state.withLockUnchecked { state in
+            if show == nil { state.stops += 1 } else { state.shows += 1 }
+            state.show = show
+            return state.newest
+        }
+        // As the kit does: the newest picture at once, then each later one.
+        if let show, let newest { show(newest) }
+    }
+
+    /// A picture arrives: it is the newest from now on, and whatever is
+    /// being shown the pictures gets it.
+    func send(_ pixels: CVPixelBuffer) {
+        let show = state.withLockUnchecked { state in
+            state.newest = pixels
+            return state.show
+        }
+        show?(pixels)
     }
 }
 
