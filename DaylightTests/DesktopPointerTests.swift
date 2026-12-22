@@ -24,23 +24,26 @@ struct DesktopPointerTests {
 
     // MARK: Trackpad mode
 
-    @Test func aFingerMovesThePointerFromWhereItIs() {
+    @Test func aFingerMovesThePointerByAsMuchAsItMoves() {
         var pointer = Self.pointer(.trackpad)
         expect(pointer.touchBegan(1, at: point(700, 50), time: 0), sends: [])
         // Nothing until it has moved for certain.
         expect(pointer.touchMoved(1, to: point(706, 50), time: 0.1), sends: [])
         expect(pointer.touchMoved(1, to: point(711, 50), time: 0.2), sends: [])
-        // Then as far as the finger goes from there, wherever the finger is.
-        expect(pointer.touchMoved(1, to: point(731, 50), time: 0.7), sends: [.place(x: 0.525, y: 0.5)])
-        expect(pointer.touchMoved(1, to: point(731, 10), time: 1.2), sends: [.place(x: 0.525, y: 0.4)])
+        // Then as far as the finger goes from there, wherever the finger
+        // is. The middle comes first: the Mac counts from there.
+        expect(pointer.touchMoved(1, to: point(731, 50), time: 0.7), sends: [Self.middle, .move(right: 20, down: 0)])
+        expect(pointer.touchMoved(1, to: point(731, 10), time: 1.2), sends: [.move(right: 0, down: -40)])
+        // A finger that is told of again where it is sends nothing.
+        expect(pointer.touchMoved(1, to: point(731, 10), time: 1.25), sends: [])
         expect(pointer.touchEnded(1, time: 1.3), sends: [])
-        expect(pointer.place, is: PicturePlace(x: 0.525, y: 0.4))
+        #expect(pointer.placement == .trackpad)
         #expect(pointer.held == nil)
 
-        // The next stroke goes on from where the pointer was left.
+        // The next stroke goes on from wherever the Mac's pointer is.
         _ = pointer.touchBegan(2, at: point(100, 300), time: 5)
         _ = pointer.touchMoved(2, to: point(100, 320), time: 5.5)
-        expect(pointer.touchMoved(2, to: point(60, 320), time: 6), sends: [.place(x: 0.475, y: 0.4)])
+        expect(pointer.touchMoved(2, to: point(60, 325), time: 6), sends: [.move(right: -40, down: 5)])
         expect(pointer.touchEnded(2, time: 6.1), sends: [])
     }
 
@@ -57,20 +60,52 @@ struct DesktopPointerTests {
         _ = pointer.touchBegan(1, at: point(100, 200), time: 0)
         _ = pointer.touchMoved(1, to: point(120, 200), time: 0.01)
         // 30 points in a fiftieth of a second is 1500 a second.
-        expect(pointer.touchMoved(1, to: point(150, 200), time: 0.03), sends: [.place(x: 0.5 + 90.0 / 800, y: 0.5)])
+        expect(pointer.touchMoved(1, to: point(150, 200), time: 0.03), sends: [Self.middle, .move(right: 90, down: 0)])
         // Two touches told of at the same moment move it as a slow one.
-        expect(pointer.touchMoved(1, to: point(158, 200), time: 0.03), sends: [.place(x: 0.5 + 98.0 / 800, y: 0.5)])
+        expect(pointer.touchMoved(1, to: point(158, 204), time: 0.03), sends: [.move(right: 8, down: 4)])
     }
 
-    @Test func thePointerStopsAtTheEdgesOfThePicture() {
+    /// One number sets how far the Mac's pointer goes for a finger's
+    /// travel, to tune on a phone.
+    @Test func theTravelSetsHowFarThePointerGoes() {
+        var pointer = DesktopPointer(mode: .trackpad, viewport: DesktopViewport(picture: Self.picture, in: Self.space),
+                                     limits: DesktopPointer.Limits(travel: 2.5))
+        _ = pointer.touchBegan(1, at: point(100, 200), time: 0)
+        _ = pointer.touchMoved(1, to: point(120, 200), time: 1)
+        expect(pointer.touchMoved(1, to: point(140, 190), time: 2), sends: [Self.middle, .move(right: 50, down: -25)])
+        // And a quick stroke across an iPhone crosses a desktop 1920
+        // points wide as it comes.
+        var usual = Self.pointer(.trackpad)
+        _ = usual.touchBegan(1, at: point(20, 200), time: 0)
+        _ = usual.touchMoved(1, to: point(40, 200), time: 0.01)
+        var travelled = 0.0
+        for step in 1...40 {
+            // 20 points every hundredth of a second, for 800 points.
+            for input in usual.touchMoved(1, to: point(40 + CGFloat(step) * 20, 200), time: 0.01 + Double(step) * 0.01) {
+                if case .move(let right, _) = input { travelled += right }
+            }
+        }
+        #expect(travelled >= 1920)
+    }
+
+    /// The Mac stops its pointer at the edge of its display, and still
+    /// takes a click there. The phone doesn't know where that edge is, so
+    /// it sends every move and never a place of its own.
+    @Test func aSwipePastTheEdgeAndThenATapStillClicks() {
         var pointer = Self.pointer(.trackpad)
         _ = pointer.touchBegan(1, at: point(100, 100), time: 0)
         _ = pointer.touchMoved(1, to: point(120, 100), time: 1)
-        expect(pointer.touchMoved(1, to: point(720, 600), time: 30), sends: [.place(x: 1, y: 1)])
-        // And says nothing more while it is held there.
-        expect(pointer.touchMoved(1, to: point(780, 700), time: 31), sends: [])
-        expect(pointer.touchMoved(1, to: point(380, 700), time: 40), sends: [.place(x: 0.5, y: 1)])
-        expect(pointer.touchMoved(1, to: point(-800, -900), time: 41), sends: [.place(x: 0, y: 0)])
+        expect(pointer.touchMoved(1, to: point(5120, 100), time: 61), sends: [Self.middle, .move(right: 5000, down: 0)])
+        expect(pointer.touchMoved(1, to: point(9120, 4100), time: 201), sends: [.move(right: 4000, down: 4000)])
+        expect(pointer.touchEnded(1, time: 202), sends: [])
+
+        _ = pointer.touchBegan(2, at: point(790, 390), time: 203)
+        expect(pointer.touchEnded(2, time: 203.1), sends: Self.click)
+        _ = pointer.touchBegan(3, at: point(700, 300), time: 210)
+        _ = pointer.touchBegan(4, at: point(780, 300), time: 210)
+        expect(pointer.touchEnded(3, time: 210.1), sends: Self.rightClick)
+        expect(pointer.touchEnded(4, time: 210.1), sends: [])
+        #expect(pointer.placement == .trackpad)
     }
 
     @Test func aTapClicksWhereThePointerIs() {
@@ -78,8 +113,13 @@ struct DesktopPointerTests {
         _ = pointer.touchBegan(1, at: point(20, 380), time: 0)
         // A finger rolls a little as it taps.
         expect(pointer.touchMoved(1, to: point(26, 384), time: 0.05), sends: [])
+        // The first thing sent is the middle, or the Mac would take no
+        // click.
         expect(pointer.touchEnded(1, time: 0.1), sends: [Self.middle] + Self.click)
         #expect(pointer.held == nil)
+        // After that a tap is only a click, wherever the finger is.
+        _ = pointer.touchBegan(2, at: point(600, 100), time: 5)
+        expect(pointer.touchEnded(2, time: 5.1), sends: Self.click)
     }
 
     @Test func aFingerThatRestsAndLiftsDoesNothing() {
@@ -87,6 +127,7 @@ struct DesktopPointerTests {
         _ = pointer.touchBegan(1, at: point(20, 380), time: 0)
         #expect(pointer.deadline == nil)
         expect(pointer.touchEnded(1, time: 0.5), sends: [])
+        #expect(pointer.placement == .unknown)
         // Nor does the next touch go on from it.
         _ = pointer.touchBegan(2, at: point(20, 380), time: 0.6)
         #expect(pointer.deadline == nil)
@@ -114,8 +155,8 @@ struct DesktopPointerTests {
         _ = pointer.touchBegan(1, at: point(300, 100), time: 0)
         _ = pointer.touchBegan(2, at: point(380, 100), time: 0.02)
         expect(pointer.touchesMoved([1: point(300, 108), 2: point(380, 108)], time: 0.05), sends: [])
-        // Once they have moved for certain, the Mac is told where the
-        // pointer is, and then how far they go from there.
+        // Once they have moved for certain the Mac scrolls by how far they
+        // go from there. The middle comes first, as nothing was sent yet.
         expect(pointer.touchesMoved([1: point(300, 122), 2: point(380, 122)], time: 0.1), sends: [Self.middle])
         expect(pointer.touchesMoved([1: point(290, 102), 2: point(370, 102)], time: 0.2),
                sends: [.scroll(right: -10, down: -20)])
@@ -127,7 +168,13 @@ struct DesktopPointerTests {
         // The one left doesn't move the pointer.
         expect(pointer.touchMoved(2, to: point(100, 300), time: 0.6), sends: [])
         expect(pointer.touchEnded(2, time: 0.7), sends: [])
-        expect(pointer.place, is: PicturePlace(x: 0.5, y: 0.5))
+
+        // The next scroll sends no place of its own.
+        _ = pointer.touchBegan(3, at: point(300, 100), time: 2)
+        _ = pointer.touchBegan(4, at: point(380, 100), time: 2)
+        expect(pointer.touchesMoved([3: point(300, 120), 4: point(380, 120)], time: 2.1), sends: [])
+        expect(pointer.touchesMoved([3: point(300, 150), 4: point(380, 150)], time: 2.2),
+               sends: [.scroll(right: 0, down: 30)])
     }
 
     /// Fingers one above the other close on each other for a moment if
@@ -152,19 +199,19 @@ struct DesktopPointerTests {
         // The button goes down once the finger has stayed a moment.
         #expect(pointer.deadline == 0.4)
         expect(pointer.timePassed(0.39), sends: [])
-        expect(pointer.timePassed(0.4), sends: [Self.middle, .button(.primary, pressed: true)])
+        expect(pointer.timePassed(0.4), sends: [.button(.primary, pressed: true)])
         #expect(pointer.held == .primary)
         #expect(pointer.deadline == nil)
         expect(pointer.timePassed(5), sends: [])
         // Then move.
         expect(pointer.touchMoved(2, to: point(120, 98), time: 6), sends: [])
-        expect(pointer.touchMoved(2, to: point(160, 138), time: 7), sends: [.place(x: 0.55, y: 0.6)])
+        expect(pointer.touchMoved(2, to: point(160, 138), time: 7), sends: [.move(right: 40, down: 40)])
         expect(pointer.touchEnded(2, time: 8), sends: [.button(.primary, pressed: false)])
         #expect(pointer.held == nil)
         // A tap after a drag is one click, not the second of two.
         _ = pointer.touchBegan(3, at: point(100, 100), time: 8.1)
         #expect(pointer.deadline == nil)
-        expect(pointer.touchEnded(3, time: 8.2), sends: [.place(x: 0.55, y: 0.6)] + Self.click)
+        expect(pointer.touchEnded(3, time: 8.2), sends: Self.click)
     }
 
     @Test func aDoubleTapThatMovesAtOnceDragsFromThere() {
@@ -173,9 +220,8 @@ struct DesktopPointerTests {
         _ = pointer.touchEnded(1, time: 0.1)
         _ = pointer.touchBegan(2, at: point(100, 100), time: 0.2)
         // It moves before the button would have gone down.
-        expect(pointer.touchMoved(2, to: point(100, 115), time: 0.25),
-               sends: [Self.middle, .button(.primary, pressed: true)])
-        expect(pointer.touchMoved(2, to: point(100, 135), time: 1.25), sends: [.place(x: 0.5, y: 0.55)])
+        expect(pointer.touchMoved(2, to: point(100, 115), time: 0.25), sends: [.button(.primary, pressed: true)])
+        expect(pointer.touchMoved(2, to: point(100, 135), time: 1.25), sends: [.move(right: 0, down: 20)])
         expect(pointer.touchEnded(2, time: 2), sends: [.button(.primary, pressed: false)])
     }
 
@@ -188,11 +234,11 @@ struct DesktopPointerTests {
             sent += pointer.touchEnded(tap, time: time + 0.08)
         }
         // The Mac counts clicks close together as a double or triple click.
-        expect(sent, sends: [Self.middle] + Self.click + [Self.middle] + Self.click + [Self.middle] + Self.click)
+        expect(sent, sends: [Self.middle] + Self.click + Self.click + Self.click)
         #expect(pointer.held == nil)
         // A second tap that stays a while still clicks once, and lets go.
         _ = pointer.touchBegan(7, at: point(100, 100), time: 0.6)
-        expect(pointer.touchEnded(7, time: 0.9), sends: [Self.middle] + Self.click)
+        expect(pointer.touchEnded(7, time: 0.9), sends: Self.click)
     }
 
     /// A tap and then a tap with two fingers is a click and a right-click,
@@ -204,102 +250,79 @@ struct DesktopPointerTests {
         expect(pointer.touchBegan(2, at: point(100, 100), time: 0.2), sends: [])
         expect(pointer.touchBegan(3, at: point(180, 100), time: 0.26), sends: [])
         #expect(pointer.deadline == nil)
-        expect(pointer.touchEnded(2, time: 0.33), sends: [Self.middle] + Self.rightClick)
+        expect(pointer.touchEnded(2, time: 0.33), sends: Self.rightClick)
         expect(pointer.touchEnded(3, time: 0.35), sends: [])
     }
 
-    @Test func aPinchEnlargesTheViewAboutThePointerAndTheViewFollowsIt() {
+    /// A pinched view would have to follow the pointer, and the phone
+    /// can't yet tell where the Mac's pointer is.
+    @Test func aPinchDoesNothingYet() {
         var pointer = Self.pointer(.trackpad)
-        // The pointer goes up and to the left.
-        _ = pointer.touchBegan(1, at: point(400, 200), time: 0)
-        _ = pointer.touchMoved(1, to: point(380, 200), time: 1)
-        expect(pointer.touchMoved(1, to: point(180, 100), time: 9), sends: [.place(x: 0.25, y: 0.25)])
-        _ = pointer.touchEnded(1, time: 10)
-
-        // Two fingers part, far from it.
-        _ = pointer.touchBegan(2, at: point(500, 300), time: 11)
-        _ = pointer.touchBegan(3, at: point(600, 300), time: 11)
-        expect(pointer.touchMoved(3, to: point(620, 300), time: 11.1), sends: [])
-        expect(pointer.touchMoved(3, to: point(740, 300), time: 11.2), sends: [])
-        expectNear(pointer.viewport.zoom, 2)
-        // What was under the pointer is still under it.
-        expect(pointer.viewport.point(of: pointer.place), is: point(200, 100))
-        expect(pointer.viewport.frame, is: CGRect(x: -200, y: -100, width: 1600, height: 800))
-        _ = pointer.touchEnded(2, time: 12)
-        _ = pointer.touchEnded(3, time: 12)
-
-        // The pointer goes right, out of what shows, and the view follows:
-        // a stroke goes half as far on a view twice as large.
-        _ = pointer.touchBegan(4, at: point(100, 100), time: 13)
-        _ = pointer.touchMoved(4, to: point(120, 100), time: 14)
-        expect(pointer.touchMoved(4, to: point(1080, 100), time: 40), sends: [.place(x: 0.85, y: 0.25)])
-        // 48 points from the right edge, where it stopped following.
-        expect(pointer.viewport.point(of: pointer.place), is: point(752, 100))
-        _ = pointer.touchEnded(4, time: 41)
-
-        // Pinching back shows the whole desktop.
-        _ = pointer.touchBegan(5, at: point(200, 300), time: 50)
-        _ = pointer.touchBegan(6, at: point(600, 300), time: 50)
-        _ = pointer.touchMoved(6, to: point(580, 300), time: 50.1)
-        _ = pointer.touchMoved(6, to: point(210, 300), time: 50.2)
+        _ = pointer.touchBegan(1, at: point(300, 200), time: 0)
+        _ = pointer.touchBegan(2, at: point(400, 200), time: 0)
+        expect(pointer.touchesMoved([1: point(280, 200), 2: point(420, 200)], time: 0.1), sends: [])
+        expect(pointer.touchesMoved([1: point(100, 200), 2: point(600, 200)], time: 0.2), sends: [])
+        // Nor does it scroll or right-click once it is a pinch.
+        expect(pointer.touchesMoved([1: point(100, 300), 2: point(600, 300)], time: 0.3), sends: [])
+        expect(pointer.touchEnded(1, time: 0.35), sends: [])
+        expect(pointer.touchEnded(2, time: 0.35), sends: [])
         #expect(pointer.viewport.showsAll)
-        #expect(pointer.viewport.frame == CGRect(x: 0, y: 0, width: 800, height: 400))
+        #expect(pointer.placement == .unknown)
     }
 
-    /// The Mac doesn't say where its pointer is, so the phone says where.
-    @Test func thePointerGoesToTheMiddleWhenTheDesktopOpensInTrackpadMode() {
-        var pointer = Self.pointer(.trackpad)
-        #expect(!pointer.isPlaced)
-        expect(pointer.opened(), sends: [Self.middle])
-        #expect(pointer.isPlaced)
-        // Only once.
-        expect(pointer.opened(), sends: [])
-
-        // Touch mode puts the pointer where a finger is, and not before.
-        var touch = Self.pointer(.touch)
-        expect(touch.opened(), sends: [])
-        #expect(!touch.isPlaced)
-        // Trackpad mode then starts where the pointer is.
-        expect(touch.switchMode(to: .trackpad), sends: [Self.middle])
-        expect(touch.switchMode(to: .touch), sends: [])
-        _ = touch.touchBegan(1, at: point(200, 300), time: 0)
-        expect(touch.touchEnded(1, time: 0.1), sends: [.place(x: 0.25, y: 0.75)] + Self.click)
-        expect(touch.switchMode(to: .trackpad), sends: [])
-        _ = touch.touchBegan(2, at: point(600, 100), time: 1)
-        expect(touch.touchEnded(2, time: 1.1), sends: [.place(x: 0.25, y: 0.75)] + Self.click)
+    /// Nothing on the Mac moves until someone touches the screen.
+    @Test(arguments: PointerMode.allCases)
+    func nothingIsSentUntilAFingerDoesSomething(_ mode: PointerMode) {
+        var pointer = Self.pointer(mode)
+        pointer.resize(to: CGSize(width: 400, height: 800))
+        expect(pointer.timePassed(100), sends: [])
+        expect(pointer.letGo(), sends: [])
+        expect(pointer.touchesCancelled(), sends: [])
+        expect(pointer.switchMode(to: mode == .trackpad ? .touch : .trackpad), sends: [])
+        expect(pointer.switchMode(to: mode), sends: [])
+        #expect(pointer.placement == .unknown)
+        #expect(pointer.held == nil)
     }
 
-    @Test func aPinchedViewStillShowsThePointerWhenTheSpaceChanges() throws {
+    /// A finger in Touch mode may have put the pointer on the black beside
+    /// the Mac's display in its picture, where the Mac takes no click.
+    @Test func trackpadModeStartsFromTheMiddleAgainOnceTouchModeHasPutThePointerSomewhere() {
         var pointer = Self.pointer(.trackpad)
-        _ = pointer.touchBegan(1, at: point(400, 200), time: 0)
-        _ = pointer.touchMoved(1, to: point(420, 200), time: 1)
-        expect(pointer.touchMoved(1, to: point(740, 360), time: 9), sends: [.place(x: 0.9, y: 0.9)])
-        _ = pointer.touchEnded(1, time: 10)
-        _ = pointer.touchBegan(2, at: point(300, 200), time: 11)
-        _ = pointer.touchBegan(3, at: point(400, 200), time: 11)
-        _ = pointer.touchMoved(3, to: point(420, 200), time: 11.1)
-        _ = pointer.touchMoved(3, to: point(660, 200), time: 11.2)
+        _ = pointer.touchBegan(1, at: point(100, 100), time: 0)
+        expect(pointer.touchEnded(1, time: 0.1), sends: [Self.middle] + Self.click)
+
+        // Touch mode and back, with no touch between: nothing has moved it.
+        expect(pointer.switchMode(to: .touch), sends: [])
+        expect(pointer.switchMode(to: .trackpad), sends: [])
+        _ = pointer.touchBegan(2, at: point(100, 100), time: 1)
+        expect(pointer.touchEnded(2, time: 1.1), sends: Self.click)
+
+        _ = pointer.switchMode(to: .touch)
+        _ = pointer.touchBegan(3, at: point(200, 300), time: 2)
+        expect(pointer.touchEnded(3, time: 2.1), sends: [.place(x: 0.25, y: 0.75)] + Self.click)
+        #expect(pointer.placement == .placed(PicturePlace(x: 0.25, y: 0.75)))
+        // Changing mode moves nothing by itself.
+        expect(pointer.switchMode(to: .trackpad), sends: [])
+        _ = pointer.touchBegan(4, at: point(100, 100), time: 3)
+        _ = pointer.touchMoved(4, to: point(120, 100), time: 4)
+        expect(pointer.touchMoved(4, to: point(150, 100), time: 5), sends: [Self.middle, .move(right: 30, down: 0)])
+        #expect(pointer.placement == .trackpad)
+    }
+
+    /// The device turns, a window is resized or the keyboard comes up: a
+    /// pinched view keeps what was in its middle, as far as the picture's
+    /// edges allow.
+    @Test func aPinchedViewSettlesWhenTheSpaceChanges() {
+        var pointer = Self.pointer(.touch)
+        _ = pointer.touchBegan(1, at: point(300, 200), time: 0)
+        _ = pointer.touchBegan(2, at: point(400, 200), time: 0)
+        _ = pointer.touchMoved(2, to: point(420, 200), time: 0.1)
+        _ = pointer.touchMoved(2, to: point(660, 200), time: 0.2)
         expectNear(pointer.viewport.zoom, 3)
-        _ = pointer.touchEnded(2, time: 12)
-        _ = pointer.touchEnded(3, time: 12)
-
-        // The keyboard comes up, the device turns, a window is made narrow.
-        for space in [CGSize(width: 800, height: 150), CGSize(width: 400, height: 800), CGSize(width: 320, height: 300)] {
-            pointer.resize(to: space)
-            let shown = try #require(pointer.viewport.point(of: pointer.place))
-            #expect((0...space.width).contains(shown.x) && (0...space.height).contains(shown.y), "\(space)")
-        }
-        // Touch mode has no pointer to keep in sight: the view only keeps
-        // what was in its middle, as far as the picture's edges allow.
-        var touch = Self.pointer(.touch)
-        _ = touch.touchBegan(1, at: point(300, 200), time: 0)
-        _ = touch.touchBegan(2, at: point(400, 200), time: 0)
-        _ = touch.touchMoved(2, to: point(420, 200), time: 0.1)
-        _ = touch.touchMoved(2, to: point(660, 200), time: 0.2)
-        var settled = touch.viewport
+        var settled = pointer.viewport
         settled.resize(to: CGSize(width: 800, height: 150))
-        touch.resize(to: CGSize(width: 800, height: 150))
-        #expect(touch.viewport == settled)
+        pointer.resize(to: CGSize(width: 800, height: 150))
+        #expect(pointer.viewport == settled)
     }
 
     // MARK: Touch mode
@@ -309,7 +332,7 @@ struct DesktopPointerTests {
         _ = pointer.touchBegan(1, at: point(200, 300), time: 0)
         expect(pointer.touchMoved(1, to: point(204, 296), time: 0.05), sends: [])
         expect(pointer.touchEnded(1, time: 0.1), sends: [.place(x: 0.25, y: 0.75)] + Self.click)
-        expect(pointer.place, is: PicturePlace(x: 0.25, y: 0.75))
+        #expect(pointer.placement == .placed(PicturePlace(x: 0.25, y: 0.75)))
         // Taps soon after one another click where each lands.
         _ = pointer.touchBegan(2, at: point(600, 100), time: 0.2)
         #expect(pointer.deadline == 0.7)
@@ -362,7 +385,7 @@ struct DesktopPointerTests {
         _ = beside.touchBegan(2, at: point(640, 20), time: 0)
         expect(beside.touchesMoved([1: point(560, 300), 2: point(640, 300)], time: 0.1), sends: [])
         expect(beside.touchesMoved([1: point(560, 400), 2: point(640, 400)], time: 0.2), sends: [])
-        #expect(!beside.isPlaced)
+        #expect(beside.placement == .unknown)
     }
 
     @Test func aTouchThatHoldsDragsWhenItMoves() {
@@ -402,7 +425,7 @@ struct DesktopPointerTests {
         expect(pointer.timePassed(2), sends: [])
         expect(pointer.touchMoved(1, to: point(200, 100), time: 3), sends: [])
         expect(pointer.touchEnded(1, time: 4), sends: [])
-        #expect(!pointer.isPlaced)
+        #expect(pointer.placement == .unknown)
     }
 
     @Test func aPinchEnlargesTheViewUnderTheFingersAndPinchingBackShowsTheWholeDesktop() {
@@ -421,7 +444,7 @@ struct DesktopPointerTests {
         _ = pointer.touchEnded(1, time: 0.4)
         _ = pointer.touchEnded(2, time: 0.4)
         // None of that moved the Mac's pointer.
-        #expect(!pointer.isPlaced)
+        #expect(pointer.placement == .unknown)
 
         // A tap now clicks what shows under it.
         _ = pointer.touchBegan(3, at: point(300, 150), time: 1)
@@ -456,14 +479,13 @@ struct DesktopPointerTests {
         return pointer
     }
 
-    /// A tap of finger 5 clicks where the pointer was left: nothing of the
-    /// touches before is remembered.
+    /// A tap of finger 5 in the middle of the picture clicks as a first
+    /// tap would: nothing of the touches before is remembered.
     private func expectStartsAfresh(_ pointer: inout DesktopPointer,
                                     sourceLocation: SourceLocation = #_sourceLocation) {
-        let place = pointer.place
-        _ = pointer.touchBegan(5, at: pointer.viewport.point(of: place) ?? .zero, time: 10)
-        expect(pointer.touchEnded(5, time: 10.1), sends: [.place(x: place.x, y: place.y)] + Self.click,
-               sourceLocation: sourceLocation)
+        let first: [PointerInput] = pointer.mode == .trackpad && pointer.placement == .trackpad ? [] : [Self.middle]
+        _ = pointer.touchBegan(5, at: point(400, 200), time: 10)
+        expect(pointer.touchEnded(5, time: 10.1), sends: first + Self.click, sourceLocation: sourceLocation)
     }
 
     @Test(arguments: PointerMode.allCases)
@@ -550,9 +572,13 @@ struct DesktopPointerTests {
             var pointer = Self.pointer(mode, in: CGSize(width: 800, height: 600))
             var down: Set<Int> = []
             var pressed: PointerButton?
+            var isPlaced = false
             var time = 0.0
             func check(_ sent: [PointerInput], _ comment: Comment) {
                 for input in sent {
+                    // The Mac takes nothing until it has been told a place.
+                    if case .place = input { isPlaced = true }
+                    #expect(isPlaced, comment)
                     guard case .button(let button, let isPressed) = input else { continue }
                     if isPressed {
                         #expect(pressed == nil, comment)

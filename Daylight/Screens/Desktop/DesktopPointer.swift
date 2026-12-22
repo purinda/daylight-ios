@@ -6,10 +6,9 @@ import Foundation
 /// 4.4).
 ///
 /// In Trackpad mode the screen is a trackpad: where a finger is means
-/// nothing, only how it moves. The Mac doesn't say where its pointer is, so
-/// this keeps the pointer's place itself and sends the Mac there. That is
-/// how a pinched view can follow the pointer, and why a click is always
-/// somewhere in sight. In Touch mode a finger acts where it is.
+/// nothing, only how it moves. The Mac moves its own pointer by what the
+/// finger sends, stops it at the edges of its display, and clicks and
+/// scrolls wherever it then is. In Touch mode a finger acts where it is.
 ///
 /// It is told of every touch and of the time, and gives back what to send
 /// the Mac, in order. It never leaves a button down: one goes up when its
@@ -31,9 +30,22 @@ struct DesktopPointer: Sendable {
         var press: TimeInterval = 0.15
         /// How far two fingers part or close before they pinch.
         var pinch: CGFloat = 12
-        /// How near the edge of the space the pointer comes before a
-        /// pinched view follows it.
-        var margin: CGFloat = 48
+        /// How many of the Mac's points its pointer moves for each point a
+        /// slow finger moves in Trackpad mode. A quick finger moves it up
+        /// to three times as far (`gain`), so a quick stroke across an
+        /// iPhone, some 870 points, crosses a desktop 1920 points wide.
+        var travel = 1.0
+    }
+
+    /// What the Mac has been told of where its pointer is.
+    enum Placement: Equatable, Sendable {
+        /// Nothing yet.
+        case unknown
+        /// Trackpad mode started it in the middle of the Mac's display,
+        /// and has moved it from there since.
+        case trackpad
+        /// A finger in Touch mode put it at this place in the picture.
+        case placed(PicturePlace)
     }
 
     private struct Touch: Sendable {
@@ -63,10 +75,8 @@ struct DesktopPointer: Sendable {
     private(set) var mode: PointerMode
     /// Where the picture is.
     private(set) var viewport: DesktopViewport
-    /// The place of the Mac's pointer in its picture, as this last put it.
-    private(set) var place = PicturePlace(x: 0.5, y: 0.5)
-    /// Whether the Mac has been told that place.
-    private(set) var isPlaced = false
+    /// What the Mac has been told of where its pointer is.
+    private(set) var placement = Placement.unknown
     /// The button that is down on the Mac.
     private(set) var held: PointerButton?
     private var gesture = Gesture.none
@@ -83,25 +93,17 @@ struct DesktopPointer: Sendable {
 
     // MARK: The desktop
 
-    /// The desktop has opened. In Trackpad mode the Mac's pointer goes
-    /// where this has it, so that the two agree from the first touch.
-    mutating func opened() -> [PointerInput] {
-        guard mode == .trackpad, !isPlaced else { return [] }
-        return [put(at: place)]
-    }
-
-    /// The pointer mode changed. Whatever is held is let go of.
+    /// The pointer mode changed. Whatever is held is let go of. Nothing on
+    /// the Mac moves until a finger next does something.
     mutating func switchMode(to mode: PointerMode) -> [PointerInput] {
         guard mode != self.mode else { return [] }
         self.mode = mode
-        return letGo() + opened()
+        return letGo()
     }
 
-    /// The space that shows the desktop has another size. A pinched view
-    /// still shows the pointer in Trackpad mode.
+    /// The space that shows the desktop has another size.
     mutating func resize(to space: CGSize) {
         viewport.resize(to: space)
-        if mode == .trackpad { viewport.bringIntoSight(place, margin: limits.margin) }
     }
 
     // MARK: Touches
@@ -157,7 +159,7 @@ struct DesktopPointer: Sendable {
                 gesture = .spent
                 break
             }
-            if followsTap, held == nil { sent += press(.primary, at: place) }
+            if followsTap, held == nil { sent += press(.primary, at: point) ?? [] }
             // The pointer goes on from here, not from where the finger came down.
             touch.last = point
             touch.lastTime = time
@@ -177,12 +179,11 @@ struct DesktopPointer: Sendable {
             } else if travelled > limits.slop {
                 // What is under the pointer scrolls, so in Touch mode the
                 // pointer goes under the fingers first.
-                let target = mode == .trackpad ? place : viewport.place(at: Self.middle(first.start, second.start))
-                guard let target else {
+                guard let aimed = aim(at: Self.middle(first.start, second.start)) else {
                     gesture = .spent
                     break
                 }
-                sent.append(put(at: target))
+                sent += aimed
                 gesture = .scrolling(first, second)
             } else {
                 gesture = .two(first, second)
@@ -224,7 +225,7 @@ struct DesktopPointer: Sendable {
             if held != nil {
                 sent += release()
             } else if followsTap || wasQuick {
-                sent += click(.primary, at: mode == .trackpad ? place : viewport.place(at: touch.start))
+                sent += click(.primary, at: touch.start)
             }
             lastTap = mode == .trackpad && wasQuick ? time : nil
             gesture = .none
@@ -233,8 +234,7 @@ struct DesktopPointer: Sendable {
             gesture = .none
         case .two(let first, let second) where first.id == id || second.id == id:
             if time - min(first.began, second.began) < limits.hold {
-                let middle = Self.middle(first.start, second.start)
-                sent += click(.secondary, at: mode == .trackpad ? place : viewport.place(at: middle))
+                sent += click(.secondary, at: Self.middle(first.start, second.start))
             }
             gesture = down.isEmpty ? .none : .spent
         case .scrolling, .pinching, .spent:
@@ -277,19 +277,14 @@ struct DesktopPointer: Sendable {
     /// The time is `time`.
     mutating func timePassed(_ time: TimeInterval) -> [PointerInput] {
         guard let deadline, time >= deadline, case .resting(let touch, _) = gesture else { return [] }
-        switch mode {
-        case .trackpad:
-            // Double-tap and hold: the button goes down where the pointer is.
-            return press(.primary, at: place)
-        case .touch:
-            // Touch and hold: the button goes down under the finger.
-            guard let target = viewport.place(at: touch.last) else {
-                gesture = .spent
-                return []
-            }
-            gesture = .moving(touch)
-            return press(.primary, at: target)
+        // Double-tap and hold in Trackpad mode, touch and hold in Touch
+        // mode: the button goes down.
+        guard let pressed = press(.primary, at: touch.last) else {
+            gesture = .spent
+            return []
         }
+        if mode == .touch { gesture = .moving(touch) }
+        return pressed
     }
 
     // MARK: What the gestures do
@@ -298,49 +293,65 @@ struct DesktopPointer: Sendable {
     private mutating func move(from touch: Touch, to point: CGPoint, time: TimeInterval) -> [PointerInput] {
         switch mode {
         case .trackpad:
-            guard let size = viewport.frame?.size else { return [] }
             let delta = CGVector(dx: point.x - touch.last.x, dy: point.y - touch.last.y)
             let elapsed = time - touch.lastTime
             let speed = elapsed > 0 ? Double(hypot(delta.dx, delta.dy)) / elapsed : 0
-            let gain = Self.gain(atSpeed: speed)
-            let target = PicturePlace(x: min(max(place.x + delta.dx * gain / size.width, 0), 1),
-                                      y: min(max(place.y + delta.dy * gain / size.height, 0), 1))
-            guard target != place else { return [] }
-            return [put(at: target)]
+            let scale = limits.travel * Self.gain(atSpeed: speed)
+            guard delta.dx != 0 || delta.dy != 0 else { return [] }
+            return start() + [.move(right: delta.dx * scale, down: delta.dy * scale)]
         case .touch:
             // The pointer stops at the picture's edge while it drags.
-            guard let target = viewport.nearestPlace(to: point), target != place else { return [] }
+            guard let target = viewport.nearestPlace(to: point), placement != .placed(target) else { return [] }
             return [put(at: target)]
         }
     }
 
     /// Two fingers closed or parted, and their middle moved.
     private mutating func pinch(by scale: CGFloat, from before: CGPoint, to after: CGPoint) {
-        switch mode {
-        case .trackpad:
-            // Where the fingers are means nothing: the view grows about the
-            // pointer, and keeps it in sight.
-            viewport.pinch(by: scale, about: viewport.point(of: place) ?? after)
-            viewport.bringIntoSight(place, margin: limits.margin)
-        case .touch:
-            viewport.pinch(by: scale, about: before, shift: CGVector(dx: after.x - before.x, dy: after.y - before.y))
-        }
+        // In Trackpad mode a pinched view has to follow the pointer, and
+        // for that the phone must know how large the Mac's display is in
+        // points, which the Mac doesn't yet say. Until it does, a pinch in
+        // Trackpad mode does nothing.
+        guard mode == .touch else { return }
+        viewport.pinch(by: scale, about: before, shift: CGVector(dx: after.x - before.x, dy: after.y - before.y))
     }
 
-    /// Puts the Mac's pointer at `target`, and keeps it in sight in
-    /// Trackpad mode, where no finger shows where it is.
+    /// What Trackpad mode sends before anything else: the middle of the
+    /// desktop. The Mac counts the pointer's moves from the middle of its
+    /// display, and takes no click or scroll until it has been told a
+    /// place. The same again once a finger in Touch mode has put the
+    /// pointer somewhere else, which may be on the black beside the Mac's
+    /// display in its picture, where the Mac takes no click either.
+    private mutating func start() -> [PointerInput] {
+        guard placement != .trackpad else { return [] }
+        placement = .trackpad
+        return [.place(x: 0.5, y: 0.5)]
+    }
+
+    /// Puts the Mac's pointer at `target`.
     private mutating func put(at target: PicturePlace) -> PointerInput {
-        place = target
-        isPlaced = true
-        if mode == .trackpad { viewport.bringIntoSight(target, margin: limits.margin) }
+        placement = .placed(target)
         return .place(x: target.x, y: target.y)
     }
 
-    /// Presses `button` at `target`. The Mac is told where first, so that
-    /// the press is where this has the pointer whatever else has moved it.
-    private mutating func press(_ button: PointerButton, at target: PicturePlace) -> [PointerInput] {
+    /// Has the Mac's pointer where a press or a scroll at `point` belongs:
+    /// wherever it is in Trackpad mode, and under `point` in Touch mode.
+    /// Nil where there is no picture to act on.
+    private mutating func aim(at point: CGPoint) -> [PointerInput]? {
+        switch mode {
+        case .trackpad:
+            return start()
+        case .touch:
+            return viewport.place(at: point).map { [put(at: $0)] }
+        }
+    }
+
+    /// Presses `button` for a finger at `point`, or does nothing and gives
+    /// nil where there is no picture to press.
+    private mutating func press(_ button: PointerButton, at point: CGPoint) -> [PointerInput]? {
+        guard let aimed = aim(at: point) else { return nil }
         held = button
-        return [put(at: target), .button(button, pressed: true)]
+        return aimed + [.button(button, pressed: true)]
     }
 
     /// Lets go of the button that is down, if one is.
@@ -350,17 +361,17 @@ struct DesktopPointer: Sendable {
         return [.button(button, pressed: false)]
     }
 
-    /// Clicks `button` at `target`, or does nothing where there is no
-    /// picture to click.
-    private mutating func click(_ button: PointerButton, at target: PicturePlace?) -> [PointerInput] {
-        guard let target else { return [] }
-        return [put(at: target), .button(button, pressed: true), .button(button, pressed: false)]
+    /// Clicks `button` for a finger at `point`, or does nothing where
+    /// there is no picture to click.
+    private mutating func click(_ button: PointerButton, at point: CGPoint) -> [PointerInput] {
+        guard let aimed = aim(at: point) else { return [] }
+        return aimed + [.button(button, pressed: true), .button(button, pressed: false)]
     }
 
-    /// How many times as far as the finger the pointer goes in Trackpad
-    /// mode, for a finger moving at `speed` points a second: as far as the
-    /// finger while it is slow, for fine work, and up to three times as far
-    /// when it is quick, to cross the desktop in one stroke.
+    /// How many times as far the pointer goes in Trackpad mode for a
+    /// finger moving at `speed` points a second: once while it is slow, for
+    /// fine work, and up to three times when it is quick, to cross the
+    /// desktop in one stroke.
     static func gain(atSpeed speed: Double) -> Double {
         let slow = 150.0, quick = 1500.0, most = 3.0
         guard speed.isFinite, speed > slow else { return 1 }

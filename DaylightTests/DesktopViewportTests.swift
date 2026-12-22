@@ -134,6 +134,21 @@ struct DesktopViewportTests {
         }
     }
 
+    @Test func aPinchEnlargesOnlyAsFarAsItIsAllowed() {
+        var twice = DesktopViewport(picture: picture, in: CGSize(width: 800, height: 450), mostZoom: 2)
+        twice.pinch(by: 3, about: CGPoint(x: 400, y: 225))
+        #expect(twice.zoom == 2)
+        // A viewport that never zooms stays whole, whatever is pinched.
+        for most in [1, 0.5, -3, CGFloat.nan, -CGFloat.infinity] {
+            var whole = DesktopViewport(picture: picture, in: CGSize(width: 800, height: 450), mostZoom: most)
+            #expect(whole.mostZoom == 1)
+            whole.pinch(by: 3, about: CGPoint(x: 100, y: 100), shift: CGVector(dx: 50, dy: 50))
+            #expect(whole.showsAll)
+            expectNear(whole.frame, CGRect(x: 0, y: 0, width: 800, height: 450))
+        }
+        #expect(DesktopViewport(picture: picture, in: .zero).mostZoom == 4)
+    }
+
     @Test func aPinchThatMovesCarriesThePictureWithIt() throws {
         var viewport = DesktopViewport(picture: picture, in: CGSize(width: 800, height: 450))
         viewport.pinch(by: 2, about: CGPoint(x: 400, y: 225))
