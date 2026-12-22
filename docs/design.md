@@ -161,7 +161,9 @@ can't tell two cases apart, they share one message instead of guessing.
 - Trackpad mode (default): one finger moves the pointer, tap clicks, a
   two-finger tap right-clicks, a two-finger drag scrolls, double-tap and
   hold then drag selects or moves, and pinch zooms the local view.
-- Touch mode: tap where you want to click, touch and hold to right-click.
+- Touch mode: tap where you want to click, a two-finger tap right-clicks, a
+  two-finger drag scrolls, touch and hold then move drags, and pinch zooms
+  the local view. Pinch back to see the whole desktop.
 - The keyboard button shows the system keyboard with a row of Esc, Tab,
   Control, Option, Shift, Command, arrow and function keys. Modifiers latch
   for the next key. fn swaps the arrows for F1 to F12. Keys are 48 points
