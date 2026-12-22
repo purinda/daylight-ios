@@ -17,9 +17,16 @@ struct DesktopView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// The touches on the Mac's picture, and how far they have pinched it.
     @State private var pointing = DesktopPointing()
+    /// The on-screen keyboard and one joined to this device.
+    @State private var keys = DesktopKeys()
 
     private var isOpen: Bool {
         if case .connected = model.connection { true } else { false }
+    }
+
+    /// Whether the desktop is open with no sheet or alert over it.
+    private var isInFront: Bool {
+        isOpen && chrome.sheet == nil && !chrome.isSheetUp && model.accountAlert == nil
     }
 
     var body: some View {
@@ -64,14 +71,18 @@ struct DesktopView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black)
         .background {
+            HardwareKeyboard(keys: keys, isReading: isInFront && !chrome.isTyping)
+                .frame(width: 1, height: 1)
+                .accessibilityHidden(true)
             DesktopKeyboard(isTyping: chrome.isTyping,
+                            keys: keys,
                             row: KeyRowView(row: chrome.keyRow,
-                                            press: { model.send(chrome.press($0)) },
+                                            press: { keys.type(chrome.press($0)) },
                                             toggle: { chrome.toggle($0) },
                                             toggleFunctionKeys: { chrome.toggleFunctionKeys() },
                                             hideKeyboard: { chrome.stopTyping() }),
-                            type: { model.send(chrome.type($0)) },
-                            deleteBackward: { model.send(chrome.press(.delete)) },
+                            type: { keys.type(chrome.type($0)) },
+                            deleteBackward: { keys.type(chrome.press(.delete)) },
                             keyboardGone: { chrome.stopTyping() })
                 .frame(width: 1, height: 1)
                 .accessibilityHidden(true)
@@ -92,10 +103,14 @@ struct DesktopView: View {
             orientation.holdLandscape()
             if isOpen { chrome.opened() } else { chrome.close() }
             pointing.send = { [model] in model.send($0) }
+            keys.send = { [model] in model.send($0) }
+            keys.takeLatched = { [chrome] in chrome.takeLatched() }
+            keys.isInFront = isInFront
         }
         .onDisappear {
             chrome.desktopGone()
             pointing.close()
+            keys.isInFront = false
             orientation.release()
         }
         .onChange(of: isOpen) { _, isOpen in
@@ -104,13 +119,18 @@ struct DesktopView: View {
                 pointing.close()
             }
         }
-        // Nothing stays held on the Mac under a sheet, or once the app has
-        // left the front.
-        .onChange(of: chrome.sheet) { _, sheet in
-            if sheet != nil { pointing.letGo() }
+        // Nothing stays held on the Mac under a sheet or an alert, or once
+        // the app has left the front: Command-Tab goes to iOS, and with it
+        // the moment Command comes up.
+        .onChange(of: isInFront) { _, isInFront in
+            keys.isInFront = isInFront
+            if !isInFront { pointing.letGo() }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { pointing.letGo() }
+            if phase != .active {
+                pointing.letGo()
+                keys.letGo()
+            }
         }
         // A toolbar that hides is hard to find with VoiceOver or Switch
         // Control, so it stays while either runs.

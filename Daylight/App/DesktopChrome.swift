@@ -121,6 +121,13 @@ final class DesktopChrome {
         keyRow.type(text)
     }
 
+    /// The key row's latched modifiers, for a key on a keyboard joined to
+    /// this device. They then let go.
+    func takeLatched() -> KeyModifiers {
+        // The row is drawn again only if something in it changes.
+        keyRow.latched.isEmpty ? [] : keyRow.takeLatched()
+    }
+
     /// The session has ended: the toolbar, the sheet and the keyboard
     /// close, so the alert that says why can show once the sheet has gone.
     func close() {

@@ -13,17 +13,6 @@ struct DesktopTouchSurfaceTests {
         var inputs: [PointerInput] = []
     }
 
-    /// Remembers what the desktop screen asked of the device's
-    /// orientation, and turns nothing. The real lock turns the simulator,
-    /// and with it the windows other suites have open.
-    private final class StandInOrientation: OrientationHolding {
-        enum Ask { case holdLandscape, release }
-        private(set) var asks: [Ask] = []
-
-        func holdLandscape() { asks.append(.holdLandscape) }
-        func release() { asks.append(.release) }
-    }
-
     private static let middle = PointerInput.place(x: 0.5, y: 0.5)
     private static let click: [PointerInput] = [.button(.primary, pressed: true), .button(.primary, pressed: false)]
 
@@ -138,28 +127,6 @@ struct DesktopTouchSurfaceTests {
     }
 
     // MARK: The desktop screen
-
-    /// Studio Mac's desktop open on the screen, in a window 800 by 400
-    /// points unless told otherwise, and the session it sends to. The sample picture is 16:9, so
-    /// it is 711 points wide in the middle of the window.
-    private func desktop(pointerMode: PointerMode = .trackpad, pictures: StandInPictures? = nil,
-                         orientation: StandInOrientation = StandInOrientation(),
-                         size: CGSize = CGSize(width: 800, height: 400))
-        async throws -> (UIWindow, Harness, DesktopChrome, FakeDesktopSession) {
-        let harness = Harness(nearby: .found([SampleMacs.studio]), pairs: [SampleMacs.pairedStudio],
-                              pointerMode: pointerMode)
-        harness.connections.desktopPictures = pictures
-        harness.model.becameActive()
-        harness.model.connect(to: SampleMacs.studio.id)
-        await harness.model.connectTask?.value
-        let session = try #require(harness.connections.session)
-        let chrome = DesktopChrome(sleep: { _ in try await suspendUntilCancelled() })
-        // Nothing slides or fades, so that what shows is what is meant to.
-        let screen = DesktopView(model: harness.model, chrome: chrome, orientation: orientation)
-            .transaction { $0.disablesAnimations = true }
-        let (window, _) = try window(showing: screen, size: size)
-        return (window, harness, chrome, session)
-    }
 
     /// On iPhone the desktop holds landscape while it is on screen (A3).
     @Test func theDesktopScreenHoldsLandscapeWhileItIsOpenAndReleasesItWhenItGoes() async throws {

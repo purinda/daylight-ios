@@ -2,9 +2,11 @@ import SwiftUI
 import UIKit
 
 /// Brings up this device's keyboard while the desktop is typing, with the
-/// key row above it, and passes on what it types (section 4.4).
+/// key row above it, and passes on what it types (section 4.4). A keyboard
+/// joined to this device goes to `keys` meanwhile.
 struct DesktopKeyboard<Row: View>: UIViewRepresentable {
     let isTyping: Bool
+    let keys: DesktopKeys
     let row: Row
     let type: (String) -> Void
     let deleteBackward: () -> Void
@@ -17,6 +19,7 @@ struct DesktopKeyboard<Row: View>: UIViewRepresentable {
     }
 
     func updateUIView(_ view: KeyInputView, context: Context) {
+        view.keys = keys
         view.typed = type
         view.deleted = deleteBackward
         view.keyboardGone = keyboardGone
@@ -32,17 +35,13 @@ struct DesktopKeyboard<Row: View>: UIViewRepresentable {
 /// An invisible view that takes the keyboard's typing while it is first
 /// responder, with the key row as the keyboard's accessory, matching the
 /// keyboard in either appearance.
-final class KeyInputView: UIView, UIKeyInput {
+final class KeyInputView: KeyReadingView, UIKeyInput {
     var typed: (String) -> Void = { _ in }
     var deleted: () -> Void = {}
     var keyboardGone: () -> Void = {}
     var row: AnyView {
         get { rowHost.rootView }
         set { rowHost.rootView = newValue }
-    }
-    /// Whether the keyboard should be up.
-    var wantsKeyboard = false {
-        didSet { updateFirstResponder() }
     }
 
     private let rowHost: UIHostingController<AnyView>
@@ -73,7 +72,6 @@ final class KeyInputView: UIView, UIKeyInput {
         fatalError("KeyInputView is made in code")
     }
 
-    override var canBecomeFirstResponder: Bool { true }
     override var inputAccessoryView: UIView? { accessory }
 
     // The keyboard types for a Mac, so iOS leaves the text as typed.
@@ -96,28 +94,8 @@ final class KeyInputView: UIView, UIKeyInput {
         deleted()
     }
 
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        updateFirstResponder()
-    }
-
-    override func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
-        if resigned, wantsKeyboard { reportKeyboardGone() }
-        return resigned
-    }
-
-    private func updateFirstResponder() {
-        guard window != nil else { return }
-        if wantsKeyboard, !isFirstResponder {
-            if !becomeFirstResponder() { reportKeyboardGone() }
-        } else if !wantsKeyboard, isFirstResponder {
-            _ = resignFirstResponder()
-        }
-    }
-
-    /// After the update under way, which can't change what it shows.
-    private func reportKeyboardGone() {
+    /// Told after the update under way, which can't change what it shows.
+    override func keyboardLost() {
         Task { @MainActor [weak self] in
             self?.keyboardGone()
         }

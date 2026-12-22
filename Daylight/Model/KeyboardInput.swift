@@ -64,6 +64,13 @@ struct KeyRow: Equatable, Sendable {
         showsFunctionKeys.toggle()
     }
 
+    /// The latched modifiers, for a key on a keyboard joined to this device.
+    /// They then let go, as after a key from the row.
+    mutating func takeLatched() -> KeyModifiers {
+        defer { latched = [] }
+        return latched
+    }
+
     /// A key from the row, or Delete from the keyboard, pressed with the
     /// latched modifiers, which then let go.
     mutating func press(_ key: MacKey) -> KeyboardInput {
