@@ -23,6 +23,14 @@ enum Scenario: String, CaseIterable, Sendable {
     case expired
     /// The account's list can't be loaded (MacsOffline).
     case accountUnavailable
+    /// A computer that says it's Studio Mac but can't be verified (4c-1).
+    case notVerified
+    /// The same while Studio Mac is online on the account (4c-3).
+    case notVerifiedOnline
+    /// The same while Studio Mac is on the account, but not online (4c-4).
+    case notVerifiedNotOnline
+    /// The same while the account's list can't be loaded (4c-5).
+    case notVerifiedAccountUnavailable
     /// No Macs found (MacsEmpty).
     case noMacs
     /// Local Network off, signed out (LocalDenied).
@@ -130,9 +138,10 @@ enum Scenario: String, CaseIterable, Sendable {
         let studio = SampleMacs.studioID
         switch self {
         case .demo, .firstRun, .looking, .macFound, .paired, .signedIn, .away, .expired, .accountUnavailable,
-             .noMacs, .localNetworkOff, .localNetworkOffSignedIn, .pairStart, .pairAgain, .pairAgainOnAccount,
-             .pairPIN, .pairFailed, .pairDone, .enterAddress, .addressNotFound, .connecting, .connectError,
-             .sessionEnded, .signInAgainFailed:
+             .notVerified, .notVerifiedOnline, .notVerifiedNotOnline, .notVerifiedAccountUnavailable, .noMacs,
+             .localNetworkOff, .localNetworkOffSignedIn, .pairStart, .pairAgain, .pairAgainOnAccount, .pairPIN,
+             .pairFailed, .pairDone, .enterAddress, .addressNotFound, .connecting, .connectError, .sessionEnded,
+             .signInAgainFailed:
             return AppNavigation()
         case .desktop:
             // The toolbar stays, rather than hiding after a few seconds.
@@ -270,6 +279,14 @@ enum Scenario: String, CaseIterable, Sendable {
         })
     }
 
+    /// Studio Mac paired, and a computer on this network that says it's
+    /// Studio Mac but can't be verified, signed in if the account reports
+    /// anything.
+    private static func notVerified(_ accountMacs: AccountMacsUpdate? = nil) -> Setup {
+        Setup(pairs: [SampleMacs.pairedStudio], removedThisDevice: [SampleMacs.studioID], signedIn: accountMacs != nil,
+              accountMacs: accountMacs)
+    }
+
     private var setup: Setup {
         let studio = SampleMacs.studio
         switch self {
@@ -317,6 +334,14 @@ enum Scenario: String, CaseIterable, Sendable {
             return Setup(pairs: Self.bothPaired, signedIn: true, accountMacs: .expired)
         case .accountUnavailable:
             return Setup(pairs: Self.bothPaired, signedIn: true, accountMacs: .unavailable)
+        case .notVerified:
+            return Self.notVerified()
+        case .notVerifiedOnline:
+            return Self.notVerified(.macs([SampleMacs.onAccount(studio)]))
+        case .notVerifiedNotOnline:
+            return Self.notVerified(.macs([SampleMacs.onAccount(studio, online: false)]))
+        case .notVerifiedAccountUnavailable:
+            return Self.notVerified(.unavailable)
         case .noMacs:
             return Setup(nearby: .found([]))
         case .localNetworkOff:
@@ -331,12 +356,12 @@ enum Scenario: String, CaseIterable, Sendable {
                 return nil
             })
         case .pairAgain, .pairAgainOnAccount:
-            let isOnAccount = self == .pairAgainOnAccount
-            return Setup(pairs: [SampleMacs.pairedStudio], removedThisDevice: [studio.id], signedIn: isOnAccount,
-                         accountMacs: isOnAccount ? .macs([SampleMacs.onAccount(studio)]) : nil, start: { model, _ in
+            var setup = Self.notVerified(self == .pairAgainOnAccount ? .macs([SampleMacs.onAccount(studio)]) : nil)
+            setup.start = { model, _ in
                 model.pairAgain(studio.id)
                 return nil
-            })
+            }
+            return setup
         case .pairPIN, .pairFailed, .pairDone:
             let outcome: FakePairingService.Outcome = switch self {
             case .pairPIN: .wait

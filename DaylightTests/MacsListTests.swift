@@ -36,9 +36,10 @@ struct MacsListTests {
         #expect(!macs.isEmpty)
     }
 
-    @Test func listsAMacThatDoesNotProveItsPairingAsOneToPairWith() {
-        // A host that claims Studio Mac's ID without proving it, as a Mac
-        // that removed this device does. The pairing is listed apart.
+    @Test func listsAMacReportedWithoutItsPairingAsOneToPairWith() {
+        // Discovery reports a computer that claims Studio Mac's ID without
+        // proving it apart from the Macs. If it's among them anyway, it's
+        // one to pair with, and the pairing is listed apart.
         let claimant = SampleMacs.studio
         let macs = list(nearby: Nearby(macs: [claimant], searchedLongEnough: true), pairs: [pairedStudio])
         #expect(macs.network == .macs([.studio(.notPaired(hostName: "studio.local"))]))
@@ -172,6 +173,122 @@ struct MacsListTests {
         #expect(ready.isLarge(.studio(.online)))
         #expect(!ready.isLarge(.air(.notOnThisNetwork)))
     }
+
+    // MARK: Computers that couldn't be verified
+
+    /// A computer that says it's `mac` but couldn't prove it, under a name
+    /// of its own.
+    private func claim(_ mac: NearbyMac) -> UnverifiedMac {
+        UnverifiedMac(id: mac.id, name: "Another Name", hostName: "another.local")
+    }
+
+    @Test func listsAComputerThatCouldNotBeVerifiedInPlaceOfItsPairedMac() {
+        // Signed out (4c-1): one row, by the name this device knows, and no
+        // second row under Other Paired Macs.
+        let macs = list(nearby: Nearby(unverified: [claim(studio)], searchedLongEnough: true),
+                        pairs: [pairedStudio, pairedAir])
+        #expect(macs.network == .macs([.studio(.notVerified(isOnlineOnAccount: false))]))
+        #expect(macs.otherPaired == [.air(.notOnThisNetwork)])
+        #expect(macs.unverifiedNote == nil)
+        #expect(!macs.isLarge(.studio(.notVerified(isOnlineOnAccount: false))))
+        #expect(!macs.suggestsEnterAddress && !macs.isEmpty && !macs.isLookingOnly)
+        // It needn't wait for the search to end.
+        #expect(list(nearby: Nearby(unverified: [claim(studio)]), pairs: [pairedStudio]).network == macs.network)
+
+        // The same when Studio Mac isn't on the account.
+        let notThere = list(nearby: Nearby(unverified: [claim(studio)], searchedLongEnough: true),
+                            pairs: [pairedStudio, pairedAir], account: .signedIn,
+                            accountMacs: .loaded([SampleMacs.onAccount(air)]))
+        #expect(notThere.network == macs.network && notThere.unverifiedNote == nil)
+    }
+
+    /// Anyone can claim a Mac's ID, so it changes nothing on the account
+    /// (4c-3 to 4c-5).
+    @Test(arguments: [
+        (AccountStatus.signedIn, AccountMacs.loaded([SampleMacs.onAccount(SampleMacs.studio)])),
+        (.signedIn, .loaded([SampleMacs.onAccount(SampleMacs.studio, online: false)])),
+        (.signedIn, .loaded([SampleMacs.onAccount(SampleMacs.studio), SampleMacs.onAccount(SampleMacs.air, online: false)])),
+        (.signedIn, .loading), (.signedIn, .unavailable(retrying: false)), (.expired, .loading), (.signedOut, .loading),
+    ])
+    func aComputerThatCouldNotBeVerifiedNeverChangesTheAccount(_ status: AccountStatus, _ accountMacs: AccountMacs) {
+        let without = list(nearby: searched, pairs: [pairedStudio, pairedAir], account: status, accountMacs: accountMacs)
+        let with = list(nearby: Nearby(unverified: [claim(studio)], searchedLongEnough: true),
+                        pairs: [pairedStudio, pairedAir], account: status, accountMacs: accountMacs)
+        #expect(with.account == without.account)
+        if case .macs(let cards, _) = with.account {
+            #expect(cards.map(with.isLarge) == cards.map(without.isLarge))
+            #expect(cards.map(with.isLarge) == cards.map { $0.status == .online })
+        }
+    }
+
+    @Test func pairAgainStandsBackOnlyWhileTheMacIsOnlineOnTheAccount() {
+        let nearby = Nearby(unverified: [claim(studio)], searchedLongEnough: true)
+        let online = list(nearby: nearby, pairs: [pairedStudio], account: .signedIn,
+                          accountMacs: .loaded([SampleMacs.onAccount(studio)]))
+        #expect(online.network == .macs([.studio(.notVerified(isOnlineOnAccount: true))]))
+        #expect(online.unverifiedNote == .one(name: "Studio Mac"))
+
+        let notOnline = list(nearby: nearby, pairs: [pairedStudio], account: .signedIn,
+                             accountMacs: .loaded([SampleMacs.onAccount(studio, online: false)]))
+        #expect(notOnline.network == .macs([.studio(.notVerified(isOnlineOnAccount: false))]))
+        #expect(notOnline.unverifiedNote == .one(name: "Studio Mac"))
+
+        // The list isn't known, so nothing says Studio Mac is on it.
+        for (status, accountMacs) in [(AccountStatus.signedIn, AccountMacs.unavailable(retrying: false)),
+                                      (.signedIn, .loading), (.expired, .loading)] {
+            let unknown = list(nearby: nearby, pairs: [pairedStudio], account: status, accountMacs: accountMacs)
+            #expect(unknown.network == notOnline.network && unknown.unverifiedNote == nil)
+        }
+    }
+
+    @Test func saysOnceThatSeveralComputersCouldNotBeVerified() {
+        let nearby = Nearby(unverified: [claim(studio), claim(air)], searchedLongEnough: true)
+        let macs = list(nearby: nearby, pairs: [pairedStudio, pairedAir], account: .signedIn,
+                        accountMacs: .loaded([SampleMacs.onAccount(studio)]))
+        #expect(macs.network == .macs([.air(.notVerified(isOnlineOnAccount: false)),
+                                       .studio(.notVerified(isOnlineOnAccount: true))]))
+        #expect(macs.unverifiedNote == .several)
+        #expect(list(nearby: nearby, pairs: [pairedStudio, pairedAir]).unverifiedNote == nil)
+    }
+
+    /// The row, its line and the account's row all name the same Mac.
+    @Test func namesAComputerThatCouldNotBeVerifiedAsTheAccountDoes() {
+        let renamed = AccountMac(id: studio.id, name: "Studio", isOnline: false)
+        let macs = list(nearby: Nearby(unverified: [claim(studio)]), pairs: [pairedStudio], account: .signedIn,
+                        accountMacs: .loaded([renamed]))
+        #expect(macs.network == .macs([MacCard(id: studio.id, name: "Studio",
+                                               status: .notVerified(isOnlineOnAccount: false))]))
+        #expect(macs.unverifiedNote == .one(name: "Studio"))
+    }
+
+    @Test func listsComputersThatCouldNotBeVerifiedAfterTheMacs() {
+        // MacBook Air is verified here, so it's large, and the account's
+        // Studio Mac is a row, as it is with nothing else on this network.
+        let home = list(nearby: Nearby(macs: [air], unverified: [claim(studio)]), pairs: [pairedStudio, pairedAir],
+                        account: .signedIn, accountMacs: .loaded([SampleMacs.onAccount(studio)]))
+        #expect(home.network == .macs([.air(.online), .studio(.notVerified(isOnlineOnAccount: true))]))
+        #expect(home.isLarge(.air(.online)) && !home.isLarge(.studio(.online)))
+        #expect(!home.isLarge(.studio(.notVerified(isOnlineOnAccount: true))))
+
+        // A Mac to pair with still suggests Enter Address, as it would alone.
+        let mini = NearbyMac(id: MacID("sample-mac-mini"), name: "Zed", hostName: "zed.local")
+        let toPair = list(nearby: Nearby(macs: [mini], unverified: [claim(studio)]), pairs: [pairedStudio])
+        #expect(toPair.network == .macs([MacCard(id: mini.id, name: "Zed", status: .notPaired(hostName: "zed.local")),
+                                         .studio(.notVerified(isOnlineOnAccount: false))]))
+        #expect(toPair.suggestsEnterAddress)
+    }
+
+    @Test func leavesOutAClaimToAMacThatIsListedOrNotPaired() {
+        let verified = list(nearby: Nearby(macs: [studio], unverified: [claim(studio)]), pairs: [pairedStudio])
+        #expect(verified.network == .macs([.studio(.online)]))
+        let forgotten = list(nearby: Nearby(unverified: [claim(studio)], searchedLongEnough: true))
+        #expect(forgotten.network == .noneFound)
+        let denied = list(nearby: Nearby(unverified: [claim(studio)], localNetworkDenied: true), pairs: [pairedStudio],
+                          account: .signedIn, accountMacs: .loaded([SampleMacs.onAccount(studio)]))
+        #expect(denied.network == .localNetworkOff && denied.unverifiedNote == nil)
+    }
+
+    // MARK: Suggestions
 
     @Test func suggestsEnterAddressUntilAMacOnThisNetworkIsPaired() {
         #expect(list(nearby: Nearby(macs: [studio, air])).suggestsEnterAddress)

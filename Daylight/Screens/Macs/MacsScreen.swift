@@ -50,6 +50,14 @@ struct MacsScreen: View {
             LookingRow()
         case .macs(let cards):
             cardStack(cards, in: macs)
+            switch macs.unverifiedNote {
+            case .one(let name):
+                Footnote(Text("This computer says it’s \(name), but it couldn’t be verified. The \(name) on your account is listed below."))
+            case .several:
+                Footnote(Text("These computers couldn’t be verified. The Macs on your account are listed below."))
+            case nil:
+                EmptyView()
+            }
             if macs.suggestsEnterAddress {
                 Footnote(Text("Macs appear here while Daylight on the Mac has Host This Mac turned on."))
                 Button("Enter Address…") { model.enterAddress() }
@@ -148,7 +156,8 @@ struct MacsScreen: View {
             ForEach(cards) { card in
                 MacCardView(card: card, isLarge: macs.isLarge(card),
                             pair: { model.startPairing(card.id) },
-                            connect: { model.connect(to: card.id) })
+                            connect: { model.connect(to: card.id) },
+                            pairAgain: { model.pairAgain(card.id) })
             }
         }
         .padding(.horizontal, 16)
@@ -189,6 +198,10 @@ private struct AccountMessage<Action: View>: View {
 #Preview("Away") { RootView(model: Scenario.away.makeModel(), navigation: Scenario.away.makeNavigation()) }
 #Preview("Sign-in expired") { RootView(model: Scenario.expired.makeModel(), navigation: Scenario.expired.makeNavigation()) }
 #Preview("Account list unavailable") { RootView(model: Scenario.accountUnavailable.makeModel(), navigation: Scenario.accountUnavailable.makeNavigation()) }
+#Preview("Not verified") { RootView(model: Scenario.notVerified.makeModel(), navigation: Scenario.notVerified.makeNavigation()) }
+#Preview("Not verified, online on the account") { RootView(model: Scenario.notVerifiedOnline.makeModel(), navigation: Scenario.notVerifiedOnline.makeNavigation()) }
+#Preview("Not verified, not online on the account") { RootView(model: Scenario.notVerifiedNotOnline.makeModel(), navigation: Scenario.notVerifiedNotOnline.makeNavigation()) }
+#Preview("Not verified, account list unavailable") { RootView(model: Scenario.notVerifiedAccountUnavailable.makeModel(), navigation: Scenario.notVerifiedAccountUnavailable.makeNavigation()) }
 #Preview("No Macs found") { RootView(model: Scenario.noMacs.makeModel(), navigation: Scenario.noMacs.makeNavigation()) }
 #Preview("Local Network off") { RootView(model: Scenario.localNetworkOff.makeModel(), navigation: Scenario.localNetworkOff.makeNavigation()) }
 #Preview("Local Network off, signed in") { RootView(model: Scenario.localNetworkOffSignedIn.makeModel(), navigation: Scenario.localNetworkOffSignedIn.makeNavigation()) }

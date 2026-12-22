@@ -304,7 +304,24 @@ read is never removed this way.
 A computer on this network can say it's a paired Mac without proving it.
 The Mac may have removed this iPhone in Paired Devices, or it may be a
 different computer. The app can't tell which, so it blames neither, and it
-names the Mac as this iPhone knows it, never as the computer says.
+names the Mac as this iPhone knows it, never as the computer says. Only a
+computer that Bonjour finds is shown this way. One at an entered address
+isn't found, as in section 4.2.
+
+On This Network lists it as a row, after any Macs: "Studio Mac", "Not
+verified" and Pair Again. Studio Mac isn't listed under Other Paired Macs
+meanwhile. Because anyone can claim a Mac's ID, the row never changes,
+moves or hides anything under On Your Account:
+
+| On Your Account | Pair Again | Line under the row |
+|---|---|---|
+| Studio Mac is online | Grey, so that Connect stands out | This computer says it's Studio Mac, but it couldn't be verified. The Studio Mac on your account is listed below. |
+| Studio Mac isn't online | Blue | The same |
+| The list can't be loaded, or the session has expired | Blue | |
+| Signed out, or Studio Mac isn't on the account | Blue | |
+
+With more than one such row, the line is "These computers couldn't be
+verified. The Macs on your account are listed below."
 
 Pair Again opens Pair with a first step of its own:
 

@@ -46,6 +46,25 @@ struct ScenarioTests {
         let unavailable = await ready(.accountUnavailable).macs
         #expect(unavailable.account == .unavailable(retrying: false))
 
+        let notVerified = await ready(.notVerified).macs
+        #expect(notVerified.network == .macs([.studio(.notVerified(isOnlineOnAccount: false))]))
+        #expect(notVerified.unverifiedNote == nil)
+        #expect(notVerified.account == .hidden && notVerified.otherPaired.isEmpty)
+
+        let online = await ready(.notVerifiedOnline).macs
+        #expect(online.network == .macs([.studio(.notVerified(isOnlineOnAccount: true))]))
+        #expect(online.unverifiedNote == .one(name: "Studio Mac"))
+        #expect(online.account == .macs([.studio(.online)], footnote: .overTheInternet))
+
+        let notOnline = await ready(.notVerifiedNotOnline).macs
+        #expect(notOnline.network == .macs([.studio(.notVerified(isOnlineOnAccount: false))]))
+        #expect(notOnline.unverifiedNote == .one(name: "Studio Mac"))
+        #expect(notOnline.account == .macs([.studio(.notOnline)], footnote: .whileHosting))
+
+        let noList = await ready(.notVerifiedAccountUnavailable).macs
+        #expect(noList.network == .macs([.studio(.notVerified(isOnlineOnAccount: false))]))
+        #expect(noList.unverifiedNote == nil && noList.account == .unavailable(retrying: false))
+
         let none = await ready(.noMacs).macs
         #expect(none.isEmpty)
         #expect(none.suggestsSignIn)

@@ -3,8 +3,8 @@ import Testing
 
 /// A Mac on this network counts as paired only once it proves it, over a
 /// connection pinned to the certificate this device paired with. A host
-/// that claims a paired Mac's ID without proving it isn't listed, until
-/// this device forgets the Mac.
+/// that claims a paired Mac's ID without proving it is "Not verified", and
+/// can only be paired with again.
 @MainActor
 struct ProvedPairingTests {
     private let studio = SampleMacs.studio
@@ -16,13 +16,41 @@ struct ProvedPairingTests {
         harness.model.becameActive()
         harness.discovery.report(.found([studio]))
         await harness.model.searchTimer?.value
-        // What answers isn't listed, and Studio Mac stays not found.
-        #expect(harness.model.macs.network == .noneFound)
-        #expect(harness.model.macs.otherPaired == [.studio(.notOnThisNetwork)])
+        #expect(harness.model.macs.network == .macs([.studio(.notVerified(isOnlineOnAccount: false))]))
+        #expect(harness.model.macs.otherPaired.isEmpty)
 
         harness.model.connect(to: studio.id)
         #expect(harness.connections.routes.isEmpty)
         #expect(harness.model.alert?.reason == .failed(.notFound))
+    }
+
+    /// Connect under On Your Account goes over the internet to the Mac
+    /// itself, never to the computer on this network that claims to be it.
+    @Test func connectsOverTheInternetWhileAComputerHereClaimsToBeTheMac() async {
+        let onAccount = SampleMacs.onAccount(studio)
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio], signedIn: true,
+                              accountMacs: .macs([onAccount]))
+        harness.pairing.removedThisDevice = [studio.id]
+        harness.model.becameActive()
+        #expect(harness.model.macs.account == .macs([.studio(.online)], footnote: .overTheInternet))
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        #expect(harness.connections.routes == [.internet(onAccount)])
+    }
+
+    /// Discovery reports a change in what can't be verified even when the
+    /// Macs are the same.
+    @Test func showsAComputerThatCouldNotBeVerifiedOnlyWhileItAnswers() async {
+        let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedStudio], waits: [.search])
+        harness.pairing.removedThisDevice = [studio.id]
+        harness.model.becameActive()
+        await harness.model.searchTimer?.value
+        #expect(harness.model.macs.network == .noneFound)
+        harness.discovery.report(.found([studio]))
+        #expect(harness.model.macs.network == .macs([.studio(.notVerified(isOnlineOnAccount: false))]))
+        harness.discovery.report(.found([]))
+        #expect(harness.model.macs.network == .noneFound)
+        #expect(harness.model.macs.otherPaired == [.studio(.notOnThisNetwork)])
     }
 
     @Test func forgettingTheMacThenPairingAgainProvesIt() async {
@@ -30,7 +58,7 @@ struct ProvedPairingTests {
         harness.pairing.removedThisDevice = [studio.id]
         harness.model.becameActive()
         await harness.model.searchTimer?.value
-        #expect(harness.model.macs.network == .noneFound)
+        #expect(harness.model.macs.network == .macs([.studio(.notVerified(isOnlineOnAccount: false))]))
 
         // Settings › Studio Mac › Forget: what answers is one to pair with.
         harness.model.forget(studio.id)
@@ -70,6 +98,7 @@ struct ProvedPairingTests {
         #expect(harness.model.pairingStep == .paired(mac))
         #expect(harness.model.pairs == [SampleMacs.pairedStudio])
         #expect(harness.model.nearby.unverified.isEmpty)
+        #expect(harness.model.macs.network == .macs([.studio(.online)]))
 
         // It's the paired Mac from now on, so Connect Now opens it.
         harness.model.connectAfterPairing()

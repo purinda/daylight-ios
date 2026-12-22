@@ -73,6 +73,31 @@ struct AppStartTests {
         #expect(alert.retry == nil)
     }
 
+    /// A computer that Bonjour finds claims to be Studio Mac, under a name
+    /// of its own, but can't prove it.
+    @Test func offersToPairAgainWithAComputerThatCannotProveItIsAPairedMac() async throws {
+        let storage = StandInRecordStorage()
+        let studio = try pairStudio(on: storage)
+        let device = try ThisDevice(storage)
+        await device.checks.answer(at: "other.local", with: .init(id: LiveDiscovery.studio.id, name: "Another Name",
+                                                                  proves: false))
+        device.model.becameActive()
+        await device.discovery.round?.value
+        device.browser.find(LiveDiscovery.studioService, at: "other.local.")
+        while device.model.nearby.unverified.isEmpty {
+            try Task.checkCancellation()
+            await Task.yield()
+        }
+        #expect(device.model.macs.network == .macs([MacCard(id: studio.id, name: "Studio Mac",
+                                                            status: .notVerified(isOnlineOnAccount: false))]))
+        #expect(device.model.macs.otherPaired.isEmpty)
+
+        device.model.pairAgain(studio.id)
+        let step = PairingStep.start(NearbyMac(id: studio.id, name: "Studio Mac", hostName: "other.local"))
+        #expect(device.model.pairingStep == step)
+        #expect(device.model.pairs == [studio])
+    }
+
     /// Until the kit's account replaces its stand-in, signing in shows no
     /// account.
     @Test func signingInFailsAndShowsNoAccount() async throws {
@@ -334,12 +359,13 @@ private final class StandInKeychain {
 @MainActor
 private struct ThisDevice {
     let checks = StandInChecks()
+    let browser = StandInBrowser()
     let discovery: LiveDiscoveryService
     let model: AppModel
 
     init(_ storage: StandInRecordStorage) throws {
         let store = try DeviceIdentityStore(storage: storage)
-        discovery = LiveDiscoveryService(checks: checks, store: store, browser: StandInBrowser(),
+        discovery = LiveDiscoveryService(checks: checks, store: store, browser: browser,
                                          paths: StandInPaths())
         model = AppModel(store: store, discovery: discovery, preferences: FakePreferences())
     }

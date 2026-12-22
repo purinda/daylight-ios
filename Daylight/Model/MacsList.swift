@@ -26,6 +26,11 @@ struct MacCard: Identifiable, Equatable, Sendable {
         case notOnline
         /// Paired, but not found on this network: "Not on this network".
         case notOnThisNetwork
+        /// A computer on this network that says it's this paired Mac, but
+        /// couldn't prove it: "Not verified" and Pair Again. Pair Again
+        /// stands back while the Mac itself is online on the account, so
+        /// that Connect there is the one button that stands out.
+        case notVerified(isOnlineOnAccount: Bool)
     }
 
     let id: MacID
@@ -72,7 +77,19 @@ struct MacsList: Equatable, Sendable {
         case whileHosting
     }
 
+    /// The line under the computers on this network that couldn't be
+    /// verified, when a Mac they say they are is on the account too.
+    enum UnverifiedNote: Equatable, Sendable {
+        /// "This computer says it’s Studio Mac, but it couldn’t be verified.
+        /// The Studio Mac on your account is listed below."
+        case one(name: String)
+        /// "These computers couldn’t be verified. The Macs on your account
+        /// are listed below."
+        case several
+    }
+
     var network: Network
+    var unverifiedNote: UnverifiedNote?
     var account: Account
     /// The Other Paired Macs section: paired Macs that are neither on this
     /// network nor on the account. Empty hides it.
@@ -96,11 +113,18 @@ struct MacsList: Equatable, Sendable {
     var isLocalNetworkOffOnly: Bool { network == .localNetworkOff && showsNothingElse }
 
     /// Whether On This Network ends by saying how Macs appear there, with
-    /// Enter Address, while it lists only Macs this device isn't paired
-    /// with.
+    /// Enter Address, while the Macs it lists are all ones this device isn't
+    /// paired with. Computers that couldn't be verified don't count.
     var suggestsEnterAddress: Bool {
-        guard case .macs(let cards) = network else { return false }
-        return cards.allSatisfy { if case .notPaired = $0.status { true } else { false } }
+        let macs = networkMacs
+        return !macs.isEmpty && macs.allSatisfy { if case .notPaired = $0.status { true } else { false } }
+    }
+
+    /// The Macs On This Network lists, without the computers that couldn't
+    /// be verified.
+    private var networkMacs: [MacCard] {
+        guard case .macs(let cards) = network else { return [] }
+        return cards.filter { if case .notVerified = $0.status { false } else { true } }
     }
 
     private var showsNothingElse: Bool {
@@ -112,21 +136,43 @@ struct MacsList: Equatable, Sendable {
         let nearbyMacs = nearby.localNetworkDenied ? [] : nearby.macs
         // A Mac on this network is listed as paired only once it has proved
         // it, and only while this device keeps the pairing, so a Mac just
-        // forgotten is one to pair with. Discovery leaves out a host that
-        // claims a paired Mac's ID without proving it; one reported anyway
-        // is one to pair with, and the pairing is listed apart from it.
+        // forgotten is one to pair with. Discovery reports a computer that
+        // claims a paired Mac's ID without proving it apart from the Macs;
+        // one reported among them anyway is one to pair with, and the
+        // pairing is listed apart from it.
         let isPaired = { (mac: NearbyMac) in mac.isPaired && paired.contains(mac.id) }
         let nearbyIDs = Set(nearbyMacs.filter(isPaired).map(\.id))
 
+        // The computers that couldn't be verified come after the Macs, so
+        // that the line about them is right under them. Each goes by the
+        // name this device knows its Mac by, as the account lists it or else
+        // as it was paired, since what the computer says isn't known to be
+        // true.
+        let onAccount: [MacID: AccountMac] = if status == .signedIn, case .loaded(let macs) = accountMacs {
+            Dictionary(macs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        } else {
+            [:]
+        }
+        let claimed = nearby.localNetworkDenied ? [] : Set(nearby.unverified.map(\.id))
+            .subtracting(nearbyMacs.map(\.id))
+        let unverified = pairs
+            .filter { claimed.contains($0.id) }
+            .map { MacCard(id: $0.id, name: onAccount[$0.id]?.name ?? $0.name,
+                           status: .notVerified(isOnlineOnAccount: onAccount[$0.id]?.isOnline ?? false)) }
+            .sorted { Self.precedes(($0.name, $0.id), ($1.name, $1.id)) }
+        if let first = unverified.first, unverified.contains(where: { onAccount[$0.id] != nil }) {
+            unverifiedNote = unverified.count == 1 ? .one(name: first.name) : .several
+        }
+
         if nearby.localNetworkDenied {
             network = .localNetworkOff
-        } else if !nearbyMacs.isEmpty {
+        } else if !nearbyMacs.isEmpty || !unverified.isEmpty {
             network = .macs(nearbyMacs
                 .sorted { Self.precedes(($0.name, $0.id), ($1.name, $1.id)) }
                 .map { mac in
                     MacCard(id: mac.id, name: mac.name,
                             status: isPaired(mac) ? .online : .notPaired(hostName: mac.hostName))
-                })
+                } + unverified)
         } else {
             network = nearby.searchedLongEnough ? .noneFound : .looking
         }
@@ -162,7 +208,8 @@ struct MacsList: Equatable, Sendable {
         }
 
         // "Not on this network" is only said once the search has had its
-        // whole time, and the account's list is known when signed in.
+        // whole time, and the account's list is known when signed in. A Mac
+        // that a computer says it is has its row on this network already.
         let knowsWhereTheyAre: Bool
         switch (status, accountMacs) {
         case (.signedOut, _), (.signedIn, .loaded):
@@ -171,7 +218,7 @@ struct MacsList: Equatable, Sendable {
             knowsWhereTheyAre = false
         }
         otherPaired = !knowsWhereTheyAre ? [] : pairs
-            .filter { !nearbyIDs.contains($0.id) && !accountIDs.contains($0.id) }
+            .filter { !nearbyIDs.contains($0.id) && !claimed.contains($0.id) && !accountIDs.contains($0.id) }
             .sorted { Self.precedes(($0.name, $0.id), ($1.name, $1.id)) }
             .map { MacCard(id: $0.id, name: $0.name, status: .notOnThisNetwork) }
 
@@ -179,13 +226,14 @@ struct MacsList: Equatable, Sendable {
     }
 
     /// Whether a card shows the Mac's artwork full width. Macs on this
-    /// network always do. Online Macs on the account do when nothing is on
+    /// network always do. Online Macs on the account do when no Mac is on
     /// this network, as when away from home. Other cards are a row with a
-    /// small picture.
+    /// small picture. A computer that couldn't be verified is one of those,
+    /// and never makes the account's Macs smaller: anyone can claim a Mac's
+    /// ID.
     func isLarge(_ card: MacCard) -> Bool {
-        if case .macs(let cards) = network {
-            return cards.contains(card)
-        }
+        let networkMacs = networkMacs
+        guard networkMacs.isEmpty else { return networkMacs.contains(card) }
         guard case .macs(let cards, _) = account, cards.contains(where: { $0.id == card.id }) else { return false }
         return card.status == .online
     }

@@ -1,12 +1,14 @@
 import SwiftUI
 
 /// A Mac on Macs: a large card with the Mac's artwork across the top, or a
-/// row with a small picture. Pair or Connect, when the Mac can do either.
+/// row with a small picture. Pair, Connect or Pair Again, when the Mac can
+/// do any of them.
 struct MacCardView: View {
     let card: MacCard
     let isLarge: Bool
     let pair: () -> Void
     let connect: () -> Void
+    let pairAgain: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var dotSize: CGFloat = 8
 
@@ -76,6 +78,10 @@ struct MacCardView: View {
             Text("Not on this network")
                 .daylightFont(.subheadline)
                 .foregroundStyle(Color(.detail))
+        case .notVerified:
+            Text("Not verified")
+                .daylightFont(.subheadline)
+                .foregroundStyle(Color(.detail))
         }
     }
 
@@ -92,6 +98,11 @@ struct MacCardView: View {
                 .buttonStyle(.pill(padding: connectPadding))
                 .fixedSize()
                 .accessibilityLabel(Text("Connect to \(card.name)"))
+        case .notVerified(let isOnlineOnAccount):
+            Button("Pair Again", action: pairAgain)
+                .buttonStyle(.pill(.regular, isOnlineOnAccount ? .secondary : .prominent, padding: 18))
+                .fixedSize()
+                .accessibilityLabel(Text("Pair again with \(card.name)"))
         case .notOnline, .notOnThisNetwork:
             EmptyView()
         }
@@ -102,15 +113,21 @@ struct MacCardView: View {
     ScrollView {
         VStack(spacing: 12) {
             MacCardView(card: .init(id: SampleMacs.studioID, name: "Studio Mac", status: .notPaired(hostName: "studio.local")),
-                        isLarge: true, pair: {}, connect: {})
+                        isLarge: true, pair: {}, connect: {}, pairAgain: {})
             MacCardView(card: .init(id: SampleMacs.studioID, name: "Studio Mac", status: .online),
-                        isLarge: true, pair: {}, connect: {})
+                        isLarge: true, pair: {}, connect: {}, pairAgain: {})
             MacCardView(card: .init(id: SampleMacs.airID, name: "MacBook Air", status: .online),
-                        isLarge: false, pair: {}, connect: {})
+                        isLarge: false, pair: {}, connect: {}, pairAgain: {})
             MacCardView(card: .init(id: SampleMacs.airID, name: "MacBook Air", status: .notOnline),
-                        isLarge: false, pair: {}, connect: {})
+                        isLarge: false, pair: {}, connect: {}, pairAgain: {})
             MacCardView(card: .init(id: SampleMacs.airID, name: "MacBook Air", status: .notOnThisNetwork),
-                        isLarge: false, pair: {}, connect: {})
+                        isLarge: false, pair: {}, connect: {}, pairAgain: {})
+            MacCardView(card: .init(id: SampleMacs.studioID, name: "Studio Mac",
+                                    status: .notVerified(isOnlineOnAccount: false)),
+                        isLarge: false, pair: {}, connect: {}, pairAgain: {})
+            MacCardView(card: .init(id: SampleMacs.studioID, name: "Studio Mac",
+                                    status: .notVerified(isOnlineOnAccount: true)),
+                        isLarge: false, pair: {}, connect: {}, pairAgain: {})
         }
         .padding(16)
     }
