@@ -271,12 +271,15 @@ final class AppModel {
         defer { isDeletingAccount = false }
         accountProblem = nil
         do {
-            try await accountService.deleteAccount()
+            guard try await accountService.deleteAccount(confirmed: {}) == .deleted else {
+                accountProblem = .deleteFailed
+                return
+            }
         } catch {
             switch error as? AccountError {
             case .cancelled: break
             case .differentAppleAccount: accountProblem = .deleteConfirmedWithDifferentAccount
-            case .failed, nil: accountProblem = .deleteFailed
+            case .notSignedIn, .failed, nil: accountProblem = .deleteFailed
             }
             return
         }

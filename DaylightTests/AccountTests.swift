@@ -87,7 +87,7 @@ struct AccountTests {
         #expect(harness.model.macs == macs)
         #expect(!harness.model.isDeletingAccount)
 
-        harness.account.deleteResult = .success(())
+        harness.account.deleteResult = .success(.deleted)
         await harness.model.deleteAccount()
         #expect(harness.account.deleteCount == 2)
         #expect(harness.model.accountProblem == nil)
@@ -98,10 +98,10 @@ struct AccountTests {
         let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio, SampleMacs.pairedAir],
                               signedIn: true,
                               accountMacs: .macs([SampleMacs.onAccount(studio), SampleMacs.onAccount(air)]))
-        harness.account.deleteWaits = true
+        harness.account.deleteAnswer.holds = true
         harness.model.becameActive()
         let deleting = Task { await harness.model.deleteAccount() }
-        await harness.account.untilDeleteWaits()
+        await harness.account.deleteAnswer.untilSomeoneWaits()
         #expect(harness.model.isDeletingAccount)
         let macs = harness.model.macs
 
@@ -112,7 +112,7 @@ struct AccountTests {
         #expect(harness.account.signOutCount == 0)
         #expect(harness.account.isWatching)
 
-        harness.account.finishDeleting()
+        harness.account.deleteAnswer.letGo()
         await deleting.value
         #expect(!harness.model.isDeletingAccount)
         #expect(harness.model.account == .signedOut)
@@ -121,17 +121,17 @@ struct AccountTests {
 
     @Test func aSecondDeleteDoesNotAskTheAccountServiceAgain() async {
         let harness = Harness(signedIn: true, accountMacs: .macs([]))
-        harness.account.deleteWaits = true
+        harness.account.deleteAnswer.holds = true
         harness.model.becameActive()
         let deleting = Task { await harness.model.deleteAccount() }
-        await harness.account.untilDeleteWaits()
+        await harness.account.deleteAnswer.untilSomeoneWaits()
 
         await harness.model.deleteAccount()
         #expect(harness.account.deleteCount == 1)
         #expect(harness.model.account == .signedIn)
         #expect(harness.model.isDeletingAccount)
 
-        harness.account.finishDeleting()
+        harness.account.deleteAnswer.letGo()
         await deleting.value
         #expect(harness.account.deleteCount == 1)
         #expect(harness.model.account == .signedOut)

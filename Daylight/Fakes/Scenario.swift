@@ -193,7 +193,7 @@ enum Scenario: String, CaseIterable, Sendable {
         pairing.removedThisDevice = setup.removedThisDevice
         let discovery = FakeDiscoveryService(setup.nearby, macsAtAddresses: setup.macsAtAddresses, pairing: pairing)
         let account = FakeAccountService(signedIn: setup.signedIn, macs: setup.accountMacs)
-        account.deleteWaits = setup.deletesAccount
+        account.deleteAnswer.holds = setup.deletesAccount
         if let error = setup.accountError {
             account.signInResult = .failure(error)
             account.deleteResult = .failure(error)
@@ -217,7 +217,7 @@ enum Scenario: String, CaseIterable, Sendable {
         let ready = setup.start(model, connections)
         let deleting = setup.deletesAccount ? Task {
             Task { await model.deleteAccount() }
-            await account.untilDeleteWaits()
+            await account.deleteAnswer.untilSomeoneWaits()
         } : nil
         return (model, Task {
             await search?.value
