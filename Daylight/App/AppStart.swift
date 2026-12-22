@@ -137,28 +137,43 @@ extension StartProblem {
 }
 
 extension AppModel {
-    /// The app on this device: the Macs on its network, and the pairings in
-    /// its Keychain. Throws `DeviceIdentityError` if they can't be read.
+    /// The app on this device: the Macs on its network, the pairings in its
+    /// Keychain, and the account at the service this build names. Throws
+    /// `DeviceIdentityError` if the pairings can't be read.
     static func onThisDevice() throws -> AppModel {
         let store = try DeviceIdentityStore(storage: DeviceKeychainStorage())
         let discovery = LiveDiscoveryService(checks: PairedHostCheck(identity: store.identity), store: store)
         return AppModel(store: store, discovery: discovery, preferences: StoredPreferences(.standard),
-                        networkPaths: SystemNetworkPaths())
+                        networkPaths: SystemNetworkPaths(),
+                        account: accountService(builtInto: Bundle.main.infoDictionary))
     }
 
     /// The app on the Macs `discovery` finds and the pairings `store` keeps.
     ///
-    /// The account, connections and sharing are stand-ins until the kit's
-    /// services replace them. They never pass for the real thing: signing in
-    /// fails, so no account shows, and so does connecting, which asks for an
-    /// update of Daylight, so no desktop opens.
+    /// Connections and sharing are stand-ins until the kit's services
+    /// replace them. They never pass for the real thing: connecting fails
+    /// and asks for an update of Daylight, so no desktop opens. Unless it's
+    /// given an account, signing in fails too, so no account shows.
     convenience init(store: DeviceIdentityStore, discovery: LiveDiscoveryService, preferences: any Preferences,
-                     networkPaths: any NetworkPathMonitoring) {
-        let account = FakeAccountService()
-        account.signInResult = .failure(.failed)
+                     networkPaths: any NetworkPathMonitoring, account: any AccountService = noAccount()) {
         self.init(device: .current, discovery: discovery,
                   pairing: LivePairingService(identity: store.identity, store: store, discovery: discovery),
                   account: account, connections: FakeConnectionService(outcome: .fail(.incompatible)),
                   preferences: preferences, clipboard: FakeClipboard(), networkPaths: networkPaths)
+    }
+
+    /// The account at the service that `info`, the app's Info.plist, names.
+    /// A build that names none, or names one in a way the app doesn't
+    /// accept, has no account, and contacts nothing.
+    static func accountService(builtInto info: [String: Any]?) -> any AccountService {
+        LiveAccountService(builtInto: info) ?? noAccount()
+    }
+
+    /// The account of a build that names no service: signing in fails, so no
+    /// account ever shows.
+    static func noAccount() -> any AccountService {
+        let account = FakeAccountService()
+        account.signInResult = .failure(.failed)
+        return account
     }
 }

@@ -176,6 +176,20 @@ final class LiveAccountService: AccountService {
     }
 }
 
+extension LiveAccountService {
+    /// The Keychain service the app's session is kept under. Tests keep
+    /// theirs under services of their own.
+    static let appService = "org.nerdstorm.daylight.ios.account"
+
+    /// The account at the service that `info`, the app's Info.plist, names:
+    /// its session in this device's Keychain, confirmed on Apple's own
+    /// sheet. Nil if the app was built without a service it accepts.
+    convenience init?(builtInto info: [String: Any]?) {
+        guard let origin = CoordinatorOrigin(builtInto: info) else { return nil }
+        self.init(account: DeviceAccount(origin: origin, service: Self.appService), sheet: SystemAppleSheet())
+    }
+}
+
 private extension AccountError {
     /// Why nothing was deleted, as the app tells it.
     init(refusing error: DaylightAccount.AccountError) {

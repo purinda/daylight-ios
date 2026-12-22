@@ -15,9 +15,12 @@ the only thing it connects to.
 ## Status
 
 The design and screens are approved. The app finds and pairs with Macs on
-this network through the kit. The account, connections and sharing are
-still stand-ins, so for now Sign in with Apple and Connect always end in
-an alert.
+this network through the kit. In a build that names Daylight's account
+service (see Building), it also signs in with Apple, lists the Macs on the
+account and deletes the account, through the kit. That hasn't been tried
+with Apple or a real service yet. Connections and sharing are still
+stand-ins, so for now Connect always ends in an alert, and so does Sign in
+with Apple in a build that names no service.
 
 - [docs/design.md](docs/design.md): decisions, assumptions, journeys,
   architecture, changes needed elsewhere, risks and milestones.
@@ -37,6 +40,23 @@ project edits. The app runs on iOS and iPadOS 18 or later, but only iOS
 xcodebuild test -project Daylight.xcodeproj -scheme Daylight \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
+
+Signing in needs the address of Daylight's account service, which this
+repository leaves out. A build names it in the `DAYLIGHT_ACCOUNT_ORIGIN`
+build setting, as `https://` and a host name with nothing after it, and a
+build for a device names its team the same way:
+
+```
+xcodebuild build -project Daylight.xcodeproj -scheme Daylight \
+  DAYLIGHT_ACCOUNT_ORIGIN=https://account.example DEVELOPMENT_TEAM=ABCDE12345
+```
+
+In an `.xcconfig` file `//` starts a comment, so the address is written
+`https:/$()/account.example` there. Without an address, or with one
+written any other way, the app has no account: Sign in with Apple ends in
+"Couldn't sign in", nothing is contacted, and Macs on this network work as
+before. The app's Sign in with Apple entitlement is in
+`Daylight/Resources/Daylight.entitlements`.
 
 The app looks for real Macs on this network, and keeps its pairings in the
 Keychain. A debug build launched with `-scenario` and a name from
