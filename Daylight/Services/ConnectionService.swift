@@ -45,7 +45,22 @@ enum SessionEnd: Equatable, Sendable {
     case background
 }
 
+import CoreVideo
 import Foundation
+
+/// A desktop's pictures, as they are decoded.
+protocol DesktopPictures: AnyObject, Sendable {
+    /// Gives `show` the newest picture at once, and then each later one as
+    /// soon as it is decoded, in order and one at a time. It takes the place
+    /// of the `show` given before, which isn't called again once this
+    /// returns. Nil only stops the one before.
+    ///
+    /// `show` is called on the thread that calls this, and after that off
+    /// the main thread, where it shouldn't wait for another thread. The
+    /// pixels are the decoder's: show them, but never write to them. Once
+    /// the session has ended no more pictures come.
+    func show(_ show: (@Sendable (CVPixelBuffer) -> Void)?)
+}
 
 /// A desktop session that is open.
 @MainActor
