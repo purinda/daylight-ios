@@ -60,6 +60,10 @@ final class AppModel {
             case .idle, .connecting: desktop = nil
             case .connected, .ended: break
             }
+            // Nobody touches the screen while they watch a desktop, so it
+            // stays on for as long as one is open, and no longer.
+            let isOpen = if case .connected = connection { true } else { false }
+            if screen.staysAwake != isOpen { screen.staysAwake = isOpen }
         }
     }
     /// What the desktop shows of its Mac, from when it opens until it
@@ -105,6 +109,7 @@ final class AppModel {
     private let timing: Timing
     /// Where text copied on the Mac goes.
     private let clipboard: any ClipboardWriter
+    private let screen: any ScreenWaking
 
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var isLooking = false
@@ -144,6 +149,7 @@ final class AppModel {
          preferences: any Preferences,
          clipboard: any ClipboardWriter,
          networkPaths: any NetworkPathMonitoring,
+         screen: any ScreenWaking = SystemScreen(),
          timing: Timing = Timing()) {
         self.device = device
         self.discovery = discovery
@@ -154,6 +160,7 @@ final class AppModel {
         self.networkPaths = networkPaths
         self.timing = timing
         self.clipboard = clipboard
+        self.screen = screen
         pairs = pairing.pairedMacs
         self.account = account.isSignedIn ? .signedIn : .signedOut
         deletionStage = account.isSignedIn && account.hasUnconfirmedDeletion ? .unconfirmed : .idle
