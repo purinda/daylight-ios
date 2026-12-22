@@ -58,6 +58,26 @@ struct KeyboardMessagesTests {
         #expect(KeyboardInput.key(.function(number), []).messages == nil)
     }
 
+    /// A letter, Return, the space bar, a keypad key and a modifier key of
+    /// each side: one message as it goes down and one as it comes up, with
+    /// nothing pressed around it.
+    @Test(arguments: [0x04, 0x28, 0x2C, 0x58, 0xE1, 0xE7], modifiers)
+    func aHardwareKeyIsOneMessageDownAndOneUp(_ usage: Int, _ modifiers: (Daylight.KeyModifiers, DaylightInput.KeyModifiers))
+        throws {
+        let (held, sent) = modifiers
+        for pressed in [true, false] {
+            #expect(KeyboardInput.hardwareKey(usage: usage, pressed: pressed, modifiers: held).messages
+                == [try InputMessage.key(usage, pressed: pressed, modifiers: sent)])
+        }
+    }
+
+    /// Nothing, a key no Mac keyboard has, and what isn't a key.
+    @Test(arguments: [0, 0x65, 0x87, 0xE8, -1, 70_000])
+    func sendsNothingForAHardwareKeyTheMacCantPress(_ usage: Int) {
+        #expect(KeyboardInput.hardwareKey(usage: usage, pressed: true, modifiers: []).messages == nil)
+        #expect(KeyboardInput.hardwareKey(usage: usage, pressed: false, modifiers: []).messages == nil)
+    }
+
     @Test func aCharacterHasNoPlaceOnTheKeyboardOfItsOwn() {
         #expect(MacKey.character("c").usage == nil)
     }

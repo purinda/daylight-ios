@@ -8,7 +8,8 @@ extension KeyboardInput {
     /// the characters AppKit keeps for keys (U+F700 to U+F7FF), a single
     /// character longer than 248 bytes of UTF-8, or a function key other
     /// than F1 to F12. Return, Tab, Escape, Delete and the arrows are keys,
-    /// not text, and the keyboard sends them as keys.
+    /// not text, and the keyboard sends them as keys. A key of a keyboard
+    /// joined to this device is sent only if a Mac keyboard has it.
     var messages: [InputMessage]? {
         switch self {
         case .text(let text):
@@ -17,6 +18,9 @@ extension KeyboardInput {
             try? InputMessage.press(keyFor: character, modifiers: DaylightInput.KeyModifiers(modifiers))
         case .key(let key, let modifiers):
             key.usage.flatMap { try? InputMessage.press($0, modifiers: DaylightInput.KeyModifiers(modifiers)) }
+        case .hardwareKey(let usage, let pressed, let modifiers):
+            (try? InputMessage.key(usage, pressed: pressed, modifiers: DaylightInput.KeyModifiers(modifiers)))
+                .map { [$0] }
         }
     }
 }

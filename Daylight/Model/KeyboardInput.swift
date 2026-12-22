@@ -32,6 +32,12 @@ enum KeyboardInput: Hashable, Sendable {
     case text(String)
     /// A key pressed with modifiers held.
     case key(MacKey, KeyModifiers)
+    /// A key on a keyboard joined to this device went down, or came up.
+    /// `usage` says which by its place on the keyboard: its USB HID usage
+    /// on the keyboard page, which iOS gives as `UIKey.keyCode`. The Mac's
+    /// keyboard layout decides what it types. `modifiers` are those held
+    /// once this takes effect.
+    case hardwareKey(usage: Int, pressed: Bool, modifiers: KeyModifiers)
 }
 
 /// The desktop's extra key row (section 4.4). Control, Option, Shift and
