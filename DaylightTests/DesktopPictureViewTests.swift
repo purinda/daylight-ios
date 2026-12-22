@@ -141,6 +141,20 @@ struct DesktopPictureViewTests {
         #expect(second.shows == 1 && second.stops == 0)
     }
 
+    @Test func stopsShowingWhenSwiftUILetsGoOfIt() async throws {
+        let stage = try Stage(space: CGSize(width: 400, height: 300))
+        defer { stage.close() }
+        let pictures = StandInPictures()
+        pictures.send(try madeUpPicture(width: 320, height: 180, shade: .red))
+        stage.host.pictures = pictures
+        try await stage.untilItDraws(.red, at: 0.5, 0.5)
+
+        // Still in its window, as SwiftUI may leave it for a while.
+        DesktopPictureView.dismantleUIView(stage.host, coordinator: ())
+        #expect(!pictures.isShowing && pictures.stops == 1)
+        #expect(stage.shade(at: 0.5, 0.5) == .black)
+    }
+
     @Test func tellsVoiceOverWhoseDesktopItIsAndStopsWhenItGoes() async throws {
         let pictures = StandInPictures()
         pictures.send(try madeUpPicture(width: 320, height: 180, shade: .red))
