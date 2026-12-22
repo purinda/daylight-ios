@@ -5,7 +5,9 @@ import DaylightPairing
 import Foundation
 import Network
 import os
+import SwiftUI
 import Testing
+import UIKit
 @testable import Daylight
 @testable import DaylightDirect
 
@@ -78,6 +80,20 @@ struct RealHostConnectionTests {
         #expect(shown.withLock { $0.first } == CGSize(width: 1280, height: 720))
         session.pictures?.show(nil)
 
+        // The desktop screen draws it: whole, in the middle, with black
+        // above and below on an iPhone held upright.
+        let space = CGSize(width: 402, height: 874)
+        let (window, screen) = try window(showing: DesktopBackdrop(desktop: DesktopDisplay(session), isOpen: true,
+                                                                   macName: paired.name), size: space)
+        defer { window.isHidden = true }
+        try await until { Self.sizeOfThePicture(drawnIn: screen.view) == CGSize(width: 1280, height: 720) }
+        let frame = try #require(PictureFit(picture: session.pictureSize, in: space).frame)
+        try await until { !Screenshot(of: window).shade(at: CGPoint(x: frame.midX, y: frame.midY)).isNear(.black) }
+        let drawn = Screenshot(of: window)
+        #expect(drawn.shade(at: CGPoint(x: frame.midX, y: frame.minY - 4)) == .black)
+        #expect(drawn.shade(at: CGPoint(x: frame.midX, y: frame.maxY + 4)) == .black)
+        try Screenshot.png(of: window).write(to: directory.appendingPathComponent("picture.png"))
+
         session.send(.text("Héllo, 你好"))
         session.send(.key(.character("c"), .command))
         session.send(.key(.returnKey, []))
@@ -106,12 +122,27 @@ struct RealHostConnectionTests {
             "7 0 0 0 0 30 0 0", "8 0 0 0 -120 0 0 0"
         ])
 
+        // The desktop closes, and its picture leaves the screen.
+        screen.rootView = AnyView(DesktopBackdrop(desktop: DesktopDisplay(session), isOpen: false,
+                                                  macName: paired.name).ignoresSafeArea())
+        try await until { screen.view.pictureHost == nil }
+        try await until { Screenshot(of: window).shade(at: CGPoint(x: frame.midX, y: frame.midY)) == .black }
+
         // The Mac hears that the desktop ended, and lets go of what was held.
         session.disconnect()
         let after = try await lines(of: "input", in: directory) { $0.last == "release" }
         #expect(after.count == pointed.count + 1)
         await mainActorCatchesUp()
         #expect(ends.count == 0)
+    }
+
+    /// The size of the picture that the display layer in `view` shows, if
+    /// it shows one.
+    private static func sizeOfThePicture(drawnIn view: UIView) -> CGSize? {
+        let layerView = view.pictureHost?.subviews.first as? PictureLayerView
+        return layerView?.displayLayer.sampleBufferRenderer.displayedPixelBuffer().map {
+            CGSize(width: CVPixelBufferGetWidth($0), height: CVPixelBufferGetHeight($0))
+        }
     }
 
     /// What `name` holds once it can be read as `type` and `isReady`.

@@ -98,6 +98,10 @@ TEST_RUNNER_DAYLIGHT_OTHER_CLIENT=/path/to/empty/folder xcodebuild test \
   -only-testing:DaylightTests/RealHostConnectionTests
 ```
 
+It draws that desktop's picture as the desktop screen does, and leaves a
+screenshot of it in the folder as `picture.png`. The made-up desktop is
+faint noise, so the picture is an even grey.
+
 The app icon is cropped from the Mac app's icon:
 
 ```
