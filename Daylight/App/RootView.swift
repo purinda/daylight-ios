@@ -69,8 +69,8 @@ struct RootView: View {
         switch model.connection {
         case .idle: return .macs
         case .connecting(let mac): return .connecting(mac)
-        // The desktop stays behind the alert that says why its session
-        // ended.
+        // The desktop screen stays behind the alert that says why its
+        // session ended. Nothing of the Mac's desktop is on it by then.
         case .connected, .ended: return .desktop
         }
     }

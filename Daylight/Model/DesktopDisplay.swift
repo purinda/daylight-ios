@@ -1,8 +1,12 @@
 import CoreGraphics
 
-/// What the desktop shows of its Mac: from when a session opens until the
-/// desktop closes, so the last picture stays behind the alert that says why
-/// a session ended.
+/// What the desktop screen knows of its Mac's desktop, from when a session
+/// opens until the screen closes.
+///
+/// Once the session has ended the screen shows none of it: the alert that
+/// says why is over black. This is kept until then so that the screen can
+/// tell such a desktop from one that had no pictures, which shows its
+/// artwork.
 struct DesktopDisplay {
     /// The size of the Mac's picture, in pixels.
     let pictureSize: CGSize

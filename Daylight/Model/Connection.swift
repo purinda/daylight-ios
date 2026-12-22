@@ -7,8 +7,9 @@ enum ConnectionState: Equatable, Sendable {
     case connecting(MacSummary)
     /// The desktop is on screen.
     case connected(MacSummary)
-    /// The session ended. The desktop stays behind the alert that says why
-    /// until the alert is answered.
+    /// The session ended. The desktop screen stays behind the alert that
+    /// says why until the alert is answered, with nothing of the Mac's
+    /// desktop on it.
     case ended(MacSummary)
 }
 

@@ -136,7 +136,9 @@ private final class Endings {
 final class LiveDesktopSession: DesktopSession {
     /// The size of the pictures the Mac sends, in pixels.
     let pictureSize: CGSize
-    /// The desktop's pictures. The newest stays once the desktop has ended.
+    /// The desktop's pictures. They would still give the newest one after
+    /// the desktop has ended, so the desktop screen stops asking for them
+    /// then: nothing of a desktop stays up once its session has ended.
     let pictures: (any DesktopPictures)?
     /// Whether the Mac takes this device's pointer and keys. One that
     /// doesn't drops what it's sent.
