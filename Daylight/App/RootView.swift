@@ -19,7 +19,7 @@ struct RootView: View {
             case .connecting(let mac):
                 ConnectingView(mac: mac) { model.cancelConnecting() }
             case .desktop:
-                DesktopView(model: model, chrome: navigation.desktop)
+                DesktopView(model: model, chrome: navigation.desktop, orientation: OrientationLock.shared)
             }
         }
         .transition(.opacity)

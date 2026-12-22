@@ -1,9 +1,21 @@
 import UIKit
 
+/// What the desktop asks of the device's orientation (A3). The desktop
+/// screen is given one, so that a test can show the screen without turning
+/// the device under every other window.
+@MainActor
+protocol OrientationHolding: AnyObject {
+    /// The desktop has opened. On iPhone it turns to landscape and stays
+    /// there; on iPad it follows the device.
+    func holdLandscape()
+    /// The desktop has closed: the app follows the device again.
+    func release()
+}
+
 /// The orientations the app allows (A3). Lists and Settings follow the
 /// device; on iPhone the desktop holds landscape while it is open.
 @MainActor
-final class OrientationLock {
+final class OrientationLock: OrientationHolding {
     static let shared = OrientationLock()
 
     /// What the app delegate reports to iOS.

@@ -9,6 +9,8 @@ import SwiftUI
 struct DesktopView: View {
     let model: AppModel
     @Bindable var chrome: DesktopChrome
+    /// Holds landscape on iPhone while the desktop is on screen.
+    let orientation: any OrientationHolding
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -85,14 +87,14 @@ struct DesktopView: View {
             }
         }
         .onAppear {
-            OrientationLock.shared.holdLandscape()
+            orientation.holdLandscape()
             if isOpen { chrome.opened() } else { chrome.close() }
             pointing.send = { [model] in model.send($0) }
         }
         .onDisappear {
             chrome.desktopGone()
             pointing.close()
-            OrientationLock.shared.release()
+            orientation.release()
         }
         .onChange(of: isOpen) { _, isOpen in
             if !isOpen {

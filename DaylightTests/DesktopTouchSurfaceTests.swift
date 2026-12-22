@@ -13,6 +13,17 @@ struct DesktopTouchSurfaceTests {
         var inputs: [PointerInput] = []
     }
 
+    /// Remembers what the desktop screen asked of the device's
+    /// orientation, and turns nothing. The real lock turns the simulator,
+    /// and with it the windows other suites have open.
+    private final class StandInOrientation: OrientationHolding {
+        enum Ask { case holdLandscape, release }
+        private(set) var asks: [Ask] = []
+
+        func holdLandscape() { asks.append(.holdLandscape) }
+        func release() { asks.append(.release) }
+    }
+
     private static let middle = PointerInput.place(x: 0.5, y: 0.5)
     private static let click: [PointerInput] = [.button(.primary, pressed: true), .button(.primary, pressed: false)]
 
@@ -131,8 +142,8 @@ struct DesktopTouchSurfaceTests {
     /// Studio Mac's desktop open on the screen, in a window 800 by 400
     /// points, and the session it sends to. The sample picture is 16:9, so
     /// it is 711 points wide in the middle of the window.
-    private func desktop(pointerMode: PointerMode = .trackpad) async throws
-        -> (UIWindow, Harness, DesktopChrome, FakeDesktopSession) {
+    private func desktop(pointerMode: PointerMode = .trackpad, orientation: StandInOrientation = StandInOrientation())
+        async throws -> (UIWindow, Harness, DesktopChrome, FakeDesktopSession) {
         let harness = Harness(nearby: .found([SampleMacs.studio]), pairs: [SampleMacs.pairedStudio],
                               pointerMode: pointerMode)
         harness.model.becameActive()
@@ -140,9 +151,31 @@ struct DesktopTouchSurfaceTests {
         await harness.model.connectTask?.value
         let session = try #require(harness.connections.session)
         let chrome = DesktopChrome(sleep: { _ in try await suspendUntilCancelled() })
-        let (window, _) = try window(showing: DesktopView(model: harness.model, chrome: chrome),
+        let (window, _) = try window(showing: DesktopView(model: harness.model, chrome: chrome,
+                                                          orientation: orientation),
                                      size: CGSize(width: 800, height: 400))
         return (window, harness, chrome, session)
+    }
+
+    /// On iPhone the desktop holds landscape while it is on screen (A3).
+    @Test func theDesktopScreenHoldsLandscapeWhileItIsOpenAndReleasesItWhenItGoes() async throws {
+        let orientation = StandInOrientation()
+        let (window, harness, _, session) = try await desktop(orientation: orientation)
+        defer { window.isHidden = true }
+        try await until { orientation.asks == [.holdLandscape] }
+        _ = try await touchSurface(in: window)
+
+        // The Mac ends the session: the screen stays, behind the alert that
+        // says why, and still holds landscape.
+        session.end(.endedByHost)
+        #expect(harness.model.connection == .ended(.studio))
+        try await until { window.touchSurface == nil }
+        #expect(orientation.asks == [.holdLandscape])
+
+        // The screen goes.
+        let screen = try #require(window.rootViewController as? UIHostingController<AnyView>)
+        screen.rootView = AnyView(Color.black)
+        try await until { orientation.asks == [.holdLandscape, .release] }
     }
 
     /// The view that takes the desktop's touches, once the screen has it
