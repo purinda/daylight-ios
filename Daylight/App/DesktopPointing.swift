@@ -1,0 +1,112 @@
+import CoreGraphics
+import Foundation
+import Observation
+
+/// The touches on the open desktop (section 4.4). It gives them to a
+/// `DesktopPointer`, sends the Mac what that answers, and tells it the time
+/// when a finger has stayed where it is long enough to mean something.
+@MainActor
+@Observable
+final class DesktopPointing {
+    /// The picture's frame in the space that shows the desktop, or nil
+    /// until both have a size.
+    private(set) var frame: CGRect?
+
+    /// Sends the Mac what the pointer does.
+    @ObservationIgnored var send: (PointerInput) -> Void = { _ in }
+    /// What turns the touches into the pointer's doings, once the size of
+    /// the desktop's picture and of its space are known.
+    @ObservationIgnored private(set) var pointer: DesktopPointer?
+    /// Waits for a finger to have stayed long enough.
+    @ObservationIgnored private(set) var timer: Task<Void, Never>?
+    @ObservationIgnored private let now: @MainActor () -> TimeInterval
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+
+    /// `now` tells the time as touches do: in seconds since the device
+    /// started.
+    init(now: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+        self.now = now
+        self.sleep = sleep
+    }
+
+    /// The desktop shows a picture of `picture`'s size in a space of
+    /// `space`'s size, with touches in `mode`. Nothing is sent for that:
+    /// nothing on the Mac moves until someone touches the screen.
+    func show(picture: CGSize, in space: CGSize, mode: PointerMode) {
+        guard let pointer, pointer.viewport.picture == picture else {
+            // Another desktop, or the first.
+            letGo()
+            // The screen can't yet draw a pinched picture, so none is
+            // pinched.
+            let viewport = DesktopViewport(picture: picture, in: space, mostZoom: 1)
+            self.pointer = DesktopPointer(mode: mode, viewport: viewport)
+            settle()
+            return
+        }
+        if pointer.viewport.space != space { act { $0.resize(to: space); return [] } }
+        if pointer.mode != mode { act { $0.switchMode(to: mode) } }
+    }
+
+    /// Fingers came down, at `time` as touches tell it.
+    func touchesBegan(_ touches: [(id: Int, point: CGPoint)], time: TimeInterval) {
+        act { pointer in touches.flatMap { pointer.touchBegan($0.id, at: $0.point, time: time) } }
+    }
+
+    /// Fingers moved, to these points.
+    func touchesMoved(_ points: [Int: CGPoint], time: TimeInterval) {
+        act { $0.touchesMoved(points, time: time) }
+    }
+
+    /// Fingers lifted.
+    func touchesEnded(_ ids: [Int], time: TimeInterval) {
+        act { pointer in ids.flatMap { pointer.touchEnded($0, time: time) } }
+    }
+
+    /// The system took the touches away, or the view that took them went.
+    func touchesCancelled() {
+        act { $0.touchesCancelled() }
+    }
+
+    /// Lets go of whatever is held: a sheet has opened or the app has left
+    /// the front.
+    func letGo() {
+        act { $0.letGo() }
+    }
+
+    /// The desktop has closed. Whatever was held is let go of, and nothing
+    /// of it is kept for the next.
+    func close() {
+        letGo()
+        pointer = nil
+        settle()
+    }
+
+    /// Changes the pointer, sends what it answers and waits for its next
+    /// deadline.
+    private func act(_ change: (inout DesktopPointer) -> [PointerInput]) {
+        guard var changed = pointer else { return }
+        let sent = change(&changed)
+        pointer = changed
+        sent.forEach(send)
+        settle()
+    }
+
+    /// Shows where the picture now is, and waits until the pointer next
+    /// has to be told the time.
+    private func settle() {
+        let frame = pointer?.viewport.frame
+        if frame != self.frame { self.frame = frame }
+
+        timer?.cancel()
+        timer = nil
+        guard let deadline = pointer?.deadline else { return }
+        let wait = max(deadline - now(), 0)
+        timer = Task { [weak self, sleep] in
+            do { try await sleep(.seconds(wait)) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            // The wait was long enough, whatever the clock now says.
+            act { $0.timePassed(max(self.now(), deadline)) }
+        }
+    }
+}
