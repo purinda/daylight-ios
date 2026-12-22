@@ -180,26 +180,32 @@ struct LivePairingServiceTests {
                                             PairedMac(id: MacID(host: LiveDiscovery.air.id), name: "MacBook Air")])
     }
 
-    @Test func forgettingRemovesThePairingAndTellsDiscovery() {
+    @Test func forgettingRemovesThePairingAndTellsDiscovery() throws {
         let live = LivePairing(pairings: [pairedStudio, pairedAir])
-        live.service.forget(studio.id)
+        try live.service.forget(studio.id)
         #expect(live.pairings.pairedHosts == [pairedAir])
         #expect(live.discovery.removed == [LiveDiscovery.studio.id])
         #expect(live.discovery.keptWhenTold == [[pairedAir]])
 
         // Forgetting a Mac this device isn't paired with changes nothing.
-        live.service.forget(studio.id)
-        live.service.forget(MacID("Studio"))
+        try live.service.forget(studio.id)
+        try live.service.forget(MacID("Studio"))
         #expect(live.pairings.removed == [LiveDiscovery.studio.id])
         #expect(live.discovery.removed == [LiveDiscovery.studio.id])
     }
 
-    @Test func keepsAPairingThatCantBeRemoved() {
+    @Test func saysWhenAPairingCantBeRemovedAndKeepsIt() throws {
         let live = LivePairing(pairings: [pairedStudio])
         live.pairings.refusesToRemove = true
-        live.service.forget(studio.id)
+        #expect(throws: (any Error).self) { try live.service.forget(studio.id) }
         #expect(live.service.pairedMacs == [PairedMac(id: studio.id, name: "Studio Mac")])
         #expect(live.discovery.removed.isEmpty)
+
+        // Forgetting it again, once it can be removed, tells discovery.
+        live.pairings.refusesToRemove = false
+        try live.service.forget(studio.id)
+        #expect(live.service.pairedMacs.isEmpty)
+        #expect(live.discovery.removed == [LiveDiscovery.studio.id])
     }
 
     @Test func namesThisDeviceAsMacsShowIt() throws {

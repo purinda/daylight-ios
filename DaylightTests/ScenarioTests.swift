@@ -174,6 +174,8 @@ struct ScenarioTests {
         #expect(Scenario.pointer.makeNavigation().settingsPath == [.pointer])
         let forget = Scenario.forgetMac.makeNavigation()
         #expect(forget.settingsPath == [.mac(studio)] && forget.settingsConfirmation == .forget(studio))
+        #expect(Scenario.forgetFailed.makeNavigation().settingsPath == [.mac(studio)])
+        #expect(Scenario.forgetFailed.makeModel().forgetAlert?.mac.id == studio)
         #expect(Scenario.signInFailed.makeNavigation().showsSettings)
         #expect(Scenario.deleteFailed.makeNavigation().showsSettings)
         #expect(!Scenario.paired.makeNavigation().showsSettings)

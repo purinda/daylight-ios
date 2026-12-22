@@ -56,7 +56,8 @@ protocol PairingService: AnyObject {
     func pair(_ request: PairingRequest) async throws -> PairedMac
 
     /// Removes the pairing from this device. The Mac keeps its record of
-    /// this device until it is removed there.
+    /// this device until it is removed there. Throws if the pairing can't be
+    /// removed, as when the Keychain refuses, and keeps it then.
     ///
     /// Once the pairing is gone, the service tells discovery, through
     /// `LiveDiscoveryService.pairingRemoved(_:)` in the app, so that a
@@ -64,5 +65,5 @@ protocol PairingService: AnyObject {
     /// Forget, then pairing again, is the way back from a Mac that removed
     /// this device (see `NearbyMac.isPaired`). Otherwise the Mac would
     /// vanish from Macs until looking started again.
-    func forget(_ mac: MacID)
+    func forget(_ mac: MacID) throws
 }

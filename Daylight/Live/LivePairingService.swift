@@ -109,11 +109,10 @@ final class LivePairingService: PairingService {
         return PairedMac(id: MacID(host: host.hostID), name: host.name)
     }
 
-    func forget(_ mac: MacID) {
+    func forget(_ mac: MacID) throws {
         guard let id = mac.hostID, store.pairedHosts.contains(where: { $0.hostID == id }) else { return }
-        // A pairing that can't be removed stays, and Settings goes on
-        // listing it.
-        do { try store.remove(id) } catch { return }
+        // A pairing that can't be removed stays, so discovery isn't told.
+        try store.remove(id)
         discovery.pairingRemoved(id)
     }
 

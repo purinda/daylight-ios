@@ -72,6 +72,9 @@ enum Scenario: String, CaseIterable, Sendable {
     case pointer
     /// Forget's confirmation (ForgetMac).
     case forgetMac
+    /// Studio Mac's settings when it couldn't be forgotten, which no board
+    /// draws.
+    case forgetFailed
     /// The desktop with its toolbar (Desktop).
     case desktop
     /// Touch Controls over the desktop (Gestures).
@@ -145,7 +148,7 @@ enum Scenario: String, CaseIterable, Sendable {
             return AppNavigation(showsSettings: true)
         case .deleteAccount:
             return AppNavigation(showsSettings: true, settingsConfirmation: .deleteAccount)
-        case .macDetail, .macDetailManual:
+        case .macDetail, .macDetailManual, .forgetFailed:
             return AppNavigation(showsSettings: true, settingsPath: [.mac(studio)])
         case .pictureResolution:
             return AppNavigation(showsSettings: true, settingsPath: [.mac(studio), .resolution(studio)])
@@ -165,6 +168,7 @@ enum Scenario: String, CaseIterable, Sendable {
         // The demo shows a new PIN on each Try Again, as the app does.
         let pairing = FakePairingService(setup.pairs, outcome: setup.pairing,
                                          pins: self == .demo ? SampleMacs.demoPINs : [SampleMacs.pin])
+        pairing.cannotForget = setup.cannotForget
         let discovery = FakeDiscoveryService(setup.nearby, macsAtAddresses: setup.macsAtAddresses, pairing: pairing)
         let account = FakeAccountService(signedIn: setup.signedIn, macs: setup.accountMacs)
         account.deleteWaits = setup.deletesAccount
@@ -205,6 +209,8 @@ enum Scenario: String, CaseIterable, Sendable {
         var macsAtAddresses: [String: NearbyMac] = [:]
         var pairs: [PairedMac] = []
         var pairing: FakePairingService.Outcome = .accept
+        /// Whether pairings can't be removed.
+        var cannotForget = false
         var signedIn = false
         var accountMacs: AccountMacsUpdate?
         var connection: FakeConnectionService.Outcome = .connect
@@ -270,6 +276,11 @@ enum Scenario: String, CaseIterable, Sendable {
             return Setup(search: Self.stillForADay)
         case .paired, .settings, .macDetail, .pictureResolution, .pointer, .forgetMac:
             return Setup(pairs: Self.bothPaired)
+        case .forgetFailed:
+            return Setup(pairs: Self.bothPaired, cannotForget: true, start: { model, _ in
+                model.forget(studio.id)
+                return nil
+            })
         case .macDetailManual:
             return Setup(pairs: Self.bothPaired,
                          pictures: [studio.id: PictureSettings(bitrate: .manual(mbps: Bitrate.manualStart))])

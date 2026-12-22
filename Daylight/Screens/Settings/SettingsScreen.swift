@@ -50,6 +50,18 @@ struct SettingsScreen: View {
         } message: { mac in
             Text("Remove \(mac.name), its pairing and picture settings from this \(model.device.rawValue)? Paired Devices on \(mac.name) will stay unchanged.")
         }
+        .alert(model.forgetAlert?.title ?? "",
+               isPresented: Binding(get: { model.forgetAlert != nil }, set: { _ in }),
+               presenting: model.forgetAlert) { alert in
+            Button("OK", role: .cancel) { model.dismissForgetAlert() }
+            Button("Try Again") {
+                model.dismissForgetAlert()
+                forget(alert.mac.id)
+            }
+            .keyboardShortcut(.defaultAction)
+        } message: { alert in
+            Text(alert.message)
+        }
     }
 
     // MARK: Connect from Anywhere
@@ -220,10 +232,10 @@ struct SettingsScreen: View {
                 })
     }
 
-    /// Forget: the Mac's pages close, back to Settings, as it goes.
+    /// Forget: the Mac's pages close, back to Settings, as it goes. They
+    /// stay open, under an alert, if it couldn't be forgotten.
     private func forget(_ id: MacID) {
-        navigation.closePages(of: id)
-        model.forget(id)
+        if model.forget(id) { navigation.closePages(of: id) }
     }
 }
 

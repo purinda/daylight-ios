@@ -75,6 +75,10 @@ final class AppModel {
     /// Macs when Settings isn't open, until answered.
     var accountAlert: AccountAlert? { accountProblem.map(AccountAlert.init) }
 
+    /// That a paired Mac couldn't be forgotten, over its settings until
+    /// answered.
+    private(set) var forgetAlert: ForgetAlert?
+
     /// The name Macs show for this device, such as "Device 1A2B3C4D".
     var nameOnMacs: String { pairing.nameOnMacs }
 
@@ -398,15 +402,26 @@ final class AppModel {
 
     /// Forget in a paired Mac's settings. This device's pairing and the
     /// Mac's picture settings go; the Mac keeps its record of this device
-    /// until it is removed there. A Mac whose pairing couldn't be removed
-    /// keeps its picture settings, since it's still paired.
-    func forget(_ id: MacID) {
-        pairing.forget(id)
+    /// until it is removed there. If the pairing can't be removed, both stay
+    /// and an alert says so. Returns whether the Mac was forgotten.
+    @discardableResult
+    func forget(_ id: MacID) -> Bool {
+        do {
+            try pairing.forget(id)
+        } catch {
+            forgetAlert = pairedMac(id).map { ForgetAlert(mac: $0, device: device) }
+            return false
+        }
         pairs = pairing.pairedMacs
-        guard !pairs.contains(where: { $0.id == id }) else { return }
         if pictureSettingsByMac.removeValue(forKey: id) != nil {
             preferences.pictureSettings = pictureSettingsByMac
         }
+        return true
+    }
+
+    /// OK on the alert that says a Mac couldn't be forgotten.
+    func dismissForgetAlert() {
+        forgetAlert = nil
     }
 
     private func lookupFinished(_ address: String, found mac: NearbyMac?) {

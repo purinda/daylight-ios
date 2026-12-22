@@ -96,6 +96,20 @@ struct PairingAlert: Equatable, Sendable {
     }
 }
 
+/// What Settings says when a paired Mac couldn't be forgotten (section
+/// 4.7). The Mac's page stays open, and Try Again forgets it again.
+struct ForgetAlert: Equatable, Sendable {
+    let mac: MacSummary
+    let device: DeviceKind
+
+    var title: String { String(localized: "Couldn’t forget \(mac.name)") }
+
+    var message: String {
+        let device = device.rawValue
+        return String(localized: "\(mac.name) is still paired with this \(device). Try again, or restart this \(device) if it keeps happening.")
+    }
+}
+
 /// What Enter Address says when nothing answers at the address.
 struct AddressAlert: Equatable, Sendable {
     let address: String

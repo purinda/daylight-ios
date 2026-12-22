@@ -76,7 +76,7 @@ struct SettingsTests {
         let stored = PictureSettings(resolution: .hd)
         let harness = Harness(pairs: pairs, pictureSettings: [SampleMacs.studioID: stored])
         harness.pairing.cannotForget = true
-        harness.model.forget(SampleMacs.studioID)
+        #expect(!harness.model.forget(SampleMacs.studioID))
 
         #expect(harness.pairing.forgotten == [SampleMacs.studioID])
         #expect(harness.model.pairs == pairs)
@@ -85,9 +85,29 @@ struct SettingsTests {
 
         // Forgetting again, once the pairing can be removed, removes both.
         harness.pairing.cannotForget = false
-        harness.model.forget(SampleMacs.studioID)
+        #expect(harness.model.forget(SampleMacs.studioID))
         #expect(harness.model.pairs == [SampleMacs.pairedAir])
         #expect(harness.preferences.pictureSettings.isEmpty)
+    }
+
+    @Test func saysWhenAMacCannotBeForgottenUntilAnswered() throws {
+        let harness = Harness(pairs: pairs)
+        harness.model.forget(SampleMacs.airID)
+        #expect(harness.model.forgetAlert == nil)
+
+        harness.pairing.cannotForget = true
+        harness.model.forget(SampleMacs.studioID)
+        let alert = try #require(harness.model.forgetAlert)
+        #expect(alert.mac.id == SampleMacs.studioID)
+        #expect(alert.title == "Couldn’t forget Studio Mac")
+        #expect(alert.message == "Studio Mac is still paired with this iPhone. "
+            + "Try again, or restart this iPhone if it keeps happening.")
+        #expect(ForgetAlert(mac: alert.mac, device: .iPad).message == "Studio Mac is still paired with this iPad. "
+            + "Try again, or restart this iPad if it keeps happening.")
+
+        harness.model.dismissForgetAlert()
+        #expect(harness.model.forgetAlert == nil)
+        #expect(harness.model.pairs == [SampleMacs.pairedStudio])
     }
 
     @Test func connectsWithTheMacsPictureSettings() async {

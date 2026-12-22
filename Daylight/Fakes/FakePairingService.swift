@@ -17,6 +17,9 @@ final class FakePairingService: PairingService {
         case wait
     }
 
+    /// Why a pairing wasn't removed.
+    struct Refused: Error {}
+
     private(set) var pairedMacs: [PairedMac]
     let nameOnMacs: String
     var outcome: Outcome
@@ -24,7 +27,7 @@ final class FakePairingService: PairingService {
     /// bytes.
     var cannotMakePIN = false
     /// Whether this device can't remove a pairing, as when the Keychain
-    /// refuses. The pairing stays.
+    /// refuses.
     var cannotForget = false
     /// Paired Macs that removed this device, so they can't prove the
     /// pairing. Pairing with one again replaces the pairing, and it proves
@@ -92,9 +95,9 @@ final class FakePairingService: PairingService {
         pairedMacs.append(mac)
     }
 
-    func forget(_ mac: MacID) {
+    func forget(_ mac: MacID) throws {
         forgotten.append(mac)
-        if cannotForget { return }
+        if cannotForget { throw Refused() }
         pairedMacs.removeAll { $0.id == mac }
         pairingRemoved?()
     }

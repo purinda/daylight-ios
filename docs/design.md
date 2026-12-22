@@ -234,6 +234,7 @@ A file in the list says how it is doing:
 | Account list unavailable | (inline, On Your Account) | Can't load Macs on your account. Check your internet connection, then try again. | Try Again |
 | Sign in with Apple didn't work | Couldn't sign in | Check your internet connection, then try again. Macs on this network still work. | OK |
 | Deleting the account didn't work | Couldn't delete your account | Check your internet connection, then try again. | OK |
+| Forgetting a Mac didn't work | Couldn't forget Studio Mac | Studio Mac is still paired with this iPhone. Try again, or restart this iPhone if it keeps happening. | Try Again, OK |
 | Local Network off, signed out | Local Network Is Off | Daylight needs Local Network access to find and pair with your Macs. Turn on Local Network for Daylight in Settings. | Open Settings |
 | Local Network off, signed in | Local Network Is Off (inline, On This Network) | Turn on Local Network for Daylight in Settings to find and pair with Macs on this Wi-Fi. | Open Settings |
 
@@ -261,7 +262,8 @@ Choosing a paired Mac opens its settings, as in the Mac app:
   device for each Mac.
 - Forget Studio Mac… asks "Forget Studio Mac?", then removes its pairing
   and picture settings from this device. Paired Devices on the Mac stay
-  unchanged.
+  unchanged. If the pairing can't be removed, both stay, and so does the
+  Mac's page, under an alert that says so.
 
 The Mac app's Match Mac Display and Custom sizes, and its Sharpening
 setting, are left out on iPhone.
