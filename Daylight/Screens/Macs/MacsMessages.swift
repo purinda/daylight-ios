@@ -52,26 +52,17 @@ struct NoMacsFoundCard: View {
     let enterAddress: () -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
+        MessageCard(title: Text("No Macs Found")) {
             SearchingDisplayIcon()
-                .foregroundStyle(Color(.detail))
-            Text("No Macs Found")
-                .daylightFont(.cardTitle)
-                .foregroundStyle(Color(.text))
-                .accessibilityAddTraits(.isHeader)
+        } message: {
             Text("Make sure your Mac is on the same Wi‑Fi as this \(device.rawValue), with Daylight open and Host This Mac turned on.")
-                .daylightFont(.subheadline)
-                .foregroundStyle(Color(.detail))
+        } actions: {
             Button("Try Again", action: tryAgain)
                 .buttonStyle(.pill(padding: 28))
                 .padding(.top, 6)
             Button("Enter Address…", action: enterAddress)
                 .buttonStyle(.text)
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(EdgeInsets(top: 28, leading: 20, bottom: 18, trailing: 20))
-        .card()
     }
 }
 
@@ -84,24 +75,15 @@ struct LocalNetworkOff: View {
 
     var body: some View {
         if isFullCard {
-            VStack(spacing: 10) {
+            MessageCard(title: Text("Local Network Is Off")) {
                 SymbolIcon("wifi.slash", size: 34, box: 44, weight: .light)
-                    .foregroundStyle(Color(.detail))
-                Text("Local Network Is Off")
-                    .daylightFont(.cardTitle)
-                    .foregroundStyle(Color(.text))
-                    .accessibilityAddTraits(.isHeader)
+            } message: {
                 Text("Daylight needs Local Network access to find and pair with your Macs. Turn on Local Network for Daylight in Settings.")
-                    .daylightFont(.subheadline)
-                    .foregroundStyle(Color(.detail))
+            } actions: {
                 Button("Open Settings", action: openSettings)
                     .buttonStyle(.pill(padding: 28))
                     .padding(.top, 6)
             }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(EdgeInsets(top: 28, leading: 20, bottom: 18, trailing: 20))
-            .card()
         } else {
             HStack(alignment: .top, spacing: 12) {
                 SymbolIcon("wifi.slash", size: 22, box: 28)

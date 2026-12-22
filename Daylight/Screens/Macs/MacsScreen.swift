@@ -7,13 +7,11 @@ struct MacsScreen: View {
     let model: AppModel
     let openSettings: () -> Void
     @Environment(\.openURL) private var openURL
-    /// The icon beside "Daylight" grows with it.
-    @ScaledMetric(relativeTo: .title2) private var iconSize: CGFloat = 36
 
     var body: some View {
         let macs = model.macs
         VStack(spacing: 0) {
-            header
+            AppHeader(openSettings: openSettings)
             if macs.isLookingOnly {
                 LookingForMacs()
             } else {
@@ -41,28 +39,6 @@ struct MacsScreen: View {
     /// The link behind “Daylight Settings” in footnotes, which their
     /// wording writes as daylight:settings.
     static let settingsLink = URL(string: "daylight:settings")!
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(.daylightIcon)
-                .resizable()
-                .frame(width: iconSize, height: iconSize)
-                .accessibilityHidden(true)
-            Text("Daylight")
-                .daylightFont(.appName)
-                .foregroundStyle(Color(.text))
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            Button(action: openSettings) {
-                SymbolIcon("gearshape", size: 22, box: 44)
-            }
-            .foregroundStyle(Color(.link))
-            .accessibilityLabel(Text("Settings"))
-        }
-        .padding(.leading, 18)
-        .padding(.trailing, 8)
-        .frame(minHeight: 52)
-    }
 
     // MARK: On This Network
 
