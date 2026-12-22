@@ -46,6 +46,10 @@ actor StandInChecks: HostChecking {
         /// that still trusts this device does. One that doesn't only claims
         /// the ID.
         var proves = true
+        /// The IPv4 address it answers from, which a check that it passes
+        /// keeps with the pairing. Nil leaves the pairing's address as it
+        /// was.
+        var lastIPv4: String?
     }
 
     /// What a test waits for.
@@ -146,8 +150,9 @@ actor StandInChecks: HostChecking {
         defer { underWay -= 1 }
         try await reach(name)
         guard let answer = answering[name], answer.id == host.hostID, answer.proves else { throw .notFound }
+        let address = answer.lastIPv4.map { HostAddress(host: name, port: host.address.port, lastIPv4: $0) }
         return PairedHost(certificate: host.certificate, pairID: host.pairID, hostID: host.hostID, name: answer.name,
-                          address: host.address)
+                          address: address ?? host.address)
     }
 
     func check(among hosts: [PairedHost], at discovered: DiscoveredHost) async throws(HostCheckError) -> CheckedHost {
@@ -163,7 +168,8 @@ actor StandInChecks: HostChecking {
             return .unpaired(HostClaim(id: answer.id, name: answer.name))
         }
         return .paired(PairedHost(certificate: pairing.certificate, pairID: pairing.pairID, hostID: answer.id,
-                                  name: answer.name, address: HostAddress(host: name, port: port)))
+                                  name: answer.name,
+                                  address: HostAddress(host: name, port: port, lastIPv4: answer.lastIPv4)))
     }
 
     /// Records a check that goes to `name`, holds it there while `name` is

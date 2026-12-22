@@ -1,4 +1,5 @@
 import DaylightDirect
+import DaylightMedia
 import DaylightPairing
 import Foundation
 import Network
@@ -27,9 +28,11 @@ final class LiveConnectionService: ConnectionService {
     private let pause: @Sendable (Duration) async throws -> Void
 
     /// Connects to the Macs whose pairings `store` keeps, with `dialer`.
-    /// `allowsHEVC` says whether this device decodes HEVC in hardware. Tests
-    /// supply `pause`, the wait that the deadline is.
-    init(store: any PairedHostStore, dialer: any DesktopDialing, allowsHEVC: Bool,
+    /// `allowsHEVC` says whether a Mac may send HEVC, which is for a device
+    /// that decodes it in hardware, as it says of itself unless a test says
+    /// otherwise. Tests supply `pause`, the wait that the deadline is.
+    init(store: any PairedHostStore, dialer: any DesktopDialing,
+         allowsHEVC: Bool = HardwareDecoding.supports(.hevc),
          pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.store = store
         self.dialer = dialer

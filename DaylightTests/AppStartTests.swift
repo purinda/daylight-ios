@@ -1,6 +1,7 @@
 import DaylightIdentity
 import DaylightPairing
 import Foundation
+import Network
 import Security
 import Testing
 @testable import Daylight
@@ -52,25 +53,57 @@ struct AppStartTests {
         #expect(model.pairedMacs == [MacSummary(id: studio.id, name: "Studio Mac")])
     }
 
-    /// Until the kit's connection replaces its stand-in, a paired Mac that
-    /// was found doesn't open anything that looks like its desktop.
-    @Test func openingAPairedMacAsksForAnUpdateAndShowsNoDesktop() async throws {
+    /// The app needs no account to open a paired Mac's desktop. It asks at
+    /// the address where the Mac proved itself to discovery's check, and for
+    /// the picture chosen for that Mac.
+    @Test func opensAPairedMacsDesktopWhereItProvedItself() async throws {
         let storage = StandInRecordStorage()
         let studio = try pairStudio(on: storage)
         let device = try ThisDevice(storage)
-        await device.checks.answer(at: "studio.local", with: LiveDiscovery.studio)
+        var answering = LiveDiscovery.studio
+        answering.lastIPv4 = "192.168.1.20"
+        await device.checks.answer(at: "studio.local", with: answering)
         device.model.becameActive()
         await device.discovery.round?.value
         let found = MacSummary(id: studio.id, name: "Studio Mac", hostName: "studio.local")
         #expect(device.model.pairedMac(studio.id) == found)
+        #expect(device.model.account == .signedOut)
 
+        device.model.setResolution(.qhd, for: studio.id)
         device.model.connect(to: studio.id)
         await device.model.connectTask?.value
-        #expect(device.model.connection == .idle)
-        #expect(device.model.sharing == nil)
-        let alert = try #require(device.model.alert)
-        #expect(alert == ConnectionAlert(mac: found, reason: .failed(.incompatible), device: .current))
-        #expect(alert.retry == nil)
+        #expect(device.model.connection == .connected(found) && device.model.alert == nil)
+        let call = try #require(device.dialer.calls.first)
+        #expect(device.dialer.calls.count == 1 && call.host.hostID == LiveDiscovery.studio.id)
+        #expect(call.address == IPv4Address("192.168.1.20"))
+        #expect(call.request.width == 2560 && call.request.height == 1440)
+
+        // What the keyboard types goes to that desktop, and Disconnect ends
+        // it.
+        device.model.send(.text("a"))
+        #expect(device.dialer.desktops.map(\.sent.count) == [1])
+        device.model.disconnect()
+        #expect(device.dialer.desktops.map(\.stops) == [1] && device.model.connection == .idle)
+    }
+
+    /// What the Mac says when it declines is what the alert says. Nothing
+    /// asks for an update of Daylight unless the Mac did.
+    @Test func tellsWhyAPairedMacDeclined() async throws {
+        let storage = StandInRecordStorage()
+        let studio = try pairStudio(on: storage)
+        let device = try ThisDevice(storage)
+        var answering = LiveDiscovery.studio
+        answering.lastIPv4 = "192.168.1.20"
+        await device.checks.answer(at: "studio.local", with: answering)
+        device.model.becameActive()
+        await device.discovery.round?.value
+        let found = MacSummary(id: studio.id, name: "Studio Mac", hostName: "studio.local")
+
+        device.dialer.answer = .fail(.launch(.refused(.busy)))
+        device.model.connect(to: studio.id)
+        await device.model.connectTask?.value
+        #expect(device.model.connection == .idle && device.model.sharing == nil)
+        #expect(device.model.alert == ConnectionAlert(mac: found, reason: .failed(.busy), device: .current))
     }
 
     /// A computer that Bonjour finds claims to be Studio Mac, under a name
@@ -360,6 +393,8 @@ private final class StandInKeychain {
 private struct ThisDevice {
     let checks = StandInChecks()
     let browser = StandInBrowser()
+    /// Opens desktops in place of the kit, so that nothing is connected to.
+    let dialer = StandInDialer()
     let discovery: LiveDiscoveryService
     let model: AppModel
 
@@ -368,6 +403,6 @@ private struct ThisDevice {
         discovery = LiveDiscoveryService(checks: checks, store: store, browser: browser,
                                          paths: StandInPaths())
         model = AppModel(store: store, discovery: discovery, preferences: FakePreferences(),
-                         networkPaths: FakeNetworkPaths())
+                         networkPaths: FakeNetworkPaths(), dialer: dialer)
     }
 }

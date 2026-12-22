@@ -15,12 +15,19 @@ the only thing it connects to.
 ## Status
 
 The design and screens are approved. The app finds and pairs with Macs on
-this network through the kit. In a build that names Daylight's account
-service (see Building), it also signs in with Apple, lists the Macs on the
-account and deletes the account, through the kit. That hasn't been tried
-with Apple or a real service yet. Connections and sharing are still
-stand-ins, so for now Connect always ends in an alert, and so does Sign in
-with Apple in a build that names no service.
+this network through the kit, and Connect opens a paired Mac's desktop
+over the kit's direct connection, with no account. What the keyboard types
+reaches the Mac. The desktop screen still shows artwork in place of the
+Mac's picture, which the kit already decodes.
+
+Not built yet: connecting to a Mac on the account over the internet, the
+pointer, sound, and sharing. A desktop says that sharing can't be reached.
+
+In a build that names Daylight's account service (see Building), the app
+also signs in with Apple, lists the Macs on the account and deletes the
+account, through the kit. That hasn't been tried with Apple or a real
+service yet. In a build that names no service, Sign in with Apple ends in
+an alert.
 
 - [docs/design.md](docs/design.md): decisions, assumptions, journeys,
   architecture, changes needed elsewhere, risks and milestones.
