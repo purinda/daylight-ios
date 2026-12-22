@@ -4,6 +4,7 @@ import Testing
 /// The optional account (D2, sections 4.6 and 4.7). Account problems never
 /// block Macs on this network, and signing out keeps pairings.
 @MainActor
+@Suite(.timeLimit(.minutes(1)))
 struct AccountTests {
     private let studio = SampleMacs.studio
     private let air = SampleMacs.air
@@ -70,6 +71,9 @@ struct AccountTests {
         #expect(harness.model.account == .signedIn)
         #expect(harness.model.accountNotice == .deleteFailed)
         #expect(harness.model.accountAlert == AccountAlert(notice: .deleteFailed, device: .iPhone))
+        // The answer is final, so there's nothing to check.
+        #expect(harness.model.deletionStage == .idle)
+        #expect(harness.account.checkCount == 0)
     }
 
     /// Nothing was deleted, so everything stays, and Delete Account… works
@@ -202,7 +206,7 @@ struct AccountTests {
         #expect(harness.model.deletionStage == .unconfirmed && !harness.model.isDeletingAccount)
         #expect(harness.model.account == .signedIn && harness.account.isWatching)
 
-        harness.model.dismissAccountAlert()
+        harness.model.dismissAccountAlert(AccountAlert(notice: .deleteUnconfirmed, device: .iPhone))
         #expect(harness.model.accountAlert == nil)
         #expect(harness.model.deletionStage == .unconfirmed)
     }
@@ -223,6 +227,17 @@ struct AccountTests {
 
         await harness.model.signIn()
         #expect(harness.model.account == .signedIn && harness.account.isWatching)
+    }
+
+    /// The session ended while Settings was asking, so there's nothing to
+    /// confirm on Apple's sheet.
+    @Test func deletingWithAnExpiredSessionAsksToSignInAgain() async {
+        let harness = Harness(signedIn: true, accountMacs: .expired)
+        harness.model.becameActive()
+        #expect(harness.model.account == .expired)
+        await harness.model.deleteAccount()
+        #expect(harness.model.accountNotice == .deleteNotSignedIn)
+        #expect(harness.model.account == .expired && harness.account.deleteCount == 0)
     }
 
     /// Once the session has passed its own expiry date, it can't tell
@@ -255,7 +270,7 @@ struct AccountTests {
         #expect(harness.model.account == .signedOut)
         #expect(harness.model.accountNotice == .signInFailed)
         #expect(harness.model.accountAlert == AccountAlert(notice: .signInFailed, device: .iPhone))
-        harness.model.dismissAccountAlert()
+        harness.model.dismissAccountAlert(AccountAlert(notice: .signInFailed, device: .iPhone))
         #expect(harness.model.accountNotice == nil && harness.model.accountAlert == nil)
     }
 
@@ -326,5 +341,10 @@ struct AccountTests {
         #expect(notSignedIn.title == "Couldn’t delete your account")
         #expect(notSignedIn.message == "This iPhone is no longer signed in. If you already deleted your account on another device, there’s nothing more to do. Otherwise, sign in again, then delete it.")
         #expect(AccountAlert(notice: .deleteNotSignedIn, device: .iPad).message.hasPrefix("This iPad is no longer signed in."))
+        let deleted = AccountAlert(notice: .accountDeleted, device: .iPhone)
+        #expect(deleted.title == "Your account was deleted")
+        #expect(deleted.message
+            == "This iPhone is signed out. Pairings stay, so Macs on the same Wi‑Fi still work.")
+        #expect(AccountAlert(notice: .accountDeleted, device: .iPad).message.hasPrefix("This iPad is signed out."))
     }
 }

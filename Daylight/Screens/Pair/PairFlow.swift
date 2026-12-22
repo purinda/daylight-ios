@@ -52,6 +52,8 @@ struct PairFlow: View {
         } message: { alert in
             Text(alert.message)
         }
+        .accountAlert(model, isOnTop: model.pairingStep != nil && model.addressAlert == nil
+            && model.pairingAlert == nil)
         .onChange(of: model.pairingStep, initial: true) { _, step in
             if let step { shownStep = step }
         }

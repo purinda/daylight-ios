@@ -23,6 +23,7 @@ struct Harness {
     let connections: FakeConnectionService
     let preferences: FakePreferences
     let clipboard = FakeClipboard()
+    let networkPaths: FakeNetworkPaths
     /// How long each wait was asked to last, in order.
     let sleeps = SleepLog()
     let model: AppModel
@@ -33,17 +34,23 @@ struct Harness {
          pairs: [PairedMac] = [],
          pairingOutcome: FakePairingService.Outcome = .accept,
          signedIn: Bool = false,
+         unconfirmedDeletion: Bool = false,
          accountMacs: AccountMacsUpdate? = nil,
+         account reopened: FakeAccountService? = nil,
          connectionOutcome: FakeConnectionService.Outcome = .connect,
          seenWelcome: Bool = true,
          pictureSettings: [MacID: PictureSettings] = [:],
          pointerMode: PointerMode = .trackpad,
          playsSound: Bool = true,
+         networkPaths: FakeNetworkPaths = FakeNetworkPaths(),
          waits: Waits = []) {
         pairing = FakePairingService(pairs, outcome: pairingOutcome, pins: [Harness.pin, Harness.nextPIN],
                                      now: { Harness.now })
         discovery = FakeDiscoveryService(nearby, macsAtAddresses: macsAtAddresses, pairing: pairing)
-        account = FakeAccountService(signedIn: signedIn, macs: accountMacs)
+        // The account stays as it was when the app is closed and reopened.
+        account = reopened ?? FakeAccountService(signedIn: signedIn, unconfirmedDeletion: unconfirmedDeletion,
+                                                 macs: accountMacs)
+        self.networkPaths = networkPaths
         connections = FakeConnectionService(outcome: connectionOutcome)
         preferences = FakePreferences(hasSeenWelcome: seenWelcome)
         preferences.pictureSettings = pictureSettings
@@ -61,7 +68,8 @@ struct Harness {
                             },
                             now: { Harness.now })
         model = AppModel(device: device, discovery: discovery, pairing: pairing, account: account,
-                         connections: connections, preferences: preferences, clipboard: clipboard, timing: timing)
+                         connections: connections, preferences: preferences, clipboard: clipboard,
+                         networkPaths: networkPaths, timing: timing)
     }
 }
 

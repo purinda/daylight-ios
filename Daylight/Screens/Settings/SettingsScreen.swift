@@ -34,7 +34,7 @@ struct SettingsScreen: View {
                 destination(page)
             }
         }
-        .accountAlert(model)
+        .accountAlert(model, isOnTop: navigation.settingsConfirmation == nil && model.forgetAlert == nil)
         .alert("Delete your Daylight account?", isPresented: asking(.deleteAccount)) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) {

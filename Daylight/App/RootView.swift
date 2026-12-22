@@ -16,7 +16,6 @@ struct RootView: View {
                 WelcomeView(device: model.device) { model.finishWelcome() }
             case .macs:
                 MacsScreen(model: model, openSettings: { navigation.openSettings() })
-                    .accountAlert(model, isOnTop: !navigation.showsSettings && model.pairingStep == nil)
             case .connecting(let mac):
                 ConnectingView(mac: mac) { model.cancelConnecting() }
             case .desktop:
@@ -51,6 +50,10 @@ struct RootView: View {
         } message: { alert in
             Text(alert.message)
         }
+        // Over whichever of these screens is open. Settings and Pair show it
+        // themselves.
+        .accountAlert(model, isOnTop: !navigation.showsSettings && model.pairingStep == nil && model.alert == nil
+            && !navigation.desktop.isSheetUp)
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active: model.becameActive()

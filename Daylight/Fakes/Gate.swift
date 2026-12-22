@@ -13,20 +13,29 @@ final class Gate {
         guard holds, waiting == nil else { return }
         await withCheckedContinuation { continuation in
             waiting = continuation
-            whenSomeoneWaits?.resume()
-            whenSomeoneWaits = nil
+            stopLooking()
         }
     }
 
-    /// Returns once someone waits here.
+    /// Returns once someone waits here, or once the task that asks is
+    /// cancelled, as by a test's time limit.
     func untilSomeoneWaits() async {
-        guard waiting == nil else { return }
-        await withCheckedContinuation { whenSomeoneWaits = $0 }
+        await withTaskCancellationHandler {
+            guard waiting == nil, !Task.isCancelled else { return }
+            await withCheckedContinuation { whenSomeoneWaits = $0 }
+        } onCancel: {
+            Task { @MainActor in self.stopLooking() }
+        }
     }
 
     /// Lets the one that waits go on.
     func letGo() {
         waiting?.resume()
         waiting = nil
+    }
+
+    private func stopLooking() {
+        whenSomeoneWaits?.resume()
+        whenSomeoneWaits = nil
     }
 }

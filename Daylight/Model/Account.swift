@@ -49,6 +49,9 @@ enum AccountNotice: Equatable, Sendable {
     case deleteUnconfirmed
     /// The answer to the deletion was lost, and the account is still there.
     case accountStillThere
+    /// The answer to the deletion was lost, and a later check found the
+    /// account gone.
+    case accountDeleted
 }
 
 /// What the app says about the account, from the design's table (section
@@ -65,6 +68,8 @@ struct AccountAlert: Equatable, Sendable {
             String(localized: "Couldn’t delete your account")
         case .deleteUnconfirmed:
             String(localized: "Couldn’t confirm your account was deleted")
+        case .accountDeleted:
+            String(localized: "Your account was deleted")
         }
     }
 
@@ -82,6 +87,8 @@ struct AccountAlert: Equatable, Sendable {
             String(localized: "The connection was lost before Daylight got an answer, so your account may already be deleted. Daylight will check again the next time it’s open and online.")
         case .accountStillThere:
             String(localized: "The connection was lost before your account could be deleted. To try again, choose Delete Account… in Daylight Settings.")
+        case .accountDeleted:
+            String(localized: "This \(device.rawValue) is signed out. Pairings stay, so Macs on the same Wi‑Fi still work.")
         }
     }
 }

@@ -4,6 +4,7 @@ import Testing
 /// The stand-in account does what `AccountService` promises about deleting,
 /// so tests and scenarios on it show what the real one will do.
 @MainActor
+@Suite(.timeLimit(.minutes(1)))
 struct FakeAccountServiceTests {
     @Test func saysWhenAppleSheetHasConfirmedAndRemembersTheDeletionFromThen() async throws {
         let account = FakeAccountService(signedIn: true)

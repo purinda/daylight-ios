@@ -89,6 +89,8 @@ enum Scenario: String, CaseIterable, Sendable {
     /// Settings when this device turned out to be signed out as it deleted
     /// the account (5f).
     case deleteNotSignedIn
+    /// Macs when a later check found that the account was deleted (5d).
+    case accountDeleted
     /// Studio Mac's settings (MacDetail).
     case macDetail
     /// Studio Mac's settings with a manual bitrate (MacDetail, Manual).
@@ -156,7 +158,7 @@ enum Scenario: String, CaseIterable, Sendable {
              .notVerified, .notVerifiedOnline, .notVerifiedNotOnline, .notVerifiedAccountUnavailable, .noMacs,
              .localNetworkOff, .localNetworkOffSignedIn, .pairStart, .pairAgain, .pairAgainOnAccount, .pairPIN,
              .pairFailed, .pairDone, .enterAddress, .addressNotFound, .connecting, .connectError, .connectNoAnswer,
-             .sessionEnded, .signInAgainFailed:
+             .sessionEnded, .signInAgainFailed, .accountDeleted:
             return AppNavigation()
         case .desktop:
             // The toolbar stays, rather than hiding after a few seconds.
@@ -202,7 +204,10 @@ enum Scenario: String, CaseIterable, Sendable {
         pairing.cannotForget = setup.cannotForget
         pairing.removedThisDevice = setup.removedThisDevice
         let discovery = FakeDiscoveryService(setup.nearby, macsAtAddresses: setup.macsAtAddresses, pairing: pairing)
-        let account = FakeAccountService(signedIn: setup.signedIn, macs: setup.accountMacs)
+        let account = FakeAccountService(signedIn: setup.signedIn, unconfirmedDeletion: setup.laterCheck != nil,
+                                         macs: setup.accountMacs)
+        // Unless the scenario says otherwise, a check can't find out.
+        account.checkResult = setup.laterCheck ?? .unconfirmed
         account.deleteAnswer.holds = setup.deletesAccount
         account.signInResult = setup.signIn
         account.deleteResult = setup.deletion
@@ -217,7 +222,7 @@ enum Scenario: String, CaseIterable, Sendable {
         }
         let model = AppModel(device: .current, discovery: discovery, pairing: pairing, account: account,
                              connections: connections, preferences: preferences, clipboard: FakeClipboard(),
-                             timing: Timing(search: setup.search))
+                             networkPaths: FakeNetworkPaths(), timing: Timing(search: setup.search))
         guard self != .demo, self != .firstRun else { return (model, Task {}) }
         model.becameActive()
         // A search that ends at once is part of the state; a long one isn't.
@@ -258,6 +263,9 @@ enum Scenario: String, CaseIterable, Sendable {
         /// How signing in and deleting the account end.
         var signIn: Result<Void, AccountError> = .success(())
         var deletion: Result<AccountDeletion, AccountError> = .success(.deleted)
+        /// What checking a deletion from before the app was opened finds, if
+        /// one is unconfirmed.
+        var laterCheck: AccountDeletion?
         /// Puts the model in the scenario's state, returning a task that
         /// ends when it gets there.
         var start: @MainActor (AppModel, FakeConnectionService) -> Task<Void, Never>? = { _, _ in nil }
@@ -357,7 +365,7 @@ enum Scenario: String, CaseIterable, Sendable {
             setup.start = { model, _ in
                 Task {
                     await model.deleteAccount()
-                    model.dismissAccountAlert()
+                    if let alert = model.accountAlert { model.dismissAccountAlert(alert) }
                 }
             }
             return setup
@@ -365,6 +373,10 @@ enum Scenario: String, CaseIterable, Sendable {
             return Self.deleting(endsWith: .success(.stillThere))
         case .deleteNotSignedIn:
             return Self.deleting(endsWith: .failure(.notSignedIn))
+        case .accountDeleted:
+            return Setup(pairs: Self.bothPaired, signedIn: true,
+                         accountMacs: .macs([SampleMacs.onAccount(studio), SampleMacs.onAccount(SampleMacs.air)]),
+                         laterCheck: .deleted, start: { model, _ in model.deletionCheck })
         case .away:
             return Setup(nearby: .found([]), pairs: Self.bothPaired, signedIn: true,
                          accountMacs: .macs([SampleMacs.onAccount(studio),

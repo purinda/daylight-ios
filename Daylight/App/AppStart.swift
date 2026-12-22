@@ -142,7 +142,8 @@ extension AppModel {
     static func onThisDevice() throws -> AppModel {
         let store = try DeviceIdentityStore(storage: DeviceKeychainStorage())
         let discovery = LiveDiscoveryService(checks: PairedHostCheck(identity: store.identity), store: store)
-        return AppModel(store: store, discovery: discovery, preferences: StoredPreferences(.standard))
+        return AppModel(store: store, discovery: discovery, preferences: StoredPreferences(.standard),
+                        networkPaths: SystemNetworkPaths())
     }
 
     /// The app on the Macs `discovery` finds and the pairings `store` keeps.
@@ -151,12 +152,13 @@ extension AppModel {
     /// services replace them. They never pass for the real thing: signing in
     /// fails, so no account shows, and so does connecting, which asks for an
     /// update of Daylight, so no desktop opens.
-    convenience init(store: DeviceIdentityStore, discovery: LiveDiscoveryService, preferences: any Preferences) {
+    convenience init(store: DeviceIdentityStore, discovery: LiveDiscoveryService, preferences: any Preferences,
+                     networkPaths: any NetworkPathMonitoring) {
         let account = FakeAccountService()
         account.signInResult = .failure(.failed)
         self.init(device: .current, discovery: discovery,
                   pairing: LivePairingService(identity: store.identity, store: store, discovery: discovery),
                   account: account, connections: FakeConnectionService(outcome: .fail(.incompatible)),
-                  preferences: preferences, clipboard: FakeClipboard())
+                  preferences: preferences, clipboard: FakeClipboard(), networkPaths: networkPaths)
     }
 }

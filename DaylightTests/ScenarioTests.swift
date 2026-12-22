@@ -146,10 +146,17 @@ struct ScenarioTests {
         #expect(unconfirmed.account == .signedIn && unconfirmed.accountAlert?.notice == .deleteUnconfirmed)
         let waiting = await ready(.settingsUnconfirmed)
         #expect(waiting.account == .signedIn && waiting.deletionStage == .unconfirmed && waiting.accountAlert == nil)
+        // The check as the screen opens doesn't find out either.
+        waiting.becameActive()
+        await waiting.deletionCheck?.value
+        #expect(waiting.deletionStage == .unconfirmed && waiting.accountAlert == nil)
         let stillThere = await ready(.accountStillThere)
         #expect(stillThere.account == .signedIn && stillThere.accountAlert?.notice == .accountStillThere)
         let notSignedIn = await ready(.deleteNotSignedIn)
         #expect(notSignedIn.account == .expired && notSignedIn.accountAlert?.notice == .deleteNotSignedIn)
+        let deleted = await ready(.accountDeleted)
+        #expect(deleted.account == .signedOut && deleted.accountAlert?.notice == .accountDeleted)
+        #expect(!Scenario.accountDeleted.makeNavigation().showsSettings)
 
         let detail = await ready(.macDetail)
         #expect(detail.pairedMac(SampleMacs.studioID) == .studio)

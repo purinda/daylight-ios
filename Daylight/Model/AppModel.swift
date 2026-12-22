@@ -23,7 +23,9 @@ final class AppModel {
     private(set) var accountNotice: AccountNotice?
     private(set) var isSigningIn = false
     /// Where deleting the account has got to.
-    private(set) var deletionStage = DeletionStage.idle
+    private(set) var deletionStage: DeletionStage {
+        didSet { updateNetworkWatch() }
+    }
     /// Whether Delete Account is under way. Until it ends, Sign Out and
     /// Delete Account do nothing, and Settings dims them.
     var isDeletingAccount: Bool { deletionStage == .confirming || deletionStage == .deleting }
@@ -89,6 +91,7 @@ final class AppModel {
     private let accountService: any AccountService
     private let connections: any ConnectionService
     private let preferences: any Preferences
+    private let networkPaths: any NetworkPathMonitoring
     private let timing: Timing
     /// Where text copied on the Mac goes.
     private let clipboard: any ClipboardWriter
@@ -96,6 +99,15 @@ final class AppModel {
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var isLooking = false
     @ObservationIgnored private var isWatchingAccount = false
+    /// Whether the app has been in the background since the person confirmed
+    /// the deletion that is under way.
+    @ObservationIgnored private var leftWhileDeleting = false
+    /// Whether a check came due while another check, or the deletion itself,
+    /// was finding out.
+    @ObservationIgnored private var checksDeletionAgain = false
+    @ObservationIgnored private var isWatchingNetwork = false
+    /// The network path as last reported, while it's watched.
+    @ObservationIgnored private var networkPath: NetworkPath?
     @ObservationIgnored private var session: (any DesktopSession)? {
         didSet { sharing = session.map { DesktopSharing(session: $0, clipboard: clipboard) } }
     }
@@ -111,6 +123,8 @@ final class AppModel {
     @ObservationIgnored private(set) var pinTimer: Task<Void, Never>?
     @ObservationIgnored private(set) var pairingTask: Task<Void, Never>?
     @ObservationIgnored private(set) var connectTask: Task<Void, Never>?
+    /// The check of an unconfirmed deletion. One runs at a time.
+    @ObservationIgnored private(set) var deletionCheck: Task<Void, Never>?
 
     init(device: DeviceKind,
          discovery: any DiscoveryService,
@@ -119,6 +133,7 @@ final class AppModel {
          connections: any ConnectionService,
          preferences: any Preferences,
          clipboard: any ClipboardWriter,
+         networkPaths: any NetworkPathMonitoring,
          timing: Timing = Timing()) {
         self.device = device
         self.discovery = discovery
@@ -126,10 +141,12 @@ final class AppModel {
         self.accountService = account
         self.connections = connections
         self.preferences = preferences
+        self.networkPaths = networkPaths
         self.timing = timing
         self.clipboard = clipboard
         pairs = pairing.pairedMacs
         self.account = account.isSignedIn ? .signedIn : .signedOut
+        deletionStage = account.isSignedIn && account.hasUnconfirmedDeletion ? .unconfirmed : .idle
         showsWelcome = !preferences.hasSeenWelcome
         pointerMode = preferences.pointerMode
         desktopPointerMode = preferences.pointerMode
@@ -144,8 +161,7 @@ final class AppModel {
     func becameActive() {
         isActive = true
         guard !showsWelcome else { return }
-        updateLooking()
-        watchAccount()
+        startWatching()
     }
 
     /// Continue on Welcome. Looking for Macs starts now, so iOS asks for
@@ -155,7 +171,13 @@ final class AppModel {
         preferences.hasSeenWelcome = true
         showsWelcome = false
         guard isActive else { return }
+        startWatching()
+    }
+
+    private func startWatching() {
         updateLooking()
+        updateNetworkWatch()
+        checkDeletionIfDue()
         watchAccount()
     }
 
@@ -163,7 +185,9 @@ final class AppModel {
     /// which Macs then explains (A7).
     func movedToBackground() {
         isActive = false
+        if deletionStage == .deleting { leftWhileDeleting = true }
         updateLooking()
+        updateNetworkWatch()
         stopWatchingAccount()
         switch connection {
         case .idle:
@@ -254,7 +278,8 @@ final class AppModel {
     }
 
     /// Sign Out in Settings. Pairings stay, so Macs on this network still
-    /// work. It does nothing while the account is being deleted.
+    /// work. An unconfirmed deletion is forgotten. It does nothing while the
+    /// account is being deleted.
     func signOut() async {
         guard account != .signedOut, !isDeletingAccount else { return }
         sessionEnded(as: .signedOut)
@@ -264,14 +289,35 @@ final class AppModel {
 
     /// Delete in the Delete Account confirmation. The account goes for every
     /// device; pairings stay on each until forgotten there. A second Delete
-    /// while one runs does nothing.
+    /// while one runs does nothing. If an earlier deletion is unconfirmed,
+    /// that is checked first, and Apple's sheet opens only if the account is
+    /// still there.
     func deleteAccount() async {
-        guard account != .signedOut, !isDeletingAccount else { return }
-        accountNotice = nil
-        deletionStage = .confirming
+        guard !isDeletingAccount else { return }
+        switch account {
+        case .signedIn:
+            accountNotice = nil
+        case .signedOut:
+            return
+        case .expired:
+            // The session ended while Settings was still asking.
+            accountNotice = .deleteNotSignedIn
+            return
+        }
+        if deletionStage == .unconfirmed {
+            deletionStage = .deleting
+            await checkDeletion().value
+            guard deletionStage == .confirming else { return }
+        } else {
+            deletionStage = .confirming
+        }
+        leftWhileDeleting = false
+        checksDeletionAgain = false
         do {
             let found = try await accountService.deleteAccount { [weak self] in self?.deletionStage = .deleting }
             deletionEnded(found)
+            // Whoever watched Settings saw it happen. Whoever left didn't.
+            if found == .deleted, leftWhileDeleting { accountNotice = .accountDeleted }
         } catch {
             deletionStage = .idle
             switch error as? AccountError {
@@ -285,6 +331,7 @@ final class AppModel {
             case .failed, nil:
                 accountNotice = .deleteFailed
             }
+            watchAccountAgain()
         }
     }
 
@@ -296,9 +343,11 @@ final class AppModel {
         case .stillThere:
             deletionStage = .idle
             accountNotice = .accountStillThere
+            watchAccountAgain()
         case .unconfirmed:
             deletionStage = .unconfirmed
             accountNotice = .deleteUnconfirmed
+            stillUnconfirmed()
         case .sessionExpired:
             sessionEnded(as: .expired)
         }
@@ -310,25 +359,131 @@ final class AppModel {
         stopWatchingAccount()
         account = status
         accountMacs = .loading
+        forgetDeletion()
+    }
+
+    // MARK: Checking an unconfirmed deletion
+
+    /// The app became active, or its network may reach more than before:
+    /// checks an unconfirmed deletion, or does so again once whatever is
+    /// finding out about it has ended without an answer.
+    private func checkDeletionIfDue() {
+        guard isActive else { return }
+        switch deletionStage {
+        case .idle, .confirming: break
+        case .unconfirmed where deletionCheck == nil: checkDeletion()
+        case .unconfirmed, .deleting: checksDeletionAgain = true
+        }
+    }
+
+    /// Finds out what became of an unconfirmed deletion. Joins the check
+    /// that is running, if there is one.
+    @discardableResult
+    private func checkDeletion() -> Task<Void, Never> {
+        if let deletionCheck { return deletionCheck }
+        checksDeletionAgain = false
+        let check = Task { [weak self, accountService] in
+            let found = await accountService.checkDeletion()
+            // The session it was about has ended, as by signing out.
+            guard !Task.isCancelled else { return }
+            self?.deletionCheck = nil
+            self?.checkEnded(found)
+        }
+        deletionCheck = check
+        return check
+    }
+
+    /// Shows what a check found. Nil if there was nothing to find out about.
+    private func checkEnded(_ found: AccountDeletion?) {
+        // Delete was tapped again, and waits for this.
+        let isBeforeDeleting = deletionStage == .deleting
+        guard let found, !(isBeforeDeleting && found == .stillThere) else {
+            deletionStage = isBeforeDeleting ? .confirming : .idle
+            watchAccountAgain()
+            return
+        }
+        switch found {
+        case .deleted:
+            deletionEnded(.deleted)
+            accountNotice = .accountDeleted
+        case .unconfirmed where !isBeforeDeleting:
+            // Settings says so already.
+            stillUnconfirmed()
+        case .stillThere, .unconfirmed, .sessionExpired:
+            deletionEnded(found)
+        }
+    }
+
+    /// Nobody could tell what became of the deletion.
+    private func stillUnconfirmed() {
+        if isActive, !isWatchingAccount {
+            // The list said that the session has ended, which may be because
+            // the account is gone or because the session expired.
+            accountMacs = .unavailable(retrying: false)
+        }
+        if checksDeletionAgain { checkDeletionIfDue() }
+    }
+
+    /// The session that a deletion was about has ended, and the deletion is
+    /// forgotten with it. Whatever a running check finds changes nothing.
+    private func forgetDeletion() {
+        deletionCheck?.cancel()
+        deletionCheck = nil
+        checksDeletionAgain = false
         deletionStage = .idle
     }
+
+    /// Watches this device's network while it may help to find out what
+    /// became of a deletion.
+    private func updateNetworkWatch() {
+        let watches = isActive && (deletionStage == .deleting || deletionStage == .unconfirmed)
+        guard watches != isWatchingNetwork else { return }
+        isWatchingNetwork = watches
+        networkPath = nil
+        if watches {
+            networkPaths.start { [weak self] path in self?.networkChanged(to: path) }
+        } else {
+            networkPaths.stop()
+        }
+    }
+
+    private func networkChanged(to path: NetworkPath) {
+        let previous = networkPath
+        networkPath = path
+        if path.shouldCheckAgain(after: previous) { checkDeletionIfDue() }
+    }
+
+    // MARK: Macs on the account
 
     /// Try Again under On Your Account, when its list can't be loaded.
     func retryAccountMacs() {
         guard account == .signedIn, accountMacs == .unavailable(retrying: false) else { return }
         accountMacs = .unavailable(retrying: true)
-        accountService.retryMacs()
+        if isWatchingAccount {
+            accountService.retryMacs()
+        } else {
+            watchAccount()
+        }
     }
 
-    /// OK on the alert about the account.
-    func dismissAccountAlert() {
-        accountNotice = nil
+    /// OK on an alert about the account. Anything newer than it stays to be
+    /// told.
+    func dismissAccountAlert(_ alert: AccountAlert) {
+        if alert == accountAlert { accountNotice = nil }
     }
 
     private func watchAccount() {
         guard isActive, account == .signedIn, !isWatchingAccount else { return }
         isWatchingAccount = true
         accountService.watchMacs { [weak self] update in self?.apply(update) }
+    }
+
+    /// Asks for the account's Macs again if the list ended while a deletion
+    /// was to say why.
+    private func watchAccountAgain() {
+        guard isActive, account == .signedIn, !isWatchingAccount else { return }
+        accountMacs = .loading
+        watchAccount()
     }
 
     private func stopWatchingAccount() {
@@ -345,7 +500,17 @@ final class AppModel {
         case .unavailable:
             accountMacs = .unavailable(retrying: false)
         case .expired:
-            sessionEnded(as: .expired)
+            // The session ends with its account, so while a deletion is under
+            // way or unconfirmed, only its outcome says which this is.
+            switch deletionStage {
+            case .idle:
+                sessionEnded(as: .expired)
+            case .confirming, .deleting:
+                stopWatchingAccount()
+            case .unconfirmed:
+                stopWatchingAccount()
+                checkDeletion()
+            }
         }
     }
 

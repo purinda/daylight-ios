@@ -367,6 +367,7 @@ private struct ThisDevice {
         let store = try DeviceIdentityStore(storage: storage)
         discovery = LiveDiscoveryService(checks: checks, store: store, browser: browser,
                                          paths: StandInPaths())
-        model = AppModel(store: store, discovery: discovery, preferences: FakePreferences())
+        model = AppModel(store: store, discovery: discovery, preferences: FakePreferences(),
+                         networkPaths: FakeNetworkPaths())
     }
 }
