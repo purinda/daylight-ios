@@ -18,11 +18,9 @@ struct LiveDiscoveryServiceTests {
     private let airService = LiveDiscovery.airService
 
     /// A host that claims to be Studio Mac, but can't prove it.
-    private var studioClaim: StandInChecks.Host {
-        var claim = studio
-        claim.proves = false
-        return claim
-    }
+    private var studioClaim: StandInChecks.Host { StandInChecks.Host(id: studio.id, name: "Studio Mac", proves: false) }
+    /// This device's pairing with Studio Mac, made at an address of its own.
+    private let studioAtItsAddress = LiveDiscovery.pairing(with: LiveDiscovery.studio, at: "192.168.1.20", pairID: 1)
 
     // MARK: Bonjour
 
@@ -442,24 +440,138 @@ struct LiveDiscoveryServiceTests {
 
     // MARK: Claims without proof
 
-    @Test func doesNotListAHostThatClaimsAPairedMacsIDWithoutProvingIt() async throws {
-        // Studio Mac paired at an address where nothing answers now. One
-        // check runs at a time, so MacBook Air's check returns after the
-        // claim's.
-        let pairing = LiveDiscovery.pairing(with: studio, at: "192.168.1.20", pairID: 1)
-        let live = LiveDiscovery(pairings: [pairing], checksAtOnce: 1)
-        await live.checks.answer(at: "studio.local", with: studioClaim)
+    @Test func reportsAHostThatClaimsAPairedMacsIDApartFromTheMacsItLists() async throws {
+        let live = LiveDiscovery(pairings: [studioAtItsAddress])
+        // It gives a name of its own with Studio Mac's ID.
+        await live.checks.answer(at: "other.local",
+                                 with: StandInChecks.Host(id: studio.id, name: "Other", proves: false))
         await live.checks.answer(at: "air.local", with: air)
         live.start()
         await live.roundEnds()
 
-        live.browser.find(studioService, at: "studio.local.")
-        try await live.checks.until(.asked("studio.local"))
-        live.browser.find(airService, at: "air.local.")
+        live.browser.find(studioService, at: "other.local.")
         try await live.reports.until(1)
+        live.browser.find(airService, at: "air.local.")
+        try await live.reports.until(2)
         // Neither as Studio Mac, nor as a Mac to pair with.
-        #expect(live.reports.all == [.found([.air(paired: false, at: "air.local")])])
-        #expect(live.pairings.pairedHosts == [pairing])
+        #expect(live.reports.all == [.found([]), .found([.air(paired: false, at: "air.local")])])
+        #expect(live.reports.unverified == [[.studio(at: "other.local", name: "Other")],
+                                            [.studio(at: "other.local", name: "Other")]])
+        #expect(live.reports.unverified.last?.first?.toPairAgain
+                == .studio(paired: false, at: "other.local", name: "Other"))
+        // Studio Mac's name and address stay as they were.
+        #expect(live.pairings.saved.isEmpty && live.pairings.pairedHosts == [studioAtItsAddress])
+
+        // It's gone once it no longer answers.
+        live.browser.send(.lost(studioService))
+        try await live.reports.until(3)
+        #expect(live.reports.all.last == .found([.air(paired: false, at: "air.local")]))
+        #expect(live.reports.unverified.last == [])
+    }
+
+    @Test func hidesAClaimWhileTheMacProvesItselfOnThisNetwork() async throws {
+        let live = LiveDiscovery(pairings: [studioAtItsAddress], checksAtOnce: 1)
+        await live.checks.answer(at: "192.168.1.20", with: studio)
+        await live.checks.answer(at: "other.local", with: studioClaim)
+        await live.checks.answer(at: "air.local", with: air)
+        live.start()
+        live.paths.report(LivePaths.wiFi)
+        await live.roundEnds()
+
+        // One check runs at a time, so MacBook Air's returns after the
+        // claim's.
+        live.browser.find(studioService, at: "other.local.")
+        try await live.checks.until(.asked("other.local"))
+        live.browser.find(airService, at: "air.local.")
+        try await live.reports.until(2)
+        let studioMac = NearbyMac.studio(paired: true, at: "192.168.1.20")
+        #expect(live.reports.all == [.found([studioMac]), .found([.air(paired: false, at: "air.local"), studioMac])])
+        #expect(live.reports.unverified == [[], []])
+        #expect(live.service.place(of: MacID(host: studio.id))?.host == "192.168.1.20")
+        #expect(live.pairings.pairedHosts == [studioAtItsAddress])
+
+        // Studio Mac no longer answers, so the claim is reported.
+        await live.checks.answer(at: "192.168.1.20", with: nil)
+        live.paths.report(LivePaths.otherWiFi)
+        await live.roundEnds()
+        #expect(live.reports.all.last == .found([.air(paired: false, at: "air.local")]))
+        #expect(live.reports.unverified.last == [.studio(at: "other.local")])
+
+        // Studio Mac answers again, so it isn't.
+        await live.checks.answer(at: "192.168.1.20", with: studio)
+        live.paths.report(LivePaths.wiFi)
+        await live.roundEnds()
+        #expect(live.reports.all.last == .found([.air(paired: false, at: "air.local"), studioMac]))
+        #expect(live.reports.unverified.last == [])
+        #expect(live.service.place(of: MacID(host: studio.id))?.host == "192.168.1.20")
+        #expect(live.pairings.pairedHosts == [studioAtItsAddress])
+    }
+
+    @Test func reportsTheFirstOfTwoClaimsUntilItIsGone() async throws {
+        let live = LiveDiscovery(pairings: [studioAtItsAddress], checksAtOnce: 1)
+        await live.checks.answer(at: "first.local", with: studioClaim)
+        await live.checks.answer(at: "second.local", with: studioClaim)
+        await live.checks.answer(at: "air.local", with: air)
+        live.start()
+        await live.roundEnds()
+        live.browser.find(studioService, at: "first.local.")
+        try await live.reports.until(1)
+
+        // The other comes first in Bonjour's order, by name. One check runs
+        // at a time, so MacBook Air's returns after its.
+        live.browser.find(BonjourService(name: "A Studio Mac", interface: 1), at: "second.local.")
+        try await live.checks.until(.asked("second.local"))
+        live.browser.find(airService, at: "air.local.")
+        try await live.reports.until(2)
+        #expect(live.reports.unverified == [[.studio(at: "first.local")], [.studio(at: "first.local")]])
+        #expect(live.service.place(of: MacID(host: studio.id))?.host == "first.local")
+
+        live.browser.send(.lost(studioService))
+        try await live.reports.until(3)
+        #expect(live.reports.unverified.last == [.studio(at: "second.local")])
+        #expect(live.service.place(of: MacID(host: studio.id))?.host == "second.local")
+    }
+
+    @Test func reportsNoClaimWhileLocalNetworkAccessIsDenied() async throws {
+        let live = LiveDiscovery(pairings: [studioAtItsAddress])
+        await live.checks.answer(at: "studio.local", with: studioClaim)
+        live.start()
+        live.browser.find(studioService, at: "studio.local.")
+        try await live.reports.until(1)
+        live.browser.send(.denied)
+        try await live.reports.until(2)
+        #expect(live.reports.all == [.found([]), .localNetworkDenied])
+        #expect(live.reports.unverified == [[.studio(at: "studio.local")], []])
+    }
+
+    @Test func keepsAClaimAcrossAStopUntilTheNextStartsRoundChecksItAgain() async throws {
+        let live = LiveDiscovery(pairings: [studioAtItsAddress])
+        await live.checks.answer(at: "studio.local", with: studioClaim)
+        live.start()
+        live.browser.find(studioService, at: "studio.local.")
+        try await live.reports.until(1)
+        live.service.stop()
+
+        live.start()
+        #expect(live.reports.all == [.found([]), .found([])])
+        #expect(live.reports.unverified.last == [.studio(at: "studio.local")])
+        await live.checks.answer(at: "studio.local", with: nil)
+        live.paths.report(LivePaths.wiFi)
+        live.paths.report(LivePaths.otherWiFi)
+        await live.roundEnds()
+        #expect(live.reports.unverified.last == [])
+    }
+
+    @Test func listsAClaimAsAMacToPairWithOnceThePairingIsRemoved() async throws {
+        let live = LiveDiscovery(pairings: [studioAtItsAddress])
+        await live.checks.answer(at: "studio.local", with: studioClaim)
+        live.start()
+        live.browser.find(studioService, at: "studio.local.")
+        try await live.reports.until(1)
+        live.pairings.pairedHosts = []
+        live.service.pairingRemoved(studio.id)
+        #expect(live.reports.all == [.found([]), .found([.studio(paired: false)])])
+        #expect(live.reports.unverified.last == [])
     }
 
     @Test func findsNoMacAtAnAddressWhereAHostClaimsAPairedMacsIDWithoutProvingIt() async {
@@ -468,7 +580,7 @@ struct LiveDiscoveryServiceTests {
         live.start()
         await live.roundEnds()
         await #expect(throws: AddressFailure.noAnswer) { try await live.service.find(at: "192.168.1.20") }
-        #expect(live.reports.all.isEmpty)
+        #expect(live.reports.all.isEmpty && live.service.unverified.isEmpty)
         #expect(live.pairings.pairedHosts == [pairedStudio])
     }
 
@@ -529,6 +641,66 @@ struct LiveDiscoveryServiceTests {
         await live.roundEnds()
         #expect(live.reports.all == [.found([.studio(paired: true)])])
         #expect(live.pairings.pairedHosts == [pairedAgain])
+    }
+
+    @Test func pairsAgainWhereTheClaimAnsweredAndKeepsThePairingUntilThen() async throws {
+        let live = LiveDiscovery(pairings: [studioAtItsAddress])
+        await live.checks.answer(at: "studio.local", with: studioClaim)
+        live.start()
+        // It answered on a pairing port of its own.
+        live.browser.send(.found(studioService),
+                          .resolved(studioService, host: "studio.local.", port: 47990, txt: Data([0])))
+        try await live.reports.until(1)
+
+        let client = StandInHostPairing()
+        let made = PairedHost(certificate: Data("New".utf8), pairID: Data([9]), hostID: studio.id, name: "Studio Mac",
+                              address: HostAddress(host: "studio.local", port: 47990))
+        let pairing = LivePairingService(client: client, store: live.pairings, discovery: live.service,
+                                         nameOnMacs: "Device 1A2B3C4D")
+        let mac = try #require(live.service.unverified.first).toPairAgain
+
+        // The first try is declined, and changes nothing.
+        await client.fail(with: .declined)
+        await #expect(throws: PairingFailure.declined) { try await pairing.pair(pairing.begin(with: mac)) }
+        #expect(live.pairings.pairedHosts == [studioAtItsAddress])
+        #expect(live.reports.all.count == 1)
+
+        await client.pair(as: made)
+        _ = try await pairing.pair(pairing.begin(with: mac))
+        let sent = await client.requests
+        #expect(sent.map(\.host) == ["studio.local", "studio.local"] && sent.map(\.port) == [47990, 47990])
+        #expect(live.pairings.pairedHosts == [made])
+        #expect(live.reports.all == [.found([]), .found([.studio(paired: true)])])
+        #expect(live.reports.unverified.last == [])
+    }
+
+    @Test func listsAMacPairedAgainOnlyWhereItPaired() async throws {
+        // Studio Mac proves its pairing at its address just before a claim
+        // at studio.local pairs in its place. One check runs at a time, so
+        // MacBook Air's returns after the claim's.
+        let live = LiveDiscovery(pairings: [studioAtItsAddress], checksAtOnce: 1)
+        await live.checks.answer(at: "192.168.1.20", with: studio)
+        await live.checks.answer(at: "studio.local", with: studioClaim)
+        await live.checks.answer(at: "air.local", with: air)
+        live.start()
+        await live.roundEnds()
+        live.browser.find(studioService, at: "studio.local.")
+        try await live.checks.until(.asked("studio.local"))
+        live.browser.find(airService, at: "air.local.")
+        try await live.reports.until(2)
+
+        let pairedAgain = LiveDiscovery.pairing(with: studio, at: "studio.local", pairID: 9)
+        try live.pairings.save(pairedAgain)
+        live.service.pairingMade(pairedAgain)
+        #expect(live.reports.all.last == .found([.air(paired: false, at: "air.local"), .studio(paired: true)]))
+        #expect(live.reports.unverified.last == [])
+        #expect(live.service.place(of: MacID(host: studio.id))?.host == "studio.local")
+
+        // What proved the earlier pairing only claims the ID now.
+        live.browser.send(.lost(studioService))
+        try await live.reports.until(4)
+        #expect(live.reports.all.last == .found([.air(paired: false, at: "air.local")]))
+        #expect(live.reports.unverified.last == [.studio(at: "192.168.1.20")])
     }
 
     @Test func listsAMacWhosePairingWasRemovedAsOneToPairWith() async {
@@ -601,28 +773,18 @@ struct LiveDiscoveryServiceTests {
         #expect(place.host == "192.168.1.30" && place.port == PairingClient.port)
     }
 
-    @Test func doesNotTellPairingWhereAHostThatClaimsAPairedMacsIDAnswered() async throws {
-        // Studio Mac paired at an address where nothing answers now. One
-        // check runs at a time, so MacBook Air's check returns after the
-        // claim's.
-        let pairing = LiveDiscovery.pairing(with: studio, at: "192.168.1.20", pairID: 1)
-        let live = LiveDiscovery(pairings: [pairing], checksAtOnce: 1)
-        await live.checks.answer(at: "studio.local", with: studioClaim)
-        await live.checks.answer(at: "air.local", with: air)
-        live.start()
-        live.browser.find(studioService, at: "studio.local.")
-        try await live.checks.until(.asked("studio.local"))
-        live.browser.find(airService, at: "air.local.")
-        try await live.reports.until(1)
-        #expect(live.service.place(of: MacID(host: studio.id)) == nil)
-        #expect(live.service.place(of: MacID(host: air.id))?.host == "air.local")
-    }
-
     /// The Macs `update` lists, in any order, or nil if it doesn't list any.
     /// Each Mac is listed once.
     private func listed(_ update: DiscoveryUpdate?) -> Set<NearbyMac>? {
         guard case .found(let macs) = update, Set(macs).count == macs.count else { return nil }
         return Set(macs)
+    }
+}
+
+private extension UnverifiedMac {
+    /// A computer that claims to be Studio Mac, as discovery reports it.
+    static func studio(at hostName: String, name: String = "Studio Mac") -> UnverifiedMac {
+        UnverifiedMac(id: MacID(host: LiveDiscovery.studio.id), name: name, hostName: hostName)
     }
 }
 

@@ -8,10 +8,27 @@ enum DiscoveryUpdate: Equatable, Sendable {
     /// Before reporting a Mac a check found, the service saves the pairing
     /// the check returned in place of the stored one, keyed by host ID, so
     /// the Mac's name and address follow it. Each Mac is reported once,
-    /// however it was found.
+    /// however it was found. A computer that says it's a paired Mac without
+    /// proving it is never among them: see `DiscoveryService.unverified`.
     case found([NearbyMac])
     /// iOS denied Local Network access, so the app can't look.
     case localNetworkDenied
+}
+
+/// A computer on this network that says it's a Mac this device is paired
+/// with, but couldn't prove it. The Mac may have removed this device, or
+/// this may be a different computer. Nothing it says is known to be true.
+struct UnverifiedMac: Identifiable, Hashable, Sendable {
+    /// The ID of the paired Mac it says it is.
+    let id: MacID
+    /// The name it gives, which may not be the paired Mac's.
+    let name: String
+    /// The host name or address it answered at.
+    let hostName: String
+
+    /// The computer as `PairingService.begin(with:)` takes it, for Pair
+    /// Again. Only pairing may treat it as a Mac.
+    var toPairAgain: NearbyMac { NearbyMac(id: id, name: name, hostName: hostName) }
 }
 
 /// Why no Mac was found at an address.
@@ -63,6 +80,16 @@ protocol DiscoveryService: AnyObject {
     ///   report nothing, and it drops nothing.
     func start(_ update: @escaping @MainActor (DiscoveryUpdate) -> Void)
 
+    /// The computers that say they're paired Macs without proving it, as of
+    /// the latest report. A change here is reported too, with the same Macs
+    /// as before if those haven't changed, so read it on each report.
+    ///
+    /// There is at most one for each paired Mac, and none for a Mac that
+    /// has proved itself on this network. If more than one computer says
+    /// it's the same Mac, this is the one found first, for as long as it
+    /// answers.
+    var unverified: [UnverifiedMac] { get }
+
     /// Stops looking, and cancels the checks still running. Nothing more is
     /// reported.
     func stop()
@@ -70,10 +97,15 @@ protocol DiscoveryService: AnyObject {
     /// Asks what answers at `address`, a host name or IP address, for the
     /// Mac hosting there. From then on, that Mac is reported with the others
     /// while looking. A host that claims a paired Mac's ID without proving
-    /// it isn't found, as when nothing answers, and isn't reported: see
-    /// `NearbyMac.isPaired`. Throws `AddressFailure`, `LocalNetworkDenied`,
-    /// or `CancellationError` when cancelled.
+    /// it isn't found, as when nothing answers, and `address` isn't checked
+    /// again for it. Throws `AddressFailure`, `LocalNetworkDenied`, or
+    /// `CancellationError` when cancelled.
     func find(at address: String) async throws -> NearbyMac
+}
+
+extension DiscoveryService {
+    /// None, for a service that doesn't look for them.
+    var unverified: [UnverifiedMac] { [] }
 }
 
 /// This device's way onto the network, as far as finding Macs goes:

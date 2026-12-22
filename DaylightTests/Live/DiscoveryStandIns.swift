@@ -289,6 +289,8 @@ final class DiscoveryReports {
 
     private let pairings: StandInPairings
     private(set) var all: [DiscoveryUpdate] = []
+    /// The computers that couldn't be verified, as of each report.
+    private(set) var unverified: [[UnverifiedMac]] = []
     /// How many pairings had been saved as each report came.
     private(set) var savedBeforeEach: [Int] = []
     private var waiting: [Waiter] = []
@@ -298,8 +300,9 @@ final class DiscoveryReports {
         self.pairings = pairings
     }
 
-    func receive(_ update: DiscoveryUpdate) {
+    func receive(_ update: DiscoveryUpdate, unverified: [UnverifiedMac]) {
         all.append(update)
+        self.unverified.append(unverified)
         savedBeforeEach.append(pairings.saved.count)
         let come = waiting.filter { $0.count <= all.count }
         waiting.removeAll { $0.count <= all.count }
@@ -368,7 +371,9 @@ struct LiveDiscovery {
 
     /// Starts looking, collecting what the service reports.
     func start() {
-        service.start { [reports] update in reports.receive(update) }
+        service.start { [reports, weak service] update in
+            reports.receive(update, unverified: service?.unverified ?? [])
+        }
     }
 
     /// Waits for the latest round of checks to end.

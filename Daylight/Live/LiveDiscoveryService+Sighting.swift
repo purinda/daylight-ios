@@ -45,6 +45,12 @@ extension LiveDiscoveryService {
             }
         }
 
+        /// The computer as discovery reports it if it claims a paired Mac's
+        /// ID without proving it.
+        var unverified: UnverifiedMac {
+            UnverifiedMac(id: id, name: mac.name, hostName: place.host)
+        }
+
         /// Each Mac once, however it was found: where it proved its pairing,
         /// if it did anywhere, so a host that only claims a paired Mac's ID
         /// never hides the Mac; and otherwise where it was first found. The
