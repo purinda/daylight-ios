@@ -156,11 +156,15 @@ struct LiveAccountMacsTests {
         service.retryMacs()
 
         // Giving up the first request is no answer, and neither is what the
-        // service says to it later.
+        // service says to it later, which has come by the next turn.
         #expect(try await reports.next() == .macs([studioMac]))
+        rig.coordinator.gate(.hosts).holds = false
         rig.coordinator.gate(.hosts).letGo()
         try await rig.pauses.untilAListWaits()
-        #expect(reports.count == 1 && rig.pauses.asked == [.seconds(10)])
+        rig.pauses.end()
+        try await rig.pauses.untilAListWaits()
+        #expect(reports.count == 1 && rig.pauses.asked == [.seconds(10), .seconds(10)])
+        #expect(rig.coordinator.requests(on: .hosts).count == 3)
     }
 
     @Test func tryAgainDoesNothingUnlessTheListIsWatched() async throws {
@@ -184,10 +188,18 @@ struct LiveAccountMacsTests {
         #expect(try await reports.next() == .expired)
 
         // The session is kept, so that the app still says so the next time
-        // it starts. Nothing is asked again by itself.
+        // it starts.
         #expect(service.isSignedIn && rig.launch().isSignedIn)
         #expect(try rig.vault.session() == session)
-        #expect(rig.pauses.asked.isEmpty)
+
+        // Nothing is asked again by itself, not even by the time that
+        // another launch has asked and been refused too.
+        let next = rig.launch()
+        let later = Reports<AccountMacsUpdate>()
+        next.watchMacs(later.report)
+        #expect(try await later.next() == .expired)
+        #expect(rig.pauses.asked.isEmpty && rig.coordinator.requests(on: .hosts).count == 2)
+        #expect(reports.count == 1)
     }
 
     @Test func asksTheServiceAfreshEachTimeTheListIsWatched() async throws {
@@ -291,12 +303,18 @@ struct LiveAccountMacsTests {
         rig.coordinator.gate(.hosts).holds = false
         rig.coordinator.gate(.hosts).letGo()
 
-        // A list watched after that gets its own answer, and the one that
-        // was stopped hears nothing, however late its answer comes.
+        // The list that was stopped hears nothing, however late its answer
+        // comes. By the time another launch has asked and been answered,
+        // it would have come.
+        let next = rig.launch()
         let later = Reports<AccountMacsUpdate>()
-        service.watchMacs(later.report)
+        next.watchMacs(later.report)
         #expect(try await later.next() == .macs([studioMac]))
         #expect(reports.count == 0)
+
+        // Watching again gets an answer of its own.
+        service.watchMacs(reports.report)
+        #expect(try await reports.next() == .macs([studioMac]))
     }
 
     @Test func watchingAgainTakesThePlaceOfTheListBefore() async throws {

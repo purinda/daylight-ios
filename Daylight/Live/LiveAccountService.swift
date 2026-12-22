@@ -89,24 +89,30 @@ final class LiveAccountService: AccountService {
         let apple = try await confirmWithApple()
         confirmed()
         hasUnconfirmedDeletion = true
+        let ended: Result<DaylightAccount.AccountDeletion, any Error>
         do {
-            return settle(try await account.deleteAccount(of: session, confirmedBy: apple), about: session)
-        } catch let error as DaylightAccount.AccountError {
+            ended = .success(try await account.deleteAccount(of: session, confirmedBy: apple))
+        } catch {
+            ended = .failure(error)
+        }
+        // Signing out forgot the deletion with the session, so whatever
+        // became of it, it ends in silence.
+        guard self.session == session else { throw AccountError.cancelled }
+        switch ended {
+        case .success(let found):
+            return settle(found)
+        case .failure(let error as DaylightAccount.AccountError):
             // Nothing was deleted, so nothing is left to confirm.
             Self.log.error("Can't delete the account: \(String(describing: error), privacy: .public)")
-            if self.session == session {
-                hasUnconfirmedDeletion = false
-                // DaylightAccount has forgotten a session that has ended.
-                if error == .notSignedIn { self.session = nil }
-            }
+            hasUnconfirmedDeletion = false
+            // DaylightAccount has forgotten a session that has ended.
+            if error == .notSignedIn { self.session = nil }
             throw AccountError(refusing: error)
-        } catch {
-            // The checks stopped before they found out. Signing out stops
-            // them, and forgets the deletion with the session.
-            guard self.session == session else { throw AccountError.cancelled }
+        case .failure:
+            // The task was cancelled. Nothing was sent if nothing is
+            // remembered. Otherwise the checks stopped before they found
+            // out, and the account may be gone all the same.
             hasUnconfirmedDeletion = (try? account.hasUnconfirmedDeletion(of: session)) ?? true
-            // Nothing was sent if nothing is remembered. Otherwise the task
-            // was cancelled, and the account may be gone all the same.
             guard hasUnconfirmedDeletion else { throw AccountError.cancelled }
             return .unconfirmed
         }
@@ -114,18 +120,24 @@ final class LiveAccountService: AccountService {
 
     func checkDeletion() async -> AccountDeletion? {
         guard let session, hasUnconfirmedDeletion else { return nil }
+        let found: DaylightAccount.AccountDeletion?
         do {
-            guard let found = try await account.checkDeletion(of: session) else {
-                if self.session == session { hasUnconfirmedDeletion = false }
-                return nil
-            }
-            return settle(found, about: session)
+            found = try await account.checkDeletion(of: session)
         } catch {
             // The Keychain can't be read, or the task was cancelled. Either
-            // way nobody knows yet, unless the person has signed out since.
+            // way nobody knows yet.
             Self.log.error("Can't check the deletion: \(String(describing: error), privacy: .public)")
-            return self.session == session ? .unconfirmed : nil
+            found = .unconfirmed
         }
+        // Signing out forgot the deletion with the session, so there is
+        // nothing to tell.
+        guard self.session == session else { return nil }
+        // DaylightAccount remembers no deletion, so none is unconfirmed.
+        guard let found else {
+            hasUnconfirmedDeletion = false
+            return nil
+        }
+        return settle(found)
     }
 
     // MARK: The Macs on the account
@@ -148,14 +160,12 @@ final class LiveAccountService: AccountService {
         macs?.ask()
     }
 
-    /// Remembers what a deletion or a check found about `session`, unless
-    /// the person has signed out of it since, and says it as the app does.
-    private func settle(_ found: DaylightAccount.AccountDeletion, about session: AccountSession) -> AccountDeletion {
-        if self.session == session {
-            hasUnconfirmedDeletion = found == .unconfirmed
-            // DaylightAccount has forgotten the session with its account.
-            if found == .deleted { self.session = nil }
-        }
+    /// Remembers what a deletion or a check found about the session, and
+    /// says it as the app does.
+    private func settle(_ found: DaylightAccount.AccountDeletion) -> AccountDeletion {
+        hasUnconfirmedDeletion = found == .unconfirmed
+        // DaylightAccount has forgotten the session with its account.
+        if found == .deleted { session = nil }
         return AccountDeletion(found)
     }
 

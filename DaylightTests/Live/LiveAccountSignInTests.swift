@@ -56,6 +56,21 @@ struct LiveAccountSignInTests {
         #expect(rig.coordinator.requests(on: .exchange).isEmpty)
     }
 
+    @Test func aSignInThatIsCancelledSaysNothing() async throws {
+        let rig = try await AccountRig.start()
+        defer { rig.remove() }
+        let service = rig.launch()
+        rig.coordinator.gate(.exchange).holds = true
+        let signingIn = Task { try await service.signIn() }
+        await rig.coordinator.gate(.exchange).untilSomeoneWaits()
+        signingIn.cancel()
+        rig.coordinator.gate(.exchange).letGo()
+
+        // As when the person closes the sheet: no alert, and nobody signed in.
+        await #expect(throws: AccountError.cancelled) { try await signingIn.value }
+        #expect(!service.isSignedIn && !rig.launch().isSignedIn)
+    }
+
     @Test(arguments: [LoopbackCoordinator.Fault.status(500), .status(429), .hangUp])
     func neverOpensApplesSheetIfTheServiceGivesNoNonce(_ fault: LoopbackCoordinator.Fault) async throws {
         let rig = try await AccountRig.start()

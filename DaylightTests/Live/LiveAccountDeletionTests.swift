@@ -213,19 +213,62 @@ struct LiveAccountDeletionTests {
         #expect(!rig.launch().isSignedIn)
     }
 
-    @Test func aDeletionWhoseChecksWereCancelledIsUnconfirmed() async throws {
+    /// Whether Sign Out reached the service while the deletion was on its
+    /// way there.
+    @Test(arguments: [true, false])
+    func signingOutWhileTheDeletionIsSentEndsItInSilence(_ serviceHears: Bool) async throws {
+        let (rig, service) = try await signedIn()
+        defer { rig.remove() }
+        if !serviceHears { rig.coordinator.keepFailing(.signOut, with: .hangUp) }
+        rig.coordinator.gate(.delete).holds = true
+        let deleting = Task { try await delete(with: service) }
+        await rig.coordinator.gate(.delete).untilSomeoneWaits()
+        await service.signOut()
+        rig.coordinator.gate(.delete).holds = false
+        rig.coordinator.gate(.delete).letGo()
+
+        // The service refuses a session that signed out, and deletes the
+        // account of one it still accepts. Either way the person has left,
+        // and is told nothing.
+        await #expect(throws: AccountError.cancelled) { try await deleting.value }
+        #expect(!service.isSignedIn && !service.hasUnconfirmedDeletion)
+        #expect(!rig.launch().isSignedIn)
+        #expect(rig.coordinator.requests(on: .session).isEmpty)
+    }
+
+    @Test func aDeletionCancelledBeforeItIsSentDeletesNothing() async throws {
+        let (rig, service) = try await signedIn()
+        defer { rig.remove() }
+        rig.sheet.open.holds = true
+        let deleting = Task { try await delete(with: service) }
+        await rig.sheet.open.untilSomeoneWaits()
+        deleting.cancel()
+        rig.sheet.open.letGo()
+
+        await #expect(throws: AccountError.cancelled) { try await deleting.value }
+        #expect(rig.coordinator.requests(on: .delete).isEmpty)
+        #expect(service.isSignedIn && !service.hasUnconfirmedDeletion)
+        #expect(!rig.launch().hasUnconfirmedDeletion)
+    }
+
+    /// Whether the Keychain refuses when the checks are cancelled, so that
+    /// nobody can read what it remembers of the deletion.
+    @Test(arguments: [false, true])
+    func aDeletionWhoseChecksWereCancelledIsUnconfirmed(_ keychainRefuses: Bool) async throws {
         let (rig, service) = try await signedIn()
         defer { rig.remove() }
         rig.coordinator.fail(.delete, with: .hangUp)
         rig.coordinator.gate(.session).holds = true
         let deleting = Task { try await delete(with: service) }
         await rig.coordinator.gate(.session).untilSomeoneWaits()
+        rig.keychain.refuses = keychainRefuses
         deleting.cancel()
         rig.coordinator.gate(.session).letGo()
 
         // It was sent, so the account may be gone, and a later check tells.
         #expect(try await deleting.value == .unconfirmed)
         #expect(service.isSignedIn && service.hasUnconfirmedDeletion)
+        rig.keychain.refuses = false
         #expect(rig.launch().hasUnconfirmedDeletion)
     }
 
@@ -236,6 +279,21 @@ struct LiveAccountDeletionTests {
         defer { rig.remove() }
         #expect(await service.checkDeletion() == nil)
         #expect(rig.coordinator.requests(on: .session).isEmpty)
+        // Not even the Keychain is asked, which would have refused.
+        rig.keychain.refuses = true
+        #expect(await service.checkDeletion() == nil)
+    }
+
+    @Test func aDeletionThatIsNoLongerRememberedIsNoLongerUnconfirmed() async throws {
+        let (rig, service) = try await unconfirmed()
+        defer { rig.remove() }
+        let asked = rig.coordinator.requests(on: .session).count
+        // As when something else has found out what became of it since.
+        _ = try rig.vault.noteDeletion(of: try #require(try rig.vault.session()), sentAt: nil)
+        #expect(await service.checkDeletion() == nil)
+
+        #expect(service.isSignedIn && !service.hasUnconfirmedDeletion)
+        #expect(rig.coordinator.requests(on: .session).count == asked)
     }
 
     @Test func aLaterCheckFindsTheAccountGone() async throws {
@@ -300,7 +358,10 @@ struct LiveAccountDeletionTests {
         #expect(rig.launch().isSignedIn && rig.launch().hasUnconfirmedDeletion)
     }
 
-    @Test func signingOutDuringACheckEndsItWithNothingToTell() async throws {
+    /// Whether the Keychain refuses once the person has signed out, so
+    /// that the check can't read what is left of the deletion.
+    @Test(arguments: [false, true])
+    func signingOutDuringACheckEndsItWithNothingToTell(_ keychainRefuses: Bool) async throws {
         let (rig, service) = try await unconfirmed()
         defer { rig.remove() }
         rig.coordinator.stopFailing(.session)
@@ -308,9 +369,31 @@ struct LiveAccountDeletionTests {
         let check = Task { await service.checkDeletion() }
         await rig.coordinator.gate(.session).untilSomeoneWaits()
         await service.signOut()
+        rig.keychain.refuses = keychainRefuses
         rig.coordinator.gate(.session).holds = false
         rig.coordinator.gate(.session).letGo()
 
+        #expect(await check.value == nil)
+        #expect(!service.isSignedIn && !service.hasUnconfirmedDeletion)
+    }
+
+    @Test func aCheckThatEndsAfterSigningOutTellsNothingWhateverItFound() async throws {
+        let (rig, service) = try await unconfirmed()
+        defer { rig.remove() }
+        rig.coordinator.stopFailing(.session)
+        rig.coordinator.gate(.session).holds = true
+        let check = Task { await service.checkDeletion() }
+        await rig.coordinator.gate(.session).untilSomeoneWaits()
+        // The Keychain refuses to forget the session, so the check goes on,
+        // and finds a session that the service has ended well before its
+        // time, as it would be if the account had been deleted.
+        rig.keychain.refuses = true
+        await service.signOut()
+        rig.keychain.refuses = false
+        rig.coordinator.gate(.session).holds = false
+        rig.coordinator.gate(.session).letGo()
+
+        // The person signed out, so nothing says that the account is gone.
         #expect(await check.value == nil)
         #expect(!service.isSignedIn && !service.hasUnconfirmedDeletion)
     }
