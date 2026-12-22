@@ -1,3 +1,5 @@
+import CoreGraphics
+import CoreVideo
 import DaylightDirect
 import DaylightIdentity
 import DaylightInput
@@ -45,7 +47,8 @@ struct DirectDialer: DesktopDialing {
         }
         do {
             let session = try await DirectSession.launch(request, over: link)
-            return PlayingDesktop(session: session, media: try await DesktopMedia.play(session, ended: ended))
+            let media = try await DesktopMedia.play(session, ended: ended)
+            return PlayingDesktop(session: session, pictures: PlayingPictures(media))
         } catch {
             throw .launch(error)
         }
@@ -55,8 +58,17 @@ struct DirectDialer: DesktopDialing {
 /// A desktop that DaylightMedia plays.
 private struct PlayingDesktop: OpenDesktop {
     let session: DirectSession
-    /// Its pictures.
-    let media: DesktopMedia
+    let pictures: any DesktopPictures
+
+    /// The size the Mac said it sends, which is the size asked for unless
+    /// the Mac chose another.
+    var pictureSize: CGSize {
+        CGSize(width: session.reply.width, height: session.reply.height)
+    }
+
+    var takesInput: Bool {
+        session.reply.inputAllowed
+    }
 
     func send(_ input: [InputMessage]) -> Bool {
         session.send(input)
@@ -64,5 +76,20 @@ private struct PlayingDesktop: OpenDesktop {
 
     func stop() {
         session.stop()
+    }
+}
+
+/// The pictures of a desktop that DaylightMedia plays, as the app shows
+/// them.
+private final class PlayingPictures: DesktopPictures {
+    private let media: DesktopMedia
+
+    init(_ media: DesktopMedia) {
+        self.media = media
+    }
+
+    func show(_ show: (@Sendable (CVPixelBuffer) -> Void)?) {
+        guard let show else { return media.show(nil) }
+        media.show { show($0.pixels) }
     }
 }

@@ -1,3 +1,4 @@
+import CoreGraphics
 import DaylightDirect
 import DaylightInput
 import DaylightPairing
@@ -5,6 +6,13 @@ import Network
 
 /// A desktop that is open and has shown its first picture.
 protocol OpenDesktop: Sendable {
+    /// The size of the pictures the Mac sends, in pixels.
+    var pictureSize: CGSize { get }
+    /// The pictures, as they are decoded.
+    var pictures: any DesktopPictures { get }
+    /// Whether the Mac takes this device's pointer and keys.
+    var takesInput: Bool { get }
+
     /// Sends pointer and key messages to the Mac, in order. False, having
     /// sent none, if the Mac doesn't take input from this device.
     @discardableResult

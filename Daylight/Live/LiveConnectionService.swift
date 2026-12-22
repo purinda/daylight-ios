@@ -44,14 +44,13 @@ final class LiveConnectionService: ConnectionService {
                  ended: @escaping @MainActor (SessionEnd) -> Void) async throws -> any DesktopSession {
         let (host, address) = try place(of: route)
         guard let request = LaunchRequest(picture, allowsHEVC: allowsHEVC) else { throw ConnectionFailure.unsupported }
-        let session = LiveDesktopSession(ended: ended)
-        let hostEnded: @Sendable (EndReason) -> Void = { [weak session] reason in
-            Task { @MainActor in session?.hostEnded(reason) }
-        }
+        let endings = Endings()
         let deadline = Deadline()
         let dialing = Task { [dialer] () async -> Result<any OpenDesktop, DialFailure> in
             do throws(DialFailure) {
-                return .success(try await dialer.open(request, on: host, at: address, ended: hostEnded))
+                return .success(try await dialer.open(request, on: host, at: address) { reason in
+                    Task { @MainActor in endings.desktopEnded(reason) }
+                })
             } catch {
                 return .failure(error)
             }
@@ -71,12 +70,13 @@ final class LiveConnectionService: ConnectionService {
             do {
                 try Task.checkCancellation()
                 // A desktop that ended as it opened was never open.
-                if let reason = session.endedEarly { throw ConnectionFailure(endedBeforeReady: reason) }
+                if let reason = endings.early { throw ConnectionFailure(endedBeforeReady: reason) }
             } catch {
                 desktop.stop()
                 throw error
             }
-            session.open(desktop)
+            let session = LiveDesktopSession(desktop, ended: ended)
+            endings.session = session
             return session
         case .failure(let failure):
             try Task.checkCancellation()
@@ -109,6 +109,24 @@ private final class Deadline {
     var hasPassed = false
 }
 
+/// Where word that a desktop ended goes: to its session once there is one.
+/// Until then it's kept, as a desktop that ends before its session exists
+/// was never open.
+@MainActor
+private final class Endings {
+    /// Why the desktop ended before its session was made, if it did.
+    private(set) var early: EndReason?
+    weak var session: LiveDesktopSession?
+
+    func desktopEnded(_ reason: EndReason) {
+        if let session {
+            session.hostEnded(reason)
+        } else {
+            early = early ?? reason
+        }
+    }
+}
+
 /// A desktop that `LiveConnectionService` opened.
 ///
 /// Sharing isn't built yet, so it can't be reached: the desktop says so
@@ -116,14 +134,28 @@ private final class Deadline {
 /// turned sharing off, which nobody knows.
 @MainActor
 final class LiveDesktopSession: DesktopSession {
+    /// The size of the pictures the Mac sends, in pixels.
+    let pictureSize: CGSize
+    /// The desktop's pictures. The newest stays once the desktop has ended.
+    let pictures: (any DesktopPictures)?
+    /// Whether the Mac takes this device's pointer and keys. One that
+    /// doesn't drops what it's sent.
+    let takesInput: Bool
+
+    /// Nil once the desktop has ended.
     private var desktop: (any OpenDesktop)?
     private var ended: (@MainActor (SessionEnd) -> Void)?
     private var sharing: (@MainActor (SharingUpdate) -> Void)?
-    /// Why the desktop ended before it was open, if it did.
-    private(set) var endedEarly: EndReason?
+    private var pointer: PointerMessages
 
-    init(ended: @escaping @MainActor (SessionEnd) -> Void) {
+    /// The session of `desktop`, which has shown its first picture.
+    init(_ desktop: any OpenDesktop, ended: @escaping @MainActor (SessionEnd) -> Void) {
+        self.desktop = desktop
         self.ended = ended
+        pictureSize = desktop.pictureSize
+        pictures = desktop.pictures
+        takesInput = desktop.takesInput
+        pointer = PointerMessages(width: Int(desktop.pictureSize.width), height: Int(desktop.pictureSize.height))
     }
 
     /// A desktop nobody holds any more is ended, as if disconnected.
@@ -131,19 +163,10 @@ final class LiveDesktopSession: DesktopSession {
         desktop?.stop()
     }
 
-    /// The desktop has shown its first picture.
-    func open(_ desktop: any OpenDesktop) {
-        self.desktop = desktop
-    }
-
     /// The desktop ended other than by `disconnect()`. Only the first
-    /// ending of an open desktop is reported.
+    /// ending is reported.
     func hostEnded(_ reason: EndReason) {
         guard let ended else { return }
-        guard desktop != nil else {
-            endedEarly = endedEarly ?? reason
-            return
-        }
         close()
         ended(SessionEnd(reason))
     }
@@ -151,6 +174,12 @@ final class LiveDesktopSession: DesktopSession {
     func send(_ input: KeyboardInput) {
         guard let desktop, let messages = input.messages else { return }
         desktop.send(messages)
+    }
+
+    func send(_ input: PointerInput) {
+        guard let desktop else { return }
+        let messages = pointer.messages(for: input)
+        if !messages.isEmpty { desktop.send(messages) }
     }
 
     func startSharing(_ update: @escaping @MainActor (SharingUpdate) -> Void) {

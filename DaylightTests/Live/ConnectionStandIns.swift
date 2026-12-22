@@ -1,10 +1,28 @@
+import CoreGraphics
+import CoreVideo
 import DaylightDirect
 import DaylightInput
 import DaylightPairing
 import Foundation
 import Network
 import os
+import Testing
 @testable import Daylight
+
+/// A desktop's pictures that never come. It keeps count of who asked to
+/// be shown them.
+final class StandInPictures: DesktopPictures {
+    private let state = OSAllocatedUnfairLock(initialState: (shows: 0, stops: 0))
+
+    /// How many times something asked to be shown the pictures.
+    var shows: Int { state.withLock(\.shows) }
+    /// How many times something asked not to be shown them any more.
+    var stops: Int { state.withLock(\.stops) }
+
+    func show(_ show: (@Sendable (CVPixelBuffer) -> Void)?) {
+        state.withLock { if show == nil { $0.stops += 1 } else { $0.shows += 1 } }
+    }
+}
 
 /// A desktop that keeps what it was sent, and counts how often it was
 /// stopped. It never contacts a Mac.
@@ -14,7 +32,16 @@ final class StandInDesktop: OpenDesktop {
         var stops = 0
     }
 
+    let pictureSize: CGSize
+    let takesInput: Bool
+    let shown = StandInPictures()
+    var pictures: any DesktopPictures { shown }
     private let state = OSAllocatedUnfairLock(initialState: State())
+
+    init(pictureSize: CGSize, takesInput: Bool) {
+        self.pictureSize = pictureSize
+        self.takesInput = takesInput
+    }
 
     /// Each batch of messages sent, in order.
     var sent: [[InputMessage]] { state.withLock(\.sent) }
@@ -51,6 +78,8 @@ final class StandInDialer: DesktopDialing {
     }
 
     var answer = Answer.open
+    /// Whether the Mac takes this device's pointer and keys.
+    var takesInput = true
     /// Whether an attempt waits until `letGo()`, or until it's given up.
     var holds = false
     /// Whether an attempt that was given up answers all the same, as one
@@ -86,7 +115,9 @@ final class StandInDialer: DesktopDialing {
         case .fail(let failure): throw failure
         case .endAsItOpens(let reason): ended(reason)
         }
-        let desktop = StandInDesktop()
+        // The Mac sends the size it was asked for.
+        let desktop = StandInDesktop(pictureSize: CGSize(width: request.width, height: request.height),
+                                     takesInput: takesInput)
         desktops.append(desktop)
         return desktop
     }
@@ -208,6 +239,12 @@ struct ConnectionRig {
     func connect(_ route: ConnectionRoute = .local(studio),
                  picture: PictureSettings = PictureSettings()) async throws -> any DesktopSession {
         try await service.connect(route, picture: picture, ended: ends.report)
+    }
+
+    /// Connects to Studio Mac, for what the live session has that
+    /// `DesktopSession` doesn't ask of every session.
+    func connectLive(picture: PictureSettings = PictureSettings()) async throws -> LiveDesktopSession {
+        try #require(try await connect(picture: picture) as? LiveDesktopSession)
     }
 
     /// Connects to Studio Mac, and holds the desktop that opens.

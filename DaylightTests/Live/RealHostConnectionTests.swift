@@ -1,8 +1,10 @@
+import CoreVideo
 import DaylightIdentity
 import DaylightMedia
 import DaylightPairing
 import Foundation
 import Network
+import os
 import Testing
 @testable import Daylight
 @testable import DaylightDirect
@@ -34,7 +36,7 @@ struct RealHostConnectionTests {
     private nonisolated static let meetingPlace = ProcessInfo.processInfo.environment["DAYLIGHT_OTHER_CLIENT"]
 
     @Test(.enabled(if: meetingPlace != nil, "Runs when DAYLIGHT_OTHER_CLIENT names where a Mac's host code waits"))
-    func opensADesktopOfTheMacsOwnHostTypesOnItAndEndsIt() async throws {
+    func opensADesktopOfTheMacsOwnHostControlsItAndEndsIt() async throws {
         let directory = URL(fileURLWithPath: try #require(Self.meetingPlace), isDirectory: true)
         defer { FileManager.default.createFile(atPath: directory.appendingPathComponent("done").path, contents: nil) }
         let meeting = try await value(of: "host.json", in: directory, as: Meeting.self) { _ in true }
@@ -60,11 +62,21 @@ struct RealHostConnectionTests {
         let mac = NearbyMac(id: MacID(host: meeting.id), name: paired.name, hostName: "127.0.0.1", isPaired: true)
         let ends = Reports<SessionEnd>()
 
-        // Returns once the first picture is decoded.
-        let session = try await service.connect(.local(mac), picture: PictureSettings(resolution: .hd),
-                                                ended: ends.report)
+        // Returns once the first picture is decoded, so there is one to
+        // show at once, at the size asked for.
+        let connected = try await service.connect(.local(mac), picture: PictureSettings(resolution: .hd),
+                                                  ended: ends.report)
+        let session = try #require(connected as? LiveDesktopSession)
         let media = try await value(of: "media.json", in: directory, as: Media.self) { $0.desktops == 1 }
         #expect(media.bitrateKbps > 0 && media.bitrateKbps <= 9_000)
+        #expect(session.takesInput && session.pictureSize == CGSize(width: 1280, height: 720))
+        let shown = OSAllocatedUnfairLock(initialState: [CGSize]())
+        session.pictures?.show { pixels in
+            let size = CGSize(width: CVPixelBufferGetWidth(pixels), height: CVPixelBufferGetHeight(pixels))
+            shown.withLock { $0.append(size) }
+        }
+        #expect(shown.withLock { $0.first } == CGSize(width: 1280, height: 720))
+        session.pictures?.show(nil)
 
         session.send(.text("Héllo, 你好"))
         session.send(.key(.character("c"), .command))
@@ -76,10 +88,28 @@ struct RealHostConnectionTests {
         let heard = input.map { $0.hasPrefix("text") ? $0 : $0.split(separator: " ").prefix(2).joined(separator: " ") }
         #expect(heard == ["text Héllo, 你好", "1 91", "text c", "2 91", "1 13", "2 13"])
 
+        session.send(.place(x: 0.5, y: 0.5))
+        session.send(.button(.primary, pressed: true))
+        session.send(.button(.primary, pressed: false))
+        session.send(.move(right: 5, down: -7))
+        session.send(.scroll(right: 0, down: 10))
+        session.send(.scrollNotches(right: 1, down: 0))
+        // The host writes each as its kind, three fields the pointer
+        // doesn't use except for a button's number, then x and y, and for a
+        // place the last pixel on each side. It goes to the middle, clicks,
+        // moves 5 right and 7 up, scrolls what is under it 10 points down
+        // (3 units to the point), and one notch to the right (120 units,
+        // and to the right is negative).
+        let pointed = try await lines(of: "input", in: directory) { $0.count >= input.count + 6 }
+        #expect(Array(pointed.dropFirst(input.count)) == [
+            "3 0 0 0 640 360 1279 719", "5 1 0 0 0 0 0 0", "6 1 0 0 0 0 0 0", "4 0 0 0 5 -7 0 0",
+            "7 0 0 0 0 30 0 0", "8 0 0 0 -120 0 0 0"
+        ])
+
         // The Mac hears that the desktop ended, and lets go of what was held.
         session.disconnect()
         let after = try await lines(of: "input", in: directory) { $0.last == "release" }
-        #expect(after.count == input.count + 1)
+        #expect(after.count == pointed.count + 1)
         await mainActorCatchesUp()
         #expect(ends.count == 0)
     }

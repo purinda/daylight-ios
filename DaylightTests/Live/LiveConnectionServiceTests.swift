@@ -272,6 +272,41 @@ struct LiveConnectionServiceTests {
                                  try InputMessage.press(0x29)])
     }
 
+    @Test func sendsWhatThePointerDoes() async throws {
+        let rig = Rig()
+        let session = try await rig.connectLive(picture: PictureSettings(resolution: .hd))
+        session.send(.place(x: 0.5, y: 1))
+        session.send(.button(.primary, pressed: true))
+        session.send(.button(.primary, pressed: false))
+        // Half a point waits for the other half.
+        session.send(.move(right: 0.5, down: 0))
+        session.send(.move(right: 0.5, down: 0))
+        // Nothing goes to a desktop that has ended.
+        session.disconnect()
+        session.send(.move(right: 5, down: 5))
+
+        let desktop = try #require(rig.dialer.desktops.first)
+        #expect(desktop.sent == [[try InputMessage.pointerPosition(x: 640, y: 719, width: 1280, height: 720)],
+                                 [.button(.left, pressed: true)], [.button(.left, pressed: false)],
+                                 [try InputMessage.pointerMovement(dx: 1, dy: 0)]])
+    }
+
+    /// The desktop shows the pictures the Mac sends, at the size the Mac
+    /// says they are, and knows whether the Mac takes its input.
+    @Test(arguments: [true, false])
+    func hasTheDesktopsPicturesAndWhetherTheMacTakesInput(_ takesInput: Bool) async throws {
+        let rig = Rig()
+        rig.dialer.takesInput = takesInput
+        let session = try await rig.connectLive(picture: PictureSettings(resolution: .qhd))
+        let desktop = try #require(rig.dialer.desktops.first)
+        #expect(session.pictureSize == CGSize(width: 2560, height: 1440) && session.takesInput == takesInput)
+        #expect(session.pictures === desktop.shown)
+
+        // The newest picture stays once the desktop has ended.
+        session.disconnect()
+        #expect(session.pictures === desktop.shown)
+    }
+
     /// Sharing isn't built yet. The sheet says that it couldn't be reached,
     /// never that the Mac turned it off.
     @Test func sharingCantBeReachedYet() async throws {
