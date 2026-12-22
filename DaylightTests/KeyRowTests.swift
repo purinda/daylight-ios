@@ -25,8 +25,9 @@ struct KeyRowTests {
         var row = KeyRow()
         row.toggle(.control)
         row.toggle(.option)
+        row.toggle(.shift)
         row.toggle(.command)
-        #expect(row.press(.escape) == .key(.escape, [.control, .option, .command]))
+        #expect(row.press(.escape) == .key(.escape, [.control, .option, .shift, .command]))
     }
 
     @Test func typesTextUntilAModifierIsLatched() {
@@ -36,6 +37,19 @@ struct KeyRowTests {
         #expect(row.type("c") == .key(.character("c"), .command))
         #expect(row.latched.isEmpty)
         #expect(row.type("c") == .text("c"))
+    }
+
+    @Test func pressesTheNextKeyWithShiftLatched() {
+        var row = KeyRow()
+        row.toggle(.shift)
+        #expect(row.latched == .shift)
+        #expect(row.type("a") == .key(.character("a"), .shift))
+        #expect(row.latched.isEmpty)
+        row.toggle(.shift)
+        #expect(row.press(.tab) == .key(.tab, .shift))
+        row.toggle(.command)
+        row.toggle(.shift)
+        #expect(row.press(.rightArrow) == .key(.rightArrow, [.command, .shift]))
     }
 
     @Test func pressesReturnForALineBreak() {

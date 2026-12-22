@@ -9,7 +9,7 @@ import Testing
 struct KeyRowPlaceTests {
     /// A row 742 points wide that shows F1 to F12 and fn, with the room
     /// after fn, scrolled `offset` points.
-    private func row(at offset: CGFloat, visibleWidth: CGFloat = 742, contentWidth: CGFloat = 1012) -> KeyRowScroll {
+    private func row(at offset: CGFloat, visibleWidth: CGFloat = 742, contentWidth: CGFloat = 1066) -> KeyRowScroll {
         KeyRowScroll(offset: offset, visibleWidth: visibleWidth, contentWidth: contentWidth)
     }
 
@@ -24,10 +24,10 @@ struct KeyRowPlaceTests {
     @Test func keepsItsPlaceAsItsWidthChanges() {
         var place = KeyRowPlace()
         place.widthChanges(from: 0, showsFunctionKeys: true)
-        place.keysLaidOut(row(at: 270), forWidth: 742)
+        place.keysLaidOut(row(at: 324), forWidth: 742)
         place.widthChanges(from: 742, showsFunctionKeys: true)
         #expect(place.keepsToEnd)
-        place.keysStartMoving(at: row(at: 270))
+        place.keysStartMoving(at: row(at: 324))
         place.keysComeToRest(at: row(at: 108))
         place.widthChanges(from: 742, showsFunctionKeys: true)
         #expect(!place.keepsToEnd)
@@ -39,13 +39,15 @@ struct KeyRowPlaceTests {
     /// was scrolled before.
     @Test(arguments: [true, false])
     func keepsItsPlaceWhereEveryKeyFits(showsFunctionKeys fnOn: Bool) {
-        // esc to ⌘, F1 to F12 or the arrows, and fn.
-        let keys: CGFloat = fnOn ? 966 : 534
-        // A width where they don't all fit, with the room after fn, and one
-        // where they do.
+        // esc to ⌘, F1 to F12 or the arrows, and fn. A width where they
+        // don't all fit, their own width there, with the arrows' narrow
+        // keys, and the room after fn.
         let narrow: CGFloat = fnOn ? 742 : 342
-        let room: CGFloat = fnOn ? 46 : 24
+        let keys: CGFloat = fnOn ? 1020 : 524
+        let room: CGFloat = fnOn ? 46 : 10
+        // A width where they do fit, and their own width there.
         let wide: CGFloat = fnOn ? 1022 : 742
+        let wideKeys: CGFloat = fnOn ? 1020 : 588
         let end = keys + room - narrow
         var place = KeyRowPlace()
         place.widthChanges(from: 0, showsFunctionKeys: fnOn)
@@ -57,7 +59,7 @@ struct KeyRowPlaceTests {
         // Widened until every key fits, then narrowed again.
         place.widthChanges(from: narrow, showsFunctionKeys: fnOn)
         #expect(place.keepsToEnd != fnOn)
-        place.keysLaidOut(row(at: 0, visibleWidth: wide, contentWidth: keys), forWidth: wide)
+        place.keysLaidOut(row(at: 0, visibleWidth: wide, contentWidth: wideKeys), forWidth: wide)
         place.widthChanges(from: wide, showsFunctionKeys: fnOn)
         #expect(place.keepsToEnd == fnOn)
     }
@@ -65,14 +67,14 @@ struct KeyRowPlaceTests {
     @Test func notesWhetherEveryKeyFitsOnlyOnceTheKeysAreLaidOutForTheWidth() {
         var place = KeyRowPlace()
         place.widthChanges(from: 0, showsFunctionKeys: true)
-        place.keysLaidOut(row(at: 270), forWidth: 742)
-        place.keysStartMoving(at: row(at: 270))
+        place.keysLaidOut(row(at: 324), forWidth: 742)
+        place.keysStartMoving(at: row(at: 324))
         place.keysComeToRest(at: row(at: 108))
         place.widthChanges(from: 742, showsFunctionKeys: true)
-        place.keysLaidOut(row(at: 0, visibleWidth: 1022, contentWidth: 1012), forWidth: 742)
-        place.keysLaidOut(row(at: 0, visibleWidth: 1022, contentWidth: 966), forWidth: 1022)
+        place.keysLaidOut(row(at: 0, visibleWidth: 1022, contentWidth: 1066), forWidth: 742)
+        place.keysLaidOut(row(at: 0, visibleWidth: 1022, contentWidth: 1020), forWidth: 1022)
         // Narrowed: the first reading still has the keys laid out for 1022.
-        place.keysLaidOut(row(at: 0, visibleWidth: 742, contentWidth: 966), forWidth: 1022)
+        place.keysLaidOut(row(at: 0, visibleWidth: 742, contentWidth: 1020), forWidth: 1022)
         place.widthChanges(from: 1022, showsFunctionKeys: true)
         #expect(place.keepsToEnd)
     }
@@ -87,13 +89,13 @@ struct KeyRowPlaceTests {
     @Test func keepsToWhereTheKeysComeToRest() {
         var place = KeyRowPlace()
         place.widthChanges(from: 0, showsFunctionKeys: true)
-        place.keysStartMoving(at: row(at: 270))
+        place.keysStartMoving(at: row(at: 324))
         place.keysComeToRest(at: row(at: 108))
         #expect(!place.keepsToEnd)
         place.keysStartMoving(at: row(at: 108))
-        place.keysComeToRest(at: row(at: 270))
+        place.keysComeToRest(at: row(at: 324))
         #expect(place.keepsToEnd)
-        place.keysStartMoving(at: row(at: 270))
+        place.keysStartMoving(at: row(at: 324))
         place.keysComeToRest(at: row(at: 0))
         #expect(!place.keepsToEnd)
     }
@@ -101,13 +103,13 @@ struct KeyRowPlaceTests {
     @Test func keysTouchedWithoutMovingChangeNothing() {
         var place = KeyRowPlace()
         place.widthChanges(from: 0, showsFunctionKeys: true)
-        place.keysStartMoving(at: row(at: 270))
-        place.keysComeToRest(at: row(at: 270))
+        place.keysStartMoving(at: row(at: 324))
+        place.keysComeToRest(at: row(at: 324))
         #expect(place.keepsToEnd)
         // Where every key fits, the keys can't move.
         place.widthChanges(from: 0, showsFunctionKeys: false)
-        place.keysStartMoving(at: row(at: 0, contentWidth: 534))
-        place.keysComeToRest(at: row(at: 0, contentWidth: 534))
+        place.keysStartMoving(at: row(at: 0, contentWidth: 588))
+        place.keysComeToRest(at: row(at: 0, contentWidth: 588))
         #expect(!place.keepsToEnd)
     }
 
@@ -116,16 +118,16 @@ struct KeyRowPlaceTests {
         place.widthChanges(from: 0, showsFunctionKeys: true)
         place.keysComeToRest(at: row(at: 108))
         #expect(place.keepsToEnd)
-        place.keysStartMoving(at: row(at: 270))
+        place.keysStartMoving(at: row(at: 324))
         place.keysComeToRest(at: row(at: 108))
-        place.keysComeToRest(at: row(at: 270))
+        place.keysComeToRest(at: row(at: 324))
         #expect(!place.keepsToEnd)
     }
 
     @Test func isAtItsEndToWithinHalfAPoint() {
-        #expect(row(at: 270).isAtEnd)
-        #expect(row(at: 269.6).isAtEnd)
-        #expect(!row(at: 269).isAtEnd)
-        #expect(row(at: 0, contentWidth: 534).isAtEnd)
+        #expect(row(at: 324).isAtEnd)
+        #expect(row(at: 323.6).isAtEnd)
+        #expect(!row(at: 323).isAtEnd)
+        #expect(row(at: 0, contentWidth: 588).isAtEnd)
     }
 }

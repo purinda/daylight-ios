@@ -163,8 +163,10 @@ can't tell two cases apart, they share one message instead of guessing.
   hold then drag selects or moves, and pinch zooms the local view.
 - Touch mode: tap where you want to click, touch and hold to right-click.
 - The keyboard button shows the system keyboard with a row of Esc, Tab,
-  Control, Option, Command, arrow and function keys. Modifiers latch for
-  the next key. fn swaps the arrows for F1 to F12.
+  Control, Option, Shift, Command, arrow and function keys. Modifiers latch
+  for the next key. fn swaps the arrows for F1 to F12. Keys are 48 points
+  wide and 6 apart, or 44 and 4 where they don't all fit with the arrows
+  showing, and take taps over the row's full 48 points.
 - Hardware keyboards, trackpads and mice work on iPhone and iPad. On iPad
   the pointer is captured while the desktop is in front, so it moves the
   Mac's pointer directly. iOS keeps a few shortcuts, such as Command-Tab

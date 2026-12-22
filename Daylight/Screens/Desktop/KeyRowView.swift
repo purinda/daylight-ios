@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The extra key row above the keyboard (DesktopKeyboard): esc, tab, ⌃, ⌥
+/// The extra key row above the keyboard (DesktopKeyboard): esc, tab, ⌃, ⌥, ⇧
 /// and ⌘, which latch, the arrows or F1 to F12, fn, and Hide Keyboard. The
 /// keys scroll sideways when they don't fit, stop with a whole key at the
 /// start of the row, and keep their place as its width changes. Like the
@@ -23,15 +23,17 @@ struct KeyRowView: View {
         HStack(spacing: 6) {
             ScrollViewReader { scroller in
                 ScrollView(.horizontal) {
-                    KeyRowLayout(spacing: 6, visibleWidth: visibleWidth) {
+                    KeyRowLayout(visibleWidth: visibleWidth) {
                         KeyButton(title: "esc") { press(.escape) }
                         KeyButton(title: "tab") { press(.tab) }
                         modifier("⌃", label: "Control", .control)
                         modifier("⌥", label: "Option", .option)
+                        modifier("⇧", label: "Shift", .shift)
                         modifier("⌘", label: "Command", .command)
                         if row.showsFunctionKeys {
                             ForEach(1...12, id: \.self) { number in
                                 KeyButton(title: "F\(number)") { press(.function(number)) }
+                                    .layoutValue(key: IsFunctionKey.self, value: true)
                             }
                         } else {
                             KeyButton(title: "←", label: "Left Arrow") { press(.leftArrow) }
@@ -47,7 +49,6 @@ struct KeyRowView: View {
                     .onGeometryChange(for: KeyRowScroll.self) { keys in
                         KeyRowScroll(keys, in: .named(Self.scrollView))
                     } action: { scrolled($0) }
-                    .padding(.vertical, 6)
                 }
                 .coordinateSpace(.named(Self.scrollView))
                 .scrollIndicators(.hidden)
@@ -196,28 +197,59 @@ private final class PlaceMemory {
     var place = KeyRowPlace()
 }
 
-/// Lays the keys out in a row as HStack does and, where they don't all fit
-/// in the width the row shows, leaves room after the last, so that the row
-/// ends with a whole key at its start, as it stops everywhere else.
-struct KeyRowLayout: SwiftUI.Layout {
+/// How wide the row's keys are and how far apart. A key whose label needs
+/// more is wider.
+struct KeySize: Equatable, Sendable {
+    let width: CGFloat
     let spacing: CGFloat
+
+    static let standard = KeySize(width: 48, spacing: 6)
+    /// Where standard keys don't all fit, as on iPhone SE with Display Zoom.
+    static let narrow = KeySize(width: 44, spacing: 4)
+
+    /// The keys' widths, from the widths their labels need.
+    func widths(for labels: [CGFloat]) -> [CGFloat] {
+        labels.map { max($0, width) }
+    }
+
+    /// The size for a row that shows `visibleWidth`, from the widths its
+    /// labels need while the arrows show: standard where every key fits, and
+    /// before the row has a width, and narrow otherwise.
+    static func fitting(_ labels: [CGFloat], visibleWidth: CGFloat) -> KeySize {
+        let gaps = standard.spacing * CGFloat(max(labels.count - 1, 0))
+        let row = standard.widths(for: labels).reduce(gaps, +)
+        // To a thousandth of a point, as in `KeyRowLayout.room`.
+        return visibleWidth == 0 || row <= visibleWidth + 0.001 ? .standard : .narrow
+    }
+}
+
+/// Marks F1 to F12, which take the arrows' place, for `KeyRowLayout`.
+struct IsFunctionKey: LayoutValueKey {
+    static let defaultValue = false
+}
+
+/// Lays the keys out in a row as HStack does, each as wide as `KeySize`
+/// gives it, and, where they don't all fit in the width the row shows,
+/// leaves room after the last, so that the row ends with a whole key at its
+/// start, as it stops everywhere else.
+struct KeyRowLayout: SwiftUI.Layout {
     /// The width the row shows.
     let visibleWidth: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let sizes = sizes(of: subviews, proposal)
-        let widths = sizes.map(\.width)
-        let keys = widths.reduce(0, +) + spacing * CGFloat(max(widths.count - 1, 0))
-        return CGSize(width: keys + Self.room(after: widths, spacing: spacing, visibleWidth: visibleWidth),
-                      height: sizes.map(\.height).max() ?? 0)
+        let keys = keys(subviews, proposal)
+        let width = keys.widths.reduce(keys.spacing * CGFloat(max(keys.widths.count - 1, 0)), +)
+        return CGSize(width: width + Self.room(after: keys.widths, spacing: keys.spacing, visibleWidth: visibleWidth),
+                      height: keys.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let keys = keys(subviews, proposal)
         var x = bounds.minX
-        for (subview, size) in zip(subviews, sizes(of: subviews, proposal)) {
+        for (subview, width) in zip(subviews, keys.widths) {
             subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
-                          proposal: ProposedViewSize(width: size.width, height: proposal.height))
-            x += size.width + spacing
+                          proposal: ProposedViewSize(width: width, height: proposal.height))
+            x += width + keys.spacing
         }
     }
 
@@ -238,14 +270,27 @@ struct KeyRowLayout: SwiftUI.Layout {
         return 0
     }
 
-    /// Each key at its own width, as HStack measures them.
-    private func sizes(of subviews: Subviews, _ proposal: ProposedViewSize) -> [CGSize] {
-        subviews.map { $0.sizeThatFits(ProposedViewSize(width: nil, height: proposal.height)) }
+    /// The keys' widths, the space between them and their height. The size
+    /// is the one that suits the row with its arrows showing, so fn doesn't
+    /// change it: an arrow needs less than the narrowest key at every text
+    /// size, so each counts as needing nothing while F1 to F12 show.
+    private func keys(_ subviews: Subviews,
+                      _ proposal: ProposedViewSize) -> (widths: [CGFloat], spacing: CGFloat, height: CGFloat) {
+        let labels = subviews.map { $0.sizeThatFits(ProposedViewSize(width: nil, height: proposal.height)) }
+        var withArrows = zip(subviews, labels).filter { !$0.0[IsFunctionKey.self] }.map(\.1.width)
+        if withArrows.count < labels.count {
+            withArrows += [CGFloat](repeating: 0, count: Self.arrows)
+        }
+        let size = KeySize.fitting(withArrows, visibleWidth: visibleWidth)
+        return (size.widths(for: labels.map(\.width)), size.spacing, labels.map(\.height).max() ?? 0)
     }
+
+    private static let arrows = 4
 }
 
 /// A key in the row: white, or the button colour while it is latched or on.
-private struct KeyButton: View {
+/// It's as wide as its label needs, or as the row makes it.
+struct KeyButton: View {
     let title: String
     var label: LocalizedStringKey?
     /// Set for keys that latch or switch, as ⌘ and fn do.
@@ -259,8 +304,7 @@ private struct KeyButton: View {
                 .daylightFont(font)
                 .lineLimit(1)
                 .padding(.horizontal, 8)
-                .frame(minWidth: 48, minHeight: 36)
-                .contentShape(Rectangle())
+                .frame(maxWidth: .infinity, minHeight: 36)
         }
         .buttonStyle(KeyStyle(isOn: isOn ?? false))
         .accessibilityLabel(label.map { Text($0) } ?? Text(verbatim: title))
@@ -272,6 +316,7 @@ private struct KeyButton: View {
     }
 }
 
+/// Draws a key 36 points tall that takes taps over the row's full 48.
 private struct KeyStyle: ButtonStyle {
     let isOn: Bool
 
@@ -283,6 +328,8 @@ private struct KeyStyle: ButtonStyle {
                     .fill(isOn ? Color(.button) : Color(configuration.isPressed ? .select : .field))
             }
             .opacity(isOn && configuration.isPressed ? 0.8 : 1)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
     }
 }
 
@@ -294,6 +341,12 @@ private struct KeyStyle: ButtonStyle {
 
 #Preview("Function keys", traits: .fixedLayout(width: 874, height: 48)) {
     KeyRowView(row: KeyRow(showsFunctionKeys: true), press: { _ in }, toggle: { _ in },
+               toggleFunctionKeys: {}, hideKeyboard: {})
+        .background(Color(red: 0xD1 / 255, green: 0xD3 / 255, blue: 0xD9 / 255))
+}
+
+#Preview("iPhone SE with Display Zoom", traits: .fixedLayout(width: 568, height: 48)) {
+    KeyRowView(row: KeyRow(latched: .shift), press: { _ in }, toggle: { _ in },
                toggleFunctionKeys: {}, hideKeyboard: {})
         .background(Color(red: 0xD1 / 255, green: 0xD3 / 255, blue: 0xD9 / 255))
 }

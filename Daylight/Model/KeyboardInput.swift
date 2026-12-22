@@ -22,6 +22,7 @@ struct KeyModifiers: OptionSet, Hashable, Sendable {
     static let control = KeyModifiers(rawValue: 1 << 0)
     static let option = KeyModifiers(rawValue: 1 << 1)
     static let command = KeyModifiers(rawValue: 1 << 2)
+    static let shift = KeyModifiers(rawValue: 1 << 3)
 }
 
 /// What the desktop's keyboard sends to the Mac.
@@ -33,9 +34,9 @@ enum KeyboardInput: Hashable, Sendable {
     case key(MacKey, KeyModifiers)
 }
 
-/// The desktop's extra key row (section 4.4). Control, Option and Command
-/// latch for the next key, from the row or from the keyboard, and fn shows
-/// F1 to F12 in the arrows' place.
+/// The desktop's extra key row (section 4.4). Control, Option, Shift and
+/// Command latch for the next key, from the row or from the keyboard, and fn
+/// shows F1 to F12 in the arrows' place.
 struct KeyRow: Equatable, Sendable {
     /// The modifiers the next key is pressed with.
     private(set) var latched: KeyModifiers
