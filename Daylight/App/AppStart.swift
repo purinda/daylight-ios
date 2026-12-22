@@ -8,8 +8,9 @@ import os
 ///
 /// The app can't start without this device's pairing record, which can't be
 /// read before the first unlock after a restart, or if it's damaged.
-/// `model` stays nil then, the record stays as it is, and `start()` tries
-/// again.
+/// `model` stays nil then, `problem` says why, the record stays as it is,
+/// and `start()` tries again. Only `startAgain()` removes a record, and only
+/// a damaged one, once the person has said so.
 @MainActor
 @Observable
 final class AppStart {
@@ -47,21 +48,34 @@ final class AppStart {
 
     /// The app's state, once it has started.
     private(set) var model: AppModel?
+    /// Why the app couldn't start, until it has.
+    private(set) var problem: StartProblem?
+    /// What Start Again asks, or says went wrong, until answered.
+    private(set) var startAgainStep: StartAgainAlert.Step?
     let navigation: AppNavigation
 
     private let makeModel: @MainActor () throws -> AppModel
+    private let removeDamagedRecord: @MainActor () throws -> Void
+    private static let log = Logger(subsystem: "org.nerdstorm.daylight.ios", category: "start")
 
     convenience init(_ source: Source) {
         switch source {
-        case .device: self.init(makeModel: AppModel.onThisDevice)
+        case .device:
+            self.init(makeModel: AppModel.onThisDevice,
+                      removeDamagedRecord: { try DeviceIdentityStore.removeDamagedRecord(from: DeviceKeychainStorage()) })
         case .scenario(let scenario):
             self.init(navigation: scenario.makeNavigation(), makeModel: scenario.makeModel)
         }
     }
 
-    init(navigation: AppNavigation = AppNavigation(), makeModel: @escaping @MainActor () throws -> AppModel) {
+    /// Starts on the model `makeModel` makes. `removeDamagedRecord` removes
+    /// this device's record, as `DeviceIdentityStore.removeDamagedRecord`
+    /// does, so that the next model starts with a new one.
+    init(navigation: AppNavigation = AppNavigation(), makeModel: @escaping @MainActor () throws -> AppModel,
+         removeDamagedRecord: @escaping @MainActor () throws -> Void = {}) {
         self.navigation = navigation
         self.makeModel = makeModel
+        self.removeDamagedRecord = removeDamagedRecord
     }
 
     /// Starts the app, unless it has started.
@@ -69,10 +83,55 @@ final class AppStart {
         guard model == nil else { return }
         do {
             model = try makeModel()
+            problem = nil
+            startAgainStep = nil
         } catch {
+            problem = StartProblem(error)
+            // Starting again is only for a damaged record.
+            if problem != .damaged { startAgainStep = nil }
             // The error says what failed, and never what the record holds.
-            Logger(subsystem: "org.nerdstorm.daylight.ios", category: "start")
-                .error("Can't start without the pairing record: \(String(describing: error), privacy: .public)")
+            Self.log.error("Can't start without the pairing record: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Start Again… on the screen that says the record is damaged.
+    func askToStartAgain() {
+        guard problem == .damaged else { return }
+        startAgainStep = .asks
+    }
+
+    /// Cancel, or OK once starting again didn't work.
+    func dismissStartAgain() {
+        startAgainStep = nil
+    }
+
+    /// Start Again, or Try Again once that didn't work: removes the damaged
+    /// record, then starts with a new identity and no paired Macs.
+    func startAgain() {
+        guard problem == .damaged else { return }
+        startAgainStep = nil
+        do {
+            try removeDamagedRecord()
+        } catch is NoDamagedRecord {
+            // The record can be read after all, so nothing was removed, and
+            // the app starts with it.
+        } catch {
+            Self.log.error("Can't remove the damaged pairing record: \(String(describing: error), privacy: .public)")
+            startAgainStep = .failed
+            return
+        }
+        start()
+    }
+}
+
+extension StartProblem {
+    /// Why making the model failed.
+    init(_ error: any Error) {
+        switch error as? DeviceIdentityError {
+        case .notUnlocked: self = .notUnlocked
+        case .invalidRecord: self = .damaged
+        case .cannotMakeIdentity: self = .cannotMakeKey
+        case .keychain, nil: self = .refused
         }
     }
 }

@@ -97,11 +97,13 @@ struct AppStartTests {
 
         start.start()
         #expect(start.model == nil)
+        #expect(start.problem != nil)
         #expect(locked.record == nil && locked.writes == 0)
 
         keychain.storage = storage
         start.start()
         let model = try #require(start.model)
+        #expect(start.problem == nil)
         #expect(model.pairs == [studio])
         #expect(storage.record == record)
 
@@ -118,7 +120,164 @@ struct AppStartTests {
         start.start()
         start.start()
         #expect(start.model == nil)
+        #expect(start.problem == .damaged)
         #expect(storage.record == damaged && storage.writes == 0)
+    }
+
+    /// Each failure to start has its own screen, which needs its own cause.
+    @Test func saysWhyItCannotStart() {
+        #expect(StartProblem(DeviceIdentityError.notUnlocked) == .notUnlocked)
+        #expect(StartProblem(DeviceIdentityError.keychain(errSecNotAvailable)) == .refused)
+        #expect(StartProblem(DeviceIdentityError.invalidRecord) == .damaged)
+        #expect(StartProblem(DeviceIdentityError.cannotMakeIdentity) == .cannotMakeKey)
+        #expect(StartProblem(CancellationError()) == .refused)
+    }
+
+    // MARK: Starting again
+
+    @Test func startsAgainWithNoMacsOnceTheDamagedRecordIsRemoved() throws {
+        let storage = StandInRecordStorage()
+        let studio = try pairStudio(on: storage)
+        let oldName = try DeviceIdentityStore(storage: storage).identity.nameOnMac
+        let damaged = Data("damaged".utf8)
+        storage.record = damaged
+        let start = device(on: storage)
+        start.start()
+
+        // Asked first, and Cancel changes nothing.
+        start.askToStartAgain()
+        #expect(start.startAgainStep == .asks)
+        start.dismissStartAgain()
+        #expect(start.startAgainStep == nil)
+        #expect(start.model == nil && storage.record == damaged)
+
+        start.askToStartAgain()
+        start.startAgain()
+        let model = try #require(start.model)
+        #expect(start.problem == nil && start.startAgainStep == nil)
+        #expect(model.pairs.isEmpty && !model.pairs.contains(studio))
+        #expect(model.nameOnMacs != oldName)
+        #expect(storage.record != damaged)
+    }
+
+    @Test func saysWhenStartingAgainDidNotWorkAndCanTryAgain() throws {
+        let storage = StandInRecordStorage()
+        let damaged = Data("damaged".utf8)
+        storage.record = damaged
+        let removal = StandInRefusal(DeviceIdentityError.keychain(errSecNotAvailable))
+        let start = AppStart(makeModel: { try ThisDevice(storage).model }, removeDamagedRecord: {
+            if let error = removal.error { throw error }
+            try DeviceIdentityStore.removeDamagedRecord(from: storage)
+        })
+        start.start()
+        start.askToStartAgain()
+        start.startAgain()
+        #expect(start.startAgainStep == .failed)
+        #expect(start.problem == .damaged && start.model == nil)
+        #expect(storage.record == damaged)
+
+        // Try Again, which fails again, then OK.
+        start.startAgain()
+        #expect(start.startAgainStep == .failed)
+        start.dismissStartAgain()
+        #expect(start.startAgainStep == nil && start.problem == .damaged)
+
+        removal.error = nil
+        start.askToStartAgain()
+        start.startAgain()
+        #expect(start.model != nil && start.startAgainStep == nil)
+    }
+
+    /// A record that can be read after all is kept, and the app starts with
+    /// it.
+    @Test func keepsARecordThatCanBeReadAfterAll() throws {
+        let storage = StandInRecordStorage()
+        let studio = try pairStudio(on: storage)
+        let record = storage.record
+        storage.record = Data("damaged".utf8)
+        let start = device(on: storage)
+        start.start()
+        start.askToStartAgain()
+
+        storage.record = record
+        start.startAgain()
+        #expect(start.model?.pairs == [studio])
+        #expect(storage.record == record)
+    }
+
+    @Test(arguments: [StartProblem.notUnlocked, .refused, .cannotMakeKey])
+    func startsAgainOnlyFromADamagedRecord(_ problem: StartProblem) {
+        var removed = false
+        let failing = AppStart.failing(problem)
+        failing.askToStartAgain()
+        #expect(failing.problem == problem && failing.startAgainStep == nil)
+
+        let start = AppStart(makeModel: { throw DeviceIdentityError.notUnlocked }, removeDamagedRecord: { removed = true })
+        start.start()
+        start.startAgain()
+        #expect(!removed && start.startAgainStep == nil)
+    }
+
+    /// The question goes once the reason for it has, as when the app comes
+    /// back to the front.
+    @Test func stopsAskingOnceTheRecordIsNoLongerDamaged() {
+        let refusal = StandInRefusal(.invalidRecord)
+        let start = AppStart(makeModel: {
+            if let error = refusal.error { throw error }
+            return Scenario.paired.makeModel()
+        })
+        start.start()
+        start.askToStartAgain()
+        start.start()
+        #expect(start.startAgainStep == .asks)
+
+        refusal.error = .notUnlocked
+        start.start()
+        #expect(start.problem == .notUnlocked && start.startAgainStep == nil)
+
+        refusal.error = .invalidRecord
+        start.start()
+        start.askToStartAgain()
+        refusal.error = nil
+        start.start()
+        #expect(start.model != nil && start.problem == nil && start.startAgainStep == nil)
+    }
+
+    // MARK: What it says
+
+    @Test func saysWhatToDoOnEachDevice() {
+        let iPhone = StartProblem.allCases.map { StartMessage(problem: $0, device: .iPhone) }
+        #expect(iPhone.map(\.title) == ["Unlock This iPhone", "Couldn’t Read Your Paired Macs",
+                                        "Your Paired Macs Can’t Be Read", "Couldn’t Set Up Daylight"])
+        #expect(iPhone.map(\.paragraphs) == [
+            ["This iPhone hasn’t been unlocked since it restarted, so Daylight can’t read its paired Macs yet. Unlock it, then open Daylight again."],
+            ["Your pairings haven’t been changed. Try again, or restart this iPhone if it keeps happening."],
+            ["This iPhone’s record of its paired Macs is damaged. Daylight hasn’t changed it.",
+             "To use Daylight, start again with no paired Macs. You’ll need to pair every Mac with this iPhone again."],
+            ["This iPhone couldn’t make the key it pairs with. Try again, or restart this iPhone if it keeps happening."],
+        ])
+        for problem in StartProblem.allCases {
+            let iPad = StartMessage(problem: problem, device: .iPad)
+            #expect(!(iPad.paragraphs + [iPad.title]).joined().contains("iPhone"))
+        }
+    }
+
+    @Test func saysWhatStartingAgainDoes() {
+        let asks = StartAgainAlert(step: .asks, device: .iPhone)
+        #expect(asks.title == "Start again with no paired Macs?")
+        #expect(asks.message == "This permanently removes this iPhone’s pairings. You’ll need to pair every Mac again, "
+            + "and each will show this iPhone under a new name. You can remove the old one in Paired Devices on the Mac.")
+        let failed = StartAgainAlert(step: .failed, device: .iPhone)
+        #expect(failed.title == "Couldn’t start again")
+        #expect(failed.message == "This iPhone’s record of its paired Macs couldn’t be removed, so nothing has changed. "
+            + "Try again, or restart this iPhone if it keeps happening.")
+    }
+
+    /// The app as it starts on the device that keeps its record in
+    /// `storage`.
+    private func device(on storage: StandInRecordStorage) -> AppStart {
+        AppStart(makeModel: { try ThisDevice(storage).model },
+                 removeDamagedRecord: { try DeviceIdentityStore.removeDamagedRecord(from: storage) })
     }
 
     /// Pairs the device that keeps its record in `storage` with Studio Mac,
@@ -130,6 +289,16 @@ struct AppStartTests {
         try store.save(PairedHost(certificate: certificate, pairID: pairID, hostID: LiveDiscovery.studio.id,
                                   name: "Studio Mac", address: HostAddress(host: "studio.local")))
         return PairedMac(id: MacID(host: LiveDiscovery.studio.id), name: "Studio Mac")
+    }
+}
+
+/// What a stand-in fails with, until a test says it works.
+@MainActor
+private final class StandInRefusal {
+    var error: DeviceIdentityError?
+
+    init(_ error: DeviceIdentityError) {
+        self.error = error
     }
 }
 

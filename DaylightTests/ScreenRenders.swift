@@ -14,6 +14,11 @@ private let renderedScenarios: [Scenario] = {
     return Scenario.allCases.filter { $0 != .demo && (names?.contains($0.rawValue) ?? true) }
 }()
 
+/// Whether to render the screens in place of Macs while Daylight can't
+/// start.
+private let rendersStart = ProcessInfo.processInfo.environment["DAYLIGHT_RENDER_SCENARIOS"]
+    .map { $0.split(separator: ",").contains("start") } ?? true
+
 /// Renders each scenario's screens to PNG files, in light and dark and at
 /// a large text size, for comparing with the canvas board by board, with
 /// the end of each that scrolls, and a few with as little room as a
@@ -40,6 +45,38 @@ struct ScreenRenders {
         let name = "\(scenario.rawValue)-\(variant.rawValue)"
         try shown.picture().write(to: folder.appending(path: "\(name).png"))
         // Where the screen scrolls, as at large text sizes, its end too.
+        if scrollToEnd(in: shown.window) {
+            try await Task.sleep(for: .seconds(0.5))
+            try shown.picture().write(to: folder.appending(path: "\(name)-end.png"))
+        }
+    }
+
+    /// What shows in place of Macs while Daylight can't start, with the
+    /// alerts of Start Again.
+    enum StartScreen: String, CaseIterable, Sendable {
+        case notUnlocked, refused, damaged, startAgain, startAgainFailed, cannotMakeKey
+
+        @MainActor var start: AppStart {
+            switch self {
+            case .notUnlocked: .failing(.notUnlocked)
+            case .refused: .failing(.refused)
+            case .damaged: .failing(.damaged)
+            case .startAgain: .failing(.damaged, step: .asks)
+            case .startAgainFailed: .failing(.damaged, step: .failed)
+            case .cannotMakeKey: .failing(.cannotMakeKey)
+            }
+        }
+    }
+
+    /// Runs with every scenario, or when DAYLIGHT_RENDER_SCENARIOS names
+    /// "start".
+    @Test(.enabled(if: rendersStart), arguments: StartScreen.allCases, Variant.allCases)
+    func renderStart(_ screen: StartScreen, _ variant: Variant) async throws {
+        let folder = try #require(renderFolder)
+        let shown = try await show(StartView(start: screen.start), variant)
+        defer { shown.close() }
+        let name = "start-\(screen.rawValue)-\(variant.rawValue)"
+        try shown.picture().write(to: folder.appending(path: "\(name).png"))
         if scrollToEnd(in: shown.window) {
             try await Task.sleep(for: .seconds(0.5))
             try shown.picture().write(to: folder.appending(path: "\(name)-end.png"))
@@ -102,11 +139,16 @@ struct ScreenRenders {
     /// Shows `scenario`'s screen in a window of its own, filling this
     /// iPhone's screen or `frame`, until it's closed.
     private func show(_ scenario: Scenario, _ variant: Variant, frame: CGRect? = nil) async throws -> Shown {
+        let (model, ready) = scenario.prepare()
+        await ready.value
+        return try await show(RootView(model: model, navigation: scenario.makeNavigation()), variant, frame: frame)
+    }
+
+    /// Shows `root` in the same way.
+    private func show(_ root: some View, _ variant: Variant, frame: CGRect? = nil) async throws -> Shown {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         // Each screen starts upright. On iPhone the desktop turns itself.
         await turnUpright(scene)
-        let (model, ready) = scenario.prepare()
-        await ready.value
 
         let window = UIWindow(windowScene: scene)
         if let frame {
@@ -114,7 +156,6 @@ struct ScreenRenders {
         }
         // Outside the app's SwiftUI scene, the phase would read as
         // background, which ends a connection.
-        let root = RootView(model: model, navigation: scenario.makeNavigation())
         let host = UIHostingController(rootView: root.environment(\.scenePhase, .active))
         window.rootViewController = host
         window.overrideUserInterfaceStyle = variant == .dark ? .dark : .light
