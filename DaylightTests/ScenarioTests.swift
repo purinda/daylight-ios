@@ -131,17 +131,25 @@ struct ScenarioTests {
         #expect(await ready(.deleteAccount).account == .signedIn)
         let deleting = await ready(.settingsDeleting)
         #expect(deleting.account == .signedIn)
-        #expect(deleting.isDeletingAccount)
+        #expect(deleting.deletionStage == .deleting)
         let signInFailed = await ready(.signInFailed)
-        #expect(signInFailed.account == .signedOut && signInFailed.accountAlert?.problem == .signInFailed)
+        #expect(signInFailed.account == .signedOut && signInFailed.accountAlert?.notice == .signInFailed)
         let signInAgainFailed = await ready(.signInAgainFailed)
-        #expect(signInAgainFailed.account == .expired && signInAgainFailed.accountAlert?.problem == .signInFailed)
+        #expect(signInAgainFailed.account == .expired && signInAgainFailed.accountAlert?.notice == .signInFailed)
         let deleteFailed = await ready(.deleteFailed)
-        #expect(deleteFailed.account == .signedIn && deleteFailed.accountAlert?.problem == .deleteFailed)
+        #expect(deleteFailed.account == .signedIn && deleteFailed.accountAlert?.notice == .deleteFailed)
 
         let different = await ready(.deleteWithDifferentAccount)
         #expect(different.account == .signedIn)
-        #expect(different.accountAlert?.problem == .deleteConfirmedWithDifferentAccount)
+        #expect(different.accountAlert?.notice == .deleteConfirmedWithDifferentAccount)
+        let unconfirmed = await ready(.deleteUnconfirmed)
+        #expect(unconfirmed.account == .signedIn && unconfirmed.accountAlert?.notice == .deleteUnconfirmed)
+        let waiting = await ready(.settingsUnconfirmed)
+        #expect(waiting.account == .signedIn && waiting.deletionStage == .unconfirmed && waiting.accountAlert == nil)
+        let stillThere = await ready(.accountStillThere)
+        #expect(stillThere.account == .signedIn && stillThere.accountAlert?.notice == .accountStillThere)
+        let notSignedIn = await ready(.deleteNotSignedIn)
+        #expect(notSignedIn.account == .expired && notSignedIn.accountAlert?.notice == .deleteNotSignedIn)
 
         let detail = await ready(.macDetail)
         #expect(detail.pairedMac(SampleMacs.studioID) == .studio)
@@ -211,7 +219,10 @@ struct ScenarioTests {
         #expect(Scenario.forgetFailed.makeNavigation().settingsPath == [.mac(studio)])
         #expect(Scenario.forgetFailed.makeModel().forgetAlert?.mac.id == studio)
         #expect(Scenario.signInFailed.makeNavigation().showsSettings)
-        #expect(Scenario.deleteFailed.makeNavigation().showsSettings)
+        for deletion in [Scenario.deleteFailed, .settingsDeleting, .deleteUnconfirmed, .settingsUnconfirmed,
+                         .accountStillThere, .deleteNotSignedIn] {
+            #expect(deletion.makeNavigation().showsSettings)
+        }
         #expect(Scenario.deleteWithDifferentAccount.makeNavigation().showsSettings)
         #expect(!Scenario.paired.makeNavigation().showsSettings)
     }

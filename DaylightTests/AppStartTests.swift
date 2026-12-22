@@ -106,7 +106,7 @@ struct AppStartTests {
         await model.signIn()
         #expect(model.account == .signedOut)
         #expect(model.macs.account == .hidden)
-        #expect(model.accountAlert == AccountAlert(problem: .signInFailed, device: .current))
+        #expect(model.accountAlert == AccountAlert(notice: .signInFailed, device: .current))
     }
 
     // MARK: When the record can't be read

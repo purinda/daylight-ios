@@ -19,12 +19,14 @@ final class AppModel {
     private(set) var pairs: [PairedMac]
     private(set) var account: AccountStatus
     private(set) var accountMacs: AccountMacs = .loading
-    /// An account action that didn't work, until answered.
-    private(set) var accountProblem: AccountProblem?
+    /// What an alert says about the account, until answered.
+    private(set) var accountNotice: AccountNotice?
     private(set) var isSigningIn = false
+    /// Where deleting the account has got to.
+    private(set) var deletionStage = DeletionStage.idle
     /// Whether Delete Account is under way. Until it ends, Sign Out and
     /// Delete Account do nothing, and Settings dims them.
-    private(set) var isDeletingAccount = false
+    var isDeletingAccount: Bool { deletionStage == .confirming || deletionStage == .deleting }
 
     /// What Macs shows.
     var macs: MacsList {
@@ -71,9 +73,9 @@ final class AppModel {
         return AddressAlert(address: address)
     }
 
-    /// Why signing in or deleting the account didn't work, over Settings, or
-    /// Macs when Settings isn't open, until answered.
-    var accountAlert: AccountAlert? { accountProblem.map { AccountAlert(problem: $0, device: device) } }
+    /// That signing in or deleting the account didn't work, or what became of
+    /// the account, over whichever screen is open until answered.
+    var accountAlert: AccountAlert? { accountNotice.map { AccountAlert(notice: $0, device: device) } }
 
     /// That a paired Mac couldn't be forgotten, over its settings until
     /// answered.
@@ -238,12 +240,12 @@ final class AppModel {
     func signIn() async {
         guard !isSigningIn, account != .signedIn else { return }
         isSigningIn = true
-        accountProblem = nil
+        accountNotice = nil
         defer { isSigningIn = false }
         do {
             try await accountService.signIn()
         } catch {
-            if error as? AccountError != .cancelled { accountProblem = .signInFailed }
+            if error as? AccountError != .cancelled { accountNotice = .signInFailed }
             return
         }
         account = .signedIn
@@ -255,10 +257,8 @@ final class AppModel {
     /// work. It does nothing while the account is being deleted.
     func signOut() async {
         guard account != .signedOut, !isDeletingAccount else { return }
-        stopWatchingAccount()
-        account = .signedOut
-        accountMacs = .loading
-        accountProblem = nil
+        sessionEnded(as: .signedOut)
+        accountNotice = nil
         await accountService.signOut()
     }
 
@@ -266,26 +266,51 @@ final class AppModel {
     /// device; pairings stay on each until forgotten there. A second Delete
     /// while one runs does nothing.
     func deleteAccount() async {
-        guard !isDeletingAccount else { return }
-        isDeletingAccount = true
-        defer { isDeletingAccount = false }
-        accountProblem = nil
+        guard account != .signedOut, !isDeletingAccount else { return }
+        accountNotice = nil
+        deletionStage = .confirming
         do {
-            guard try await accountService.deleteAccount(confirmed: {}) == .deleted else {
-                accountProblem = .deleteFailed
-                return
-            }
+            let found = try await accountService.deleteAccount { [weak self] in self?.deletionStage = .deleting }
+            deletionEnded(found)
         } catch {
+            deletionStage = .idle
             switch error as? AccountError {
-            case .cancelled: break
-            case .differentAppleAccount: accountProblem = .deleteConfirmedWithDifferentAccount
-            case .notSignedIn, .failed, nil: accountProblem = .deleteFailed
+            case .cancelled:
+                break
+            case .differentAppleAccount:
+                accountNotice = .deleteConfirmedWithDifferentAccount
+            case .notSignedIn:
+                sessionEnded(as: .expired)
+                accountNotice = .deleteNotSignedIn
+            case .failed, nil:
+                accountNotice = .deleteFailed
             }
-            return
         }
+    }
+
+    /// Shows what became of a deletion.
+    private func deletionEnded(_ found: AccountDeletion) {
+        switch found {
+        case .deleted:
+            sessionEnded(as: .signedOut)
+        case .stillThere:
+            deletionStage = .idle
+            accountNotice = .accountStillThere
+        case .unconfirmed:
+            deletionStage = .unconfirmed
+            accountNotice = .deleteUnconfirmed
+        case .sessionExpired:
+            sessionEnded(as: .expired)
+        }
+    }
+
+    /// The account session has ended, so there's no list of Macs to watch,
+    /// and nothing left to delete with it.
+    private func sessionEnded(as status: AccountStatus) {
         stopWatchingAccount()
-        account = .signedOut
+        account = status
         accountMacs = .loading
+        deletionStage = .idle
     }
 
     /// Try Again under On Your Account, when its list can't be loaded.
@@ -295,9 +320,9 @@ final class AppModel {
         accountService.retryMacs()
     }
 
-    /// OK on the alert that says an account action didn't work.
+    /// OK on the alert about the account.
     func dismissAccountAlert() {
-        accountProblem = nil
+        accountNotice = nil
     }
 
     private func watchAccount() {
@@ -320,9 +345,7 @@ final class AppModel {
         case .unavailable:
             accountMacs = .unavailable(retrying: false)
         case .expired:
-            stopWatchingAccount()
-            account = .expired
-            accountMacs = .loading
+            sessionEnded(as: .expired)
         }
     }
 

@@ -71,10 +71,10 @@ struct SettingsScreen: View {
         switch model.account {
         case .signedIn:
             SettingsSection(title: "Connect from anywhere",
-                            footer: Text("Paired Macs signed in with the same Apple Account can connect over the internet. Signing out keeps your pairings, and Macs on the same Wi‑Fi still work."),
+                            footer: accountFooter,
                             top: 14) {
                 SettingsRow {
-                    LabeledValue(Text("Apple Account"), value: Text("Signed in"))
+                    LabeledValue(Text("Apple Account"), value: model.deletionStage == .deleting ? Text("Deleting…") : Text("Signed in"))
                 }
                 RowDivider()
                 Button {
@@ -112,6 +112,18 @@ struct SettingsScreen: View {
                 }
                 .padding(EdgeInsets(top: 14, leading: 16, bottom: 16, trailing: 16))
             }
+        }
+    }
+
+    /// What signing out does, and what is known about a deletion.
+    private var accountFooter: Text {
+        switch model.deletionStage {
+        case .idle, .confirming:
+            Text("Paired Macs signed in with the same Apple Account can connect over the internet. Signing out keeps your pairings, and Macs on the same Wi‑Fi still work.")
+        case .deleting:
+            Text("Deleting your account can take over a minute. You can keep using Daylight.")
+        case .unconfirmed:
+            Text("Your account may already be deleted. Daylight will check when this \(model.device.rawValue) is online. Signing out keeps your pairings, and Macs on the same Wi‑Fi still work.")
         }
     }
 
@@ -254,6 +266,15 @@ struct SettingsScreen: View {
 #Preview("Delete account, confirmed with a different Apple Account") {
     SettingsScreen(model: Scenario.deleteWithDifferentAccount.makeModel(),
                    navigation: Scenario.deleteWithDifferentAccount.makeNavigation())
+}
+
+#Preview("Deleting the account") {
+    SettingsScreen(model: Scenario.settingsDeleting.makeModel(), navigation: Scenario.settingsDeleting.makeNavigation())
+}
+
+#Preview("Deletion not confirmed yet") {
+    SettingsScreen(model: Scenario.settingsUnconfirmed.makeModel(),
+                   navigation: Scenario.settingsUnconfirmed.makeNavigation())
 }
 
 #Preview("Studio Mac settings") {
