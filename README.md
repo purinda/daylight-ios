@@ -73,6 +73,23 @@ TEST_RUNNER_DAYLIGHT_RENDER_DIR=/path/to/folder xcodebuild test \
   -only-testing:DaylightTests/ScreenRenders
 ```
 
+One test opens a desktop of the Mac's own host code, which hosts a made-up
+desktop on 127.0.0.1 from the Mac app's repository. It is skipped unless
+both sides are given the same empty folder to meet in:
+
+```
+# In ../daylight, once its tests are built:
+DAYLIGHT_OTHER_CLIENT=/path/to/empty/folder xcrun xctest \
+  -XCTest DaylightHostingTests.OtherClientTests \
+  .build/debug/DaylightHostingTests.xctest
+
+# Here, while that runs:
+TEST_RUNNER_DAYLIGHT_OTHER_CLIENT=/path/to/empty/folder xcodebuild test \
+  -project Daylight.xcodeproj -scheme Daylight \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+  -only-testing:DaylightTests/RealHostConnectionTests
+```
+
 The app icon is cropped from the Mac app's icon:
 
 ```
@@ -90,3 +107,13 @@ swift scripts/app-icon.swift ../daylight/Packaging/Daylight.icns \
   are hosting, so paired Macs connect from anywhere, as long as both
   networks allow UDP. A listing grants no access: the pairing keys prove
   each side's identity.
+
+## Provenance
+
+Record every file adapted from elsewhere here, for the licence review. The
+kit's README has its own table.
+
+| App file | Adapted from | Note |
+|---|---|---|
+| `Daylight/Live/AccountMacsList.swift` | The Daylight Mac app's `Sources/DaylightDiscovery/AccountHostList.swift` | Nerdstorm's own code, for asking for the account's Macs again every ten seconds and reporting only changes. |
+| `Daylight/Live/LaunchRequest+Picture.swift` | The Daylight host's `DirectMediaConfiguration.swift`, `DirectBitrate.swift`, `DirectDesktop.swift` and `admitDirect` in `HostRuntime.swift`, and the Mac client's `Sources/Daylight/VideoPreferences.swift`, at commit 453704f | Nerdstorm's own code, for what a Mac does with the bitrates it's asked for: a manual bitrate is its megabits times 1,000, the first target and the ceiling are sent equal, and the Mac keeps both within 1 to 150 Mbps. The rule for Automatic is the app's own: the Mac client's is in `AutomaticBitrate.swift`, which imports third-party code and wasn't opened. |

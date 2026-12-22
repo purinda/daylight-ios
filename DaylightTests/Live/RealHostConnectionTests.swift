@@ -1,0 +1,111 @@
+import DaylightIdentity
+import DaylightMedia
+import DaylightPairing
+import Foundation
+import Network
+import Testing
+@testable import Daylight
+@testable import DaylightDirect
+
+/// Opens a desktop of the Mac's own host code with the live connection
+/// service and the kit, over 127.0.0.1.
+///
+/// The host runs in another process, from the Mac app's repository:
+/// `OtherClientTests` there hosts a made-up desktop on loopback, and writes
+/// down the input it's sent instead of acting on it. The two meet in the
+/// empty directory that `DAYLIGHT_OTHER_CLIENT` names, as that test's
+/// comment says. `xcodebuild` passes the variable on when it's set as
+/// `TEST_RUNNER_DAYLIGHT_OTHER_CLIENT`. Without it, this is skipped.
+///
+/// The identity, the PIN and the pairing are made here and kept in memory.
+/// Nothing touches the Keychain, a display or another network.
+@MainActor
+@Suite(.timeLimit(.minutes(1)))
+struct RealHostConnectionTests {
+    private struct Meeting: Decodable {
+        let id: UUID
+        let port, wakePort: UInt16
+    }
+
+    private struct Media: Decodable {
+        let desktops, bitrateKbps: Int
+    }
+
+    private nonisolated static let meetingPlace = ProcessInfo.processInfo.environment["DAYLIGHT_OTHER_CLIENT"]
+
+    @Test(.enabled(if: meetingPlace != nil, "Runs when DAYLIGHT_OTHER_CLIENT names where a Mac's host code waits"))
+    func opensADesktopOfTheMacsOwnHostTypesOnItAndEndsIt() async throws {
+        let directory = URL(fileURLWithPath: try #require(Self.meetingPlace), isDirectory: true)
+        defer { FileManager.default.createFile(atPath: directory.appendingPathComponent("done").path, contents: nil) }
+        let meeting = try await value(of: "host.json", in: directory, as: Meeting.self) { _ in true }
+
+        // Pairs as someone would, with the Mac's owner entering the PIN.
+        let identity = try DeviceIdentity.generate()
+        let pin = try PairingPIN.random()
+        try Data(pin.digits.utf8).write(to: directory.appendingPathComponent("pin"), options: .atomic)
+        let made = try await PairingClient(identity: identity)
+            .pair(with: meeting.id, host: "127.0.0.1", port: meeting.port, pin: pin)
+        // Discovery's check keeps the address the Mac proved itself from.
+        let paired = PairedHost(certificate: made.certificate, pairID: made.pairID, hostID: made.hostID,
+                                name: made.name,
+                                address: HostAddress(host: "127.0.0.1", port: meeting.port, lastIPv4: "127.0.0.1"))
+
+        // This host hears requests to connect on a port of its own.
+        let wakePort = meeting.wakePort
+        let dialer = DirectDialer(identity: identity) { connector, address throws(DirectConnectionError) in
+            try await connector.connect(onLocalNetworkAt: address, port: wakePort)
+        }
+        let service = LiveConnectionService(store: StandInPairings([paired]), dialer: dialer,
+                                            allowsHEVC: HardwareDecoding.supports(.hevc))
+        let mac = NearbyMac(id: MacID(host: meeting.id), name: paired.name, hostName: "127.0.0.1", isPaired: true)
+        let ends = Reports<SessionEnd>()
+
+        // Returns once the first picture is decoded.
+        let session = try await service.connect(.local(mac), picture: PictureSettings(resolution: .hd),
+                                                ended: ends.report)
+        let media = try await value(of: "media.json", in: directory, as: Media.self) { $0.desktops == 1 }
+        #expect(media.bitrateKbps > 0 && media.bitrateKbps <= 9_000)
+
+        session.send(.text("Héllo, 你好"))
+        session.send(.key(.character("c"), .command))
+        session.send(.key(.returnKey, []))
+        // The host writes a key as whether it went down (1) or up (2), then
+        // its code: 91 is Command and 13 is Return. With Command held, it
+        // finds the key that types the character.
+        let input = try await lines(of: "input", in: directory) { $0.count >= 6 }
+        let heard = input.map { $0.hasPrefix("text") ? $0 : $0.split(separator: " ").prefix(2).joined(separator: " ") }
+        #expect(heard == ["text Héllo, 你好", "1 91", "text c", "2 91", "1 13", "2 13"])
+
+        // The Mac hears that the desktop ended, and lets go of what was held.
+        session.disconnect()
+        let after = try await lines(of: "input", in: directory) { $0.last == "release" }
+        #expect(after.count == input.count + 1)
+        await mainActorCatchesUp()
+        #expect(ends.count == 0)
+    }
+
+    /// What `name` holds once it can be read as `type` and `isReady`.
+    private func value<Value: Decodable>(of name: String, in directory: URL, as type: Value.Type,
+                                         isReady: (Value) -> Bool) async throws -> Value {
+        let file = directory.appendingPathComponent(name)
+        while true {
+            if let data = try? Data(contentsOf: file), let value = try? JSONDecoder().decode(type, from: data),
+               isReady(value) {
+                return value
+            }
+            // The host writes when it's ready: this only looks again.
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    /// The lines of `name` once `isReady`.
+    private func lines(of name: String, in directory: URL,
+                       isReady: ([String]) -> Bool) async throws -> [String] {
+        let file = directory.appendingPathComponent(name)
+        while true {
+            let lines = (try? String(contentsOf: file, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
+            if isReady(lines) { return lines }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+}
