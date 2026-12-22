@@ -152,8 +152,8 @@ final class StandInPairingDiscovery: PairingDiscovery {
         self.store = store
     }
 
-    func place(of mac: MacID) -> (host: String, port: UInt16)? {
-        places[mac]
+    func place(of mac: NearbyMac) -> (host: String, port: UInt16)? {
+        places[mac.id]
     }
 
     func pairingMade(_ host: PairedHost) {

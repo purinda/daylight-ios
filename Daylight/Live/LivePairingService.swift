@@ -16,9 +16,10 @@ extension PairingClient: HostPairing {}
 /// answers.
 @MainActor
 protocol PairingDiscovery: AnyObject {
-    /// Where `mac` answered, as Macs lists it: the host name or address it
-    /// was reached at, and its pairing port. Nil if it isn't listed.
-    func place(of mac: MacID) -> (host: String, port: UInt16)?
+    /// Where to reach `mac`, as Macs showed it when someone chose it: the
+    /// host name or address it answers at now, and its pairing port. Nil if
+    /// it no longer answers.
+    func place(of mac: NearbyMac) -> (host: String, port: UInt16)?
 
     /// Says that this device paired with the Mac of `host`, once the store
     /// keeps the pairing.
@@ -95,7 +96,7 @@ final class LivePairingService: PairingService {
         guard now() < request.expires else { throw PairingFailure.expired }
         let mac = request.mac
         guard let id = mac.id.hostID else { throw PairingFailure.notAnswering }
-        let place = discovery.place(of: mac.id) ?? (host: mac.hostName, port: PairingClient.port)
+        let place = discovery.place(of: mac) ?? (host: mac.hostName, port: PairingClient.port)
         let host: PairedHost
         do throws(PairingError) {
             host = try await client.pair(with: id, host: place.host, port: place.port, pin: pin)

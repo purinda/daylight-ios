@@ -99,6 +99,8 @@ struct LiveDiscoveryServiceTests {
         await live.checks.release("studio-2.local")
         try await live.reports.until(2)
         #expect(live.reports.all.last == .found([.studio(paired: false, at: "studio-2.local")]))
+        // Someone who chose it before then pairs with it where it is now.
+        #expect(live.service.place(of: .studio(paired: false, at: "studio.local"))?.host == "studio-2.local")
 
         // Then to an address where nothing answers.
         live.browser.send(.resolved(studioService, host: "192.168.1.20", port: PairingClient.port, txt: Data([0])))
@@ -487,7 +489,6 @@ struct LiveDiscoveryServiceTests {
         let studioMac = NearbyMac.studio(paired: true, at: "192.168.1.20")
         #expect(live.reports.all == [.found([studioMac]), .found([.air(paired: false, at: "air.local"), studioMac])])
         #expect(live.reports.unverified == [[], []])
-        #expect(live.service.place(of: MacID(host: studio.id))?.host == "192.168.1.20")
         #expect(live.pairings.pairedHosts == [studioAtItsAddress])
 
         // Studio Mac no longer answers, so the claim is reported.
@@ -503,8 +504,10 @@ struct LiveDiscoveryServiceTests {
         await live.roundEnds()
         #expect(live.reports.all.last == .found([.air(paired: false, at: "air.local"), studioMac]))
         #expect(live.reports.unverified.last == [])
-        #expect(live.service.place(of: MacID(host: studio.id))?.host == "192.168.1.20")
         #expect(live.pairings.pairedHosts == [studioAtItsAddress])
+        // Someone who chose the claim before then still pairs with it, and
+        // not with Studio Mac.
+        #expect(live.service.place(of: .studio(paired: false, at: "other.local"))?.host == "other.local")
     }
 
     @Test func reportsTheFirstOfTwoClaimsUntilItIsGone() async throws {
@@ -524,12 +527,14 @@ struct LiveDiscoveryServiceTests {
         live.browser.find(airService, at: "air.local.")
         try await live.reports.until(2)
         #expect(live.reports.unverified == [[.studio(at: "first.local")], [.studio(at: "first.local")]])
-        #expect(live.service.place(of: MacID(host: studio.id))?.host == "first.local")
+        let first = UnverifiedMac.studio(at: "first.local").toPairAgain
+        #expect(live.service.place(of: first)?.host == "first.local")
 
         live.browser.send(.lost(studioService))
         try await live.reports.until(3)
         #expect(live.reports.unverified.last == [.studio(at: "second.local")])
-        #expect(live.service.place(of: MacID(host: studio.id))?.host == "second.local")
+        // Someone who chose the first doesn't pair with the second.
+        #expect(live.service.place(of: first) == nil)
     }
 
     @Test func reportsNoClaimWhileLocalNetworkAccessIsDenied() async throws {
@@ -538,10 +543,14 @@ struct LiveDiscoveryServiceTests {
         live.start()
         live.browser.find(studioService, at: "studio.local.")
         try await live.reports.until(1)
+        // Looking again, a round finds it, and Bonjour hasn't yet.
+        live.service.stop()
+        live.start()
+        await live.roundEnds()
         live.browser.send(.denied)
-        try await live.reports.until(2)
-        #expect(live.reports.all == [.found([]), .localNetworkDenied])
-        #expect(live.reports.unverified == [[.studio(at: "studio.local")], []])
+        try await live.reports.until(3)
+        #expect(live.reports.all == [.found([]), .found([]), .localNetworkDenied])
+        #expect(live.reports.unverified == [[.studio(at: "studio.local")], [.studio(at: "studio.local")], []])
     }
 
     @Test func keepsAClaimAcrossAStopUntilTheNextStartsRoundChecksItAgain() async throws {
@@ -694,7 +703,6 @@ struct LiveDiscoveryServiceTests {
         live.service.pairingMade(pairedAgain)
         #expect(live.reports.all.last == .found([.air(paired: false, at: "air.local"), .studio(paired: true)]))
         #expect(live.reports.unverified.last == [])
-        #expect(live.service.place(of: MacID(host: studio.id))?.host == "studio.local")
 
         // What proved the earlier pairing only claims the ID now.
         live.browser.send(.lost(studioService))
@@ -757,11 +765,12 @@ struct LiveDiscoveryServiceTests {
         try await live.reports.until(2)
         #expect(listed(live.reports.all.last) == [.studio(paired: false), .air(paired: true)])
 
-        let studioPlace = try #require(live.service.place(of: MacID(host: studio.id)))
+        let studioPlace = try #require(live.service.place(of: .studio(paired: false)))
         #expect(studioPlace.host == "studio.local" && studioPlace.port == 47990)
-        let airPlace = try #require(live.service.place(of: MacID(host: air.id)))
+        let airPlace = try #require(live.service.place(of: .air(paired: true)))
         #expect(airPlace.host == "192.168.1.21" && airPlace.port == PairingClient.port)
-        #expect(live.service.place(of: MacID(host: UUID())) == nil)
+        let unknown = NearbyMac(id: MacID(host: UUID()), name: "Studio Mac", hostName: "studio.local")
+        #expect(live.service.place(of: unknown) == nil)
     }
 
     @Test func tellsPairingWhereAMacAnsweredAtAnEnteredAddress() async throws {
@@ -769,7 +778,7 @@ struct LiveDiscoveryServiceTests {
         await live.checks.answer(at: "192.168.1.30", with: air)
         live.start()
         _ = try await live.service.find(at: "192.168.1.30")
-        let place = try #require(live.service.place(of: MacID(host: air.id)))
+        let place = try #require(live.service.place(of: .air(paired: false, at: "192.168.1.30")))
         #expect(place.host == "192.168.1.30" && place.port == PairingClient.port)
     }
 

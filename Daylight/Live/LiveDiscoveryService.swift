@@ -173,13 +173,19 @@ final class LiveDiscoveryService: DiscoveryService {
         report()
     }
 
-    /// Where `mac` answered, as Macs lists it: the host name or address it
-    /// was reached at, and its pairing port, for pairing to reach it there.
-    /// If only a computer that claims the ID of a paired Mac answered, it's
-    /// where that one did, for pairing again. Nil if neither is reported.
-    func place(of mac: MacID) -> (host: String, port: UInt16)? {
-        guard let sighting = (listed + claims).first(where: { $0.id == mac }) else { return nil }
-        return (sighting.place.host, sighting.place.port)
+    /// Where to reach `mac`, as Macs showed it when someone chose it, for
+    /// pairing to reach it there: the host name or address it answered at,
+    /// and its pairing port.
+    ///
+    /// A Mac to pair with that has moved since is followed by its ID. One
+    /// that claims a paired Mac's ID isn't, since whatever has that ID
+    /// elsewhere, even the Mac itself, may not be the computer they chose.
+    /// Nil if `mac` can't be found so.
+    func place(of mac: NearbyMac) -> (host: String, port: UInt16)? {
+        let known = (listed + claims + sightings).filter { $0.id == mac.id }
+        var chosen = known.first { $0.place.host == mac.hostName }
+        if chosen == nil, let id = mac.id.hostID, pairing(id) == nil { chosen = known.first }
+        return chosen.map { ($0.place.host, $0.place.port) }
     }
 
     // MARK: Reporting
