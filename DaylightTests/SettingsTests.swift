@@ -72,6 +72,24 @@ struct SettingsTests {
         #expect(harness.model.pictureSettings(for: SampleMacs.studioID) == PictureSettings())
     }
 
+    @Test func aMacWhosePairingCannotBeRemovedKeepsItsPictureSettings() {
+        let stored = PictureSettings(resolution: .hd)
+        let harness = Harness(pairs: pairs, pictureSettings: [SampleMacs.studioID: stored])
+        harness.pairing.cannotForget = true
+        harness.model.forget(SampleMacs.studioID)
+
+        #expect(harness.pairing.forgotten == [SampleMacs.studioID])
+        #expect(harness.model.pairs == pairs)
+        #expect(harness.model.pictureSettings(for: SampleMacs.studioID) == stored)
+        #expect(harness.preferences.pictureSettings == [SampleMacs.studioID: stored])
+
+        // Forgetting again, once the pairing can be removed, removes both.
+        harness.pairing.cannotForget = false
+        harness.model.forget(SampleMacs.studioID)
+        #expect(harness.model.pairs == [SampleMacs.pairedAir])
+        #expect(harness.preferences.pictureSettings.isEmpty)
+    }
+
     @Test func connectsWithTheMacsPictureSettings() async {
         let chosen = PictureSettings(resolution: .qhd, bitrate: .manual(mbps: 60))
         let harness = Harness(nearby: .found([studio]), pairs: pairs, pictureSettings: [SampleMacs.studioID: chosen])

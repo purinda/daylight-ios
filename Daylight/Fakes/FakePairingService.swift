@@ -23,6 +23,9 @@ final class FakePairingService: PairingService {
     /// Whether this device can't make a PIN, as when it has no random
     /// bytes.
     var cannotMakePIN = false
+    /// Whether this device can't remove a pairing, as when the Keychain
+    /// refuses. The pairing stays.
+    var cannotForget = false
     /// Paired Macs that removed this device, so they can't prove the
     /// pairing. Pairing with one again replaces the pairing, and it proves
     /// it again.
@@ -91,6 +94,7 @@ final class FakePairingService: PairingService {
 
     func forget(_ mac: MacID) {
         forgotten.append(mac)
+        if cannotForget { return }
         pairedMacs.removeAll { $0.id == mac }
         pairingRemoved?()
     }

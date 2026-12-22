@@ -398,10 +398,12 @@ final class AppModel {
 
     /// Forget in a paired Mac's settings. This device's pairing and the
     /// Mac's picture settings go; the Mac keeps its record of this device
-    /// until it is removed there.
+    /// until it is removed there. A Mac whose pairing couldn't be removed
+    /// keeps its picture settings, since it's still paired.
     func forget(_ id: MacID) {
         pairing.forget(id)
         pairs = pairing.pairedMacs
+        guard !pairs.contains(where: { $0.id == id }) else { return }
         if pictureSettingsByMac.removeValue(forKey: id) != nil {
             preferences.pictureSettings = pictureSettingsByMac
         }
