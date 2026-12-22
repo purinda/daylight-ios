@@ -65,6 +65,18 @@ protocol DesktopPictures: AnyObject, Sendable {
 /// A desktop session that is open.
 @MainActor
 protocol DesktopSession: AnyObject {
+    /// The size of the Mac's picture, in pixels. The desktop keeps its
+    /// shape.
+    var pictureSize: CGSize { get }
+    /// The Mac's pictures, or nil for a session with none to show, as a
+    /// fake's has: the desktop then shows its artwork.
+    var pictures: (any DesktopPictures)? { get }
+    /// Whether the Mac takes this device's pointer and keys. One that
+    /// doesn't drops what it is sent.
+    var takesInput: Bool { get }
+    /// Moves the Mac's pointer, presses its buttons or scrolls, as touches
+    /// or a trackpad or mouse joined to this device ask.
+    func send(_ input: PointerInput)
     /// Types or presses on the Mac what this device's keyboard or the
     /// desktop's key row sent.
     func send(_ input: KeyboardInput)

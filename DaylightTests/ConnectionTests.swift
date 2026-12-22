@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import Daylight
 
@@ -59,6 +60,69 @@ struct ConnectionTests {
         harness.model.disconnect()
         harness.model.send(.text("late"))
         #expect(session?.inputs == [.text("a"), .key(.character("c"), .command)])
+    }
+
+    @Test func sendsThePointerToTheOpenDesktopOnly() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        harness.model.send(.move(right: 1, down: 1))
+        await harness.model.connectTask?.value
+        let session = harness.connections.session
+
+        harness.model.send(.place(x: 0.5, y: 0.5))
+        harness.model.send(.button(.primary, pressed: true))
+        harness.model.send(.button(.primary, pressed: false))
+        session?.end(.endedByHost)
+        harness.model.send(.scroll(right: 0, down: 4))
+        #expect(session?.pointerInputs == [.place(x: 0.5, y: 0.5), .button(.primary, pressed: true),
+                                           .button(.primary, pressed: false)])
+    }
+
+    @Test func theDesktopShowsItsSessionsPictureUntilItCloses() async {
+        var picture = PictureSettings()
+        picture.resolution = .qhd
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio],
+                              pictureSettings: [studio.id: picture])
+        harness.model.becameActive()
+        #expect(harness.model.desktop == nil)
+        harness.model.connect(to: studio.id)
+        #expect(harness.model.desktop == nil)
+        await harness.model.connectTask?.value
+        #expect(harness.model.desktop?.pictureSize == CGSize(width: 2560, height: 1440))
+        #expect(harness.model.desktop?.takesInput == true)
+        #expect(harness.model.desktop?.pictures == nil)
+
+        // The last picture stays behind the alert that says why it ended.
+        harness.connections.session?.end(.endedByHost)
+        #expect(harness.model.desktop?.pictureSize == CGSize(width: 2560, height: 1440))
+        // Reconnect makes way for the next desktop's.
+        harness.model.retryAfterAlert()
+        #expect(harness.model.desktop == nil)
+        await harness.model.connectTask?.value
+        #expect(harness.model.desktop != nil)
+
+        harness.connections.session?.end(.hostStopped)
+        harness.model.dismissAlert()
+        #expect(harness.model.desktop == nil)
+    }
+
+    @Test func theDesktopsPictureGoesWhenItIsDisconnectedOrLeftBehind() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio])
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        harness.model.disconnect()
+        #expect(harness.model.desktop == nil)
+
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        harness.model.movedToBackground()
+        // It stays behind the alert that offers Reconnect.
+        #expect(harness.model.desktop != nil)
+        harness.model.becameActive()
+        harness.model.dismissAlert()
+        #expect(harness.model.desktop == nil)
     }
 
     @Test func connectsOnlyToPairedMacs() {

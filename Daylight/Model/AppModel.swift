@@ -52,9 +52,19 @@ final class AppModel {
     /// Where Pair is, while it is open.
     private(set) var pairingStep: PairingStep?
     private(set) var connection: ConnectionState = .idle {
-        // Connecting and the desktop cover Macs.
-        didSet { updateLooking() }
+        didSet {
+            // Connecting and the desktop cover Macs.
+            updateLooking()
+            // The desktop has closed, or another is on its way.
+            switch connection {
+            case .idle, .connecting: desktop = nil
+            case .connected, .ended: break
+            }
+        }
     }
+    /// What the desktop shows of its Mac, from when it opens until it
+    /// closes.
+    private(set) var desktop: DesktopDisplay?
     /// Why the last connection failed or session ended, until dismissed.
     private(set) var alert: ConnectionAlert?
 
@@ -833,6 +843,7 @@ final class AppModel {
                 }
                 self.session = session
                 connection = .connected(mac)
+                desktop = DesktopDisplay(session)
                 connectTask = nil
             } catch is CancellationError {
                 return
@@ -854,6 +865,13 @@ final class AppModel {
 
     /// Sends what the keyboard typed or pressed to the open desktop's Mac.
     func send(_ input: KeyboardInput) {
+        guard case .connected = connection else { return }
+        session?.send(input)
+    }
+
+    /// Sends what touches, or a trackpad or mouse joined to this device, ask
+    /// of the open desktop's pointer.
+    func send(_ input: PointerInput) {
         guard case .connected = connection else { return }
         session?.send(input)
     }
