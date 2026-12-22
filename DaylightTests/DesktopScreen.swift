@@ -59,3 +59,12 @@ func desktop(pointerMode: PointerMode = .trackpad, pictures: StandInPictures? = 
     let (window, _) = try window(showing: screen, size: size)
     return (window, harness, chrome, session)
 }
+
+extension UIView {
+    /// This view, or the first in it, that is a `kind` and not one of its
+    /// subclasses.
+    func first<Kind: UIView>(_ kind: Kind.Type) -> Kind? {
+        if type(of: self) == kind { return self as? Kind }
+        return subviews.lazy.compactMap { $0.first(kind) }.first
+    }
+}

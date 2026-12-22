@@ -26,7 +26,7 @@ struct DesktopView: View {
 
     /// Whether the desktop is open with no sheet or alert over it.
     private var isInFront: Bool {
-        isOpen && chrome.sheet == nil && !chrome.isSheetUp && model.accountAlert == nil
+        isOpen && !chrome.isSheetUp && model.accountAlert == nil
     }
 
     var body: some View {
@@ -92,12 +92,15 @@ struct DesktopView: View {
         .animation(.easeInOut(duration: 0.25), value: chrome.sheet)
         .persistentSystemOverlays(.hidden)
         .sheet(item: $chrome.sheet, onDismiss: { chrome.sheetClosed() }) { sheet in
-            switch sheet {
-            case .sharing:
-                SharingSheet(sharing: model.sharing, macName: macName, device: model.device)
-            case .controls:
-                TouchControlsSheet(pointerMode: model.desktopPointerMode) { model.switchDesktopPointerMode(to: $0) }
+            Group {
+                switch sheet {
+                case .sharing:
+                    SharingSheet(sharing: model.sharing, macName: macName, device: model.device)
+                case .controls:
+                    TouchControlsSheet(pointerMode: model.desktopPointerMode) { model.switchDesktopPointerMode(to: $0) }
+                }
             }
+            .onAppear { chrome.sheetShown() }
         }
         .onAppear {
             orientation.holdLandscape()

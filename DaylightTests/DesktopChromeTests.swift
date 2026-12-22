@@ -122,9 +122,23 @@ struct DesktopChromeTests {
     @Test func closesEverythingWhenTheSessionEnds() {
         let chrome = makeChrome(sheet: .controls)
         chrome.opened()
+        chrome.sheetShown()
         chrome.close()
         #expect(chrome.sheet == nil && !chrome.isTyping && !chrome.showsToolbar && !chrome.showsHint)
         // The sheet is still going until it reports that it has gone.
+        #expect(chrome.isSheetUp)
+        chrome.sheetClosed()
+        #expect(!chrome.isSheetUp)
+    }
+
+    @Test func aSheetThatNeverCameOnScreenIsGoneAsSoonAsItCloses() {
+        let chrome = makeChrome()
+        chrome.opened()
+        chrome.open(.controls)
+        chrome.close()
+        #expect(chrome.sheet == nil && !chrome.isSheetUp)
+        // SwiftUI had begun to show it after all, so it has to go first.
+        chrome.sheetShown()
         #expect(chrome.isSheetUp)
         chrome.sheetClosed()
         #expect(!chrome.isSheetUp)
@@ -149,6 +163,7 @@ struct DesktopChromeTests {
     @Test func forgetsItsSheetWhenTheDesktopGoes() {
         let chrome = makeChrome(sheet: .controls)
         chrome.opened()
+        chrome.sheetShown()
         chrome.desktopGone()
         #expect(chrome.sheet == nil && !chrome.isSheetUp && !chrome.showsToolbar)
     }

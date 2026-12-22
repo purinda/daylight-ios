@@ -254,13 +254,26 @@ struct HardwareKeyboardTests {
         view.pressesEnded([StandInPress(Self.a, .command)], with: nil)
         #expect(session.inputs.count == 4)
 
-        // Once it's up: SwiftUI doesn't tell of a sheet closed before that.
+        // Once it's up. The keys come back only when it has gone.
         try await until { window.rootViewController?.presentedViewController?.isBeingPresented == false }
         chrome.sheet = nil
         try await until { !chrome.isSheetUp }
         _ = try await reader(KeyReadingView.self, in: window)
         view.pressesBegan([StandInPress(Self.a)], with: nil)
         #expect(session.inputs.suffix(1) == [down(Self.a)])
+    }
+
+    /// It closed before the screen was drawn again, so there was never a
+    /// sheet to see go.
+    @Test func theKeysComeBackAfterASheetThatNeverCameOnScreen() async throws {
+        let (window, _, chrome, session) = try await desktop()
+        defer { window.isHidden = true }
+        let view = try await reader(KeyReadingView.self, in: window)
+        chrome.open(.sharing)
+        chrome.sheet = nil
+        try await until { !chrome.isSheetUp && view.isFirstResponder }
+        view.pressesBegan([StandInPress(Self.a)], with: nil)
+        #expect(session.inputs == [down(Self.a)])
     }
 
     @Test(arguments: Reader.allCases)
@@ -337,14 +350,5 @@ struct HardwareKeyboardTests {
         screen.rootView = AnyView(Color.black)
         try await until { session.inputs.count == 2 }
         #expect(session.inputs == [down(Self.a), up(Self.a)])
-    }
-}
-
-private extension UIView {
-    /// This view, or the first in it, that is a `kind` and not one of its
-    /// subclasses.
-    func first<Kind: UIView>(_ kind: Kind.Type) -> Kind? {
-        if type(of: self) == kind { return self as? Kind }
-        return subviews.lazy.compactMap { $0.first(kind) }.first
     }
 }

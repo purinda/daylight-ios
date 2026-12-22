@@ -7,6 +7,8 @@ import SwiftUI
 struct RootView: View {
     let model: AppModel
     @Bindable var navigation: AppNavigation
+    /// Holds landscape on iPhone while the desktop is on screen.
+    var orientation: any OrientationHolding = OrientationLock.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -19,7 +21,7 @@ struct RootView: View {
             case .connecting(let mac):
                 ConnectingView(mac: mac) { model.cancelConnecting() }
             case .desktop:
-                DesktopView(model: model, chrome: navigation.desktop, orientation: OrientationLock.shared)
+                DesktopView(model: model, chrome: navigation.desktop, orientation: orientation)
             }
         }
         .transition(.opacity)

@@ -17,12 +17,17 @@ final class DesktopChrome {
     private(set) var isTyping = false
     /// The key row's latched modifiers and fn, until the keyboard goes.
     private(set) var keyRow: KeyRow
-    /// The sheet over the desktop. Set it to open one; `sheetClosed()` once
-    /// it has gone.
+    /// The sheet over the desktop. Set it to open one; `sheetShown()` once
+    /// it is on screen, and `sheetClosed()` once it has gone.
     var sheet: DesktopSheet?
-    /// Whether a sheet is on screen, from opening until it has gone, so
-    /// nothing else presents over the desktop meanwhile.
-    private(set) var isSheetUp = false
+    /// Whether a sheet came on screen and hasn't gone. SwiftUI tells of a
+    /// sheet going only if it had put it on screen, so one that closes
+    /// before that, as when the session ends just as its button is tapped,
+    /// has nothing to wait for.
+    private var isSheetShown = false
+    /// Whether a sheet is up, from opening until it has gone, so nothing
+    /// else presents over the desktop meanwhile.
+    var isSheetUp: Bool { sheet != nil || isSheetShown }
     /// Whether the toolbar stays rather than hiding, as it does while
     /// VoiceOver or Switch Control runs. The hint still goes.
     var holdsToolbar = false {
@@ -38,7 +43,6 @@ final class DesktopChrome {
     init(sheet: DesktopSheet? = nil, isTyping: Bool = false, keyRow: KeyRow = KeyRow(),
          sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.sheet = sheet
-        isSheetUp = sheet != nil
         self.isTyping = isTyping
         self.keyRow = keyRow
         showsToolbar = !isTyping
@@ -71,15 +75,19 @@ final class DesktopChrome {
     /// again once the sheet has gone.
     func open(_ sheet: DesktopSheet) {
         self.sheet = sheet
-        isSheetUp = true
         showsHint = false
         hideTask?.cancel()
+    }
+
+    /// The sheet has come on screen.
+    func sheetShown() {
+        isSheetShown = true
     }
 
     /// The sheet has gone, by Done or by a swipe.
     func sheetClosed() {
         sheet = nil
-        isSheetUp = false
+        isSheetShown = false
         scheduleHide()
     }
 
@@ -142,7 +150,7 @@ final class DesktopChrome {
     /// The desktop has gone, and any sheet over it with it.
     func desktopGone() {
         close()
-        isSheetUp = false
+        isSheetShown = false
     }
 
     private func scheduleHide() {
