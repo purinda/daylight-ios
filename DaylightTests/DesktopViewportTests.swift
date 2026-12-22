@@ -134,21 +134,6 @@ struct DesktopViewportTests {
         }
     }
 
-    @Test func aPinchEnlargesOnlyAsFarAsItIsAllowed() {
-        var twice = DesktopViewport(picture: picture, in: CGSize(width: 800, height: 450), mostZoom: 2)
-        twice.pinch(by: 3, about: CGPoint(x: 400, y: 225))
-        #expect(twice.zoom == 2)
-        // A viewport that never zooms stays whole, whatever is pinched.
-        for most in [1, 0.5, -3, CGFloat.nan, -CGFloat.infinity] {
-            var whole = DesktopViewport(picture: picture, in: CGSize(width: 800, height: 450), mostZoom: most)
-            #expect(whole.mostZoom == 1)
-            whole.pinch(by: 3, about: CGPoint(x: 100, y: 100), shift: CGVector(dx: 50, dy: 50))
-            #expect(whole.showsAll)
-            expectNear(whole.frame, CGRect(x: 0, y: 0, width: 800, height: 450))
-        }
-        #expect(DesktopViewport(picture: picture, in: .zero).mostZoom == 4)
-    }
-
     @Test func aPinchThatMovesCarriesThePictureWithIt() throws {
         var viewport = DesktopViewport(picture: picture, in: CGSize(width: 800, height: 450))
         viewport.pinch(by: 2, about: CGPoint(x: 400, y: 225))
@@ -162,6 +147,33 @@ struct DesktopViewportTests {
         expectNear(viewport.frame, CGRect(x: 0, y: 0, width: 1600, height: 900))
         viewport.pinch(by: 1, about: CGPoint(x: 400, y: 225), shift: CGVector(dx: -5000, dy: -5000))
         expectNear(viewport.frame, CGRect(x: -800, y: -450, width: 1600, height: 900))
+    }
+
+    /// The screen draws the picture whole and then enlarges it about the
+    /// middle of the space and moves it. That must put it at `frame`.
+    @Test(arguments: spaces)
+    func theMagnificationPutsThePictureWhereThePinchHasIt(_ space: CGSize) throws {
+        var viewport = DesktopViewport(picture: picture, in: space)
+        #expect(viewport.magnification == .none)
+        let whole = try #require(viewport.frame)
+        for (scale, across, down) in [(1.1, 0.3, 0.6), (1.7, 0.9, 0.2), (0.8, 0.5, 0.5), (3, 0.1, 0.9)] {
+            viewport.pinch(by: scale, about: CGPoint(x: space.width * across, y: space.height * down),
+                           shift: CGVector(dx: 30, dy: -20))
+            let magnification = viewport.magnification
+            #expect(magnification.scale == viewport.zoom)
+            let drawn = CGRect(x: space.width / 2 + (whole.minX - space.width / 2) * magnification.scale
+                                + magnification.offset.width,
+                               y: space.height / 2 + (whole.minY - space.height / 2) * magnification.scale
+                                + magnification.offset.height,
+                               width: whole.width * magnification.scale, height: whole.height * magnification.scale)
+            expectNear(viewport.frame, drawn)
+        }
+        // Whole again, however it is asked for.
+        viewport.showAll()
+        #expect(viewport.showsAll)
+        #expect(viewport.magnification == .none)
+        #expect(viewport == DesktopViewport(picture: picture, in: space))
+        #expect(DesktopViewport(picture: picture, in: .zero).magnification == .none)
     }
 
     /// On iPhone the picture is narrower than the screen, so a small pinch

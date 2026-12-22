@@ -15,7 +15,7 @@ struct DesktopView: View {
     @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    /// The touches on the Mac's picture.
+    /// The touches on the Mac's picture, and how far they have pinched it.
     @State private var pointing = DesktopPointing()
 
     private var isOpen: Bool {
@@ -25,8 +25,10 @@ struct DesktopView: View {
     var body: some View {
         ZStack(alignment: .top) {
             DesktopBackdrop(desktop: model.desktop, isOpen: isOpen, macName: macName)
-                // Touches are taken in the picture's own space, so that a
-                // finger is over what it looks to be over.
+                .magnified(pointing.magnification)
+                // Touches are taken in the space the picture has when it is
+                // whole, which a pinch doesn't change, so that a finger is
+                // over what it looks to be over.
                 .overlay {
                     if isOpen, let desktop = model.desktop {
                         DesktopTouchSurface(pointing: pointing, picture: desktop.pictureSize,

@@ -18,7 +18,9 @@ struct DesktopTouchSurface: UIViewRepresentable {
         view.pointing = pointing
         view.picture = picture
         view.mode = mode
-        view.show()
+        // Told once SwiftUI has finished this update, as it may change how
+        // the picture is drawn.
+        view.setNeedsLayout()
     }
 
     static func dismantleUIView(_ view: TouchSurfaceView, coordinator: ()) {

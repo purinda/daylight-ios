@@ -309,6 +309,28 @@ struct DesktopPointerTests {
         #expect(pointer.placement == .trackpad)
     }
 
+    /// Nobody may be left with a view they can't pinch back: a pinch does
+    /// nothing in Trackpad mode yet.
+    @Test func switchingToTrackpadModeShowsTheWholeDesktopAgain() {
+        var pointer = Self.pointer(.touch)
+        _ = pointer.touchBegan(1, at: point(300, 200), time: 0)
+        _ = pointer.touchBegan(2, at: point(400, 200), time: 0)
+        _ = pointer.touchMoved(2, to: point(420, 200), time: 0.1)
+        _ = pointer.touchMoved(2, to: point(660, 200), time: 0.2)
+        #expect(!pointer.viewport.showsAll)
+        // Fingers still down: they do nothing more, and least of all pinch.
+        expect(pointer.switchMode(to: .trackpad), sends: [])
+        #expect(pointer.viewport == DesktopViewport(picture: Self.picture, in: Self.space))
+        expect(pointer.touchMoved(2, to: point(760, 200), time: 0.3), sends: [])
+        _ = pointer.touchEnded(1, time: 0.4)
+        _ = pointer.touchEnded(2, time: 0.4)
+        #expect(pointer.viewport.showsAll)
+        // Going back to Touch mode shows the whole desktop too.
+        expect(pointer.switchMode(to: .touch), sends: [])
+        #expect(pointer.viewport.showsAll)
+        #expect(pointer.placement == .unknown)
+    }
+
     /// The device turns, a window is resized or the keyboard comes up: a
     /// pinched view keeps what was in its middle, as far as the picture's
     /// edges allow.

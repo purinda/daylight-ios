@@ -53,11 +53,11 @@ struct DesktopTouchSurfaceTests {
     @Test func tellsHowLargeItsSpaceIsAndSendsNothingForThat() throws {
         let (window, view, pointing) = try surface(.trackpad)
         defer { window.isHidden = true }
-        #expect(pointing.frame == CGRect(x: 0, y: 0, width: 800, height: 400))
+        #expect(pointing.pointer?.viewport.frame == CGRect(x: 0, y: 0, width: 800, height: 400))
         // The device turns, or the keyboard comes up.
         view.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
         view.layoutIfNeeded()
-        #expect(pointing.frame == CGRect(x: 0, y: 50, width: 400, height: 200))
+        #expect(pointing.pointer?.viewport.frame == CGRect(x: 0, y: 50, width: 400, height: 200))
         #expect(sent.inputs.isEmpty)
         #expect(view.isMultipleTouchEnabled)
     }
@@ -140,20 +140,24 @@ struct DesktopTouchSurfaceTests {
     // MARK: The desktop screen
 
     /// Studio Mac's desktop open on the screen, in a window 800 by 400
-    /// points, and the session it sends to. The sample picture is 16:9, so
+    /// points unless told otherwise, and the session it sends to. The sample picture is 16:9, so
     /// it is 711 points wide in the middle of the window.
-    private func desktop(pointerMode: PointerMode = .trackpad, orientation: StandInOrientation = StandInOrientation())
+    private func desktop(pointerMode: PointerMode = .trackpad, pictures: StandInPictures? = nil,
+                         orientation: StandInOrientation = StandInOrientation(),
+                         size: CGSize = CGSize(width: 800, height: 400))
         async throws -> (UIWindow, Harness, DesktopChrome, FakeDesktopSession) {
         let harness = Harness(nearby: .found([SampleMacs.studio]), pairs: [SampleMacs.pairedStudio],
                               pointerMode: pointerMode)
+        harness.connections.desktopPictures = pictures
         harness.model.becameActive()
         harness.model.connect(to: SampleMacs.studio.id)
         await harness.model.connectTask?.value
         let session = try #require(harness.connections.session)
         let chrome = DesktopChrome(sleep: { _ in try await suspendUntilCancelled() })
-        let (window, _) = try window(showing: DesktopView(model: harness.model, chrome: chrome,
-                                                          orientation: orientation),
-                                     size: CGSize(width: 800, height: 400))
+        // Nothing slides or fades, so that what shows is what is meant to.
+        let screen = DesktopView(model: harness.model, chrome: chrome, orientation: orientation)
+            .transaction { $0.disablesAnimations = true }
+        let (window, _) = try window(showing: screen, size: size)
         return (window, harness, chrome, session)
     }
 
@@ -181,7 +185,7 @@ struct DesktopTouchSurfaceTests {
     /// The view that takes the desktop's touches, once the screen has it
     /// and it knows its size.
     private func touchSurface(in window: UIWindow) async throws -> TouchSurfaceView {
-        try await until { window.touchSurface?.pointing?.frame != nil }
+        try await until { window.touchSurface?.pointing?.pointer?.viewport.frame != nil }
         return try #require(window.touchSurface)
     }
 
@@ -211,13 +215,13 @@ struct DesktopTouchSurfaceTests {
         defer { window.isHidden = true }
         let surface = try await touchSurface(in: window)
         harness.model.switchDesktopPointerMode(to: .touch)
-        try await until { surface.mode == .touch }
+        try await until { surface.pointing?.pointer?.mode == .touch }
         // The middle of the window is the middle of the picture.
         let finger = StandInTouch(at: point(400, 200), time: 3)
         surface.touchesBegan([finger], with: nil)
         surface.touchesEnded([finger.moved(to: point(400, 200), time: 3.1)], with: nil)
         // A quarter of the way down the picture, and its left edge.
-        let frame = try #require(surface.pointing?.frame)
+        let frame = try #require(surface.pointing?.pointer?.viewport.frame)
         let corner = StandInTouch(at: point(frame.minX, 100), time: 4)
         surface.touchesBegan([corner], with: nil)
         surface.touchesEnded([corner.moved(to: point(frame.minX, 100), time: 4.1)], with: nil)
@@ -227,6 +231,108 @@ struct DesktopTouchSurfaceTests {
         surface.touchesBegan([beside], with: nil)
         surface.touchesEnded([beside.moved(to: point(frame.minX - 20, 100), time: 5.1)], with: nil)
         #expect(session.pointerInputs.count == 6)
+    }
+
+    /// The spaces a desktop shows in: iPhone in landscape, iPad both ways,
+    /// and iPad windows that are narrow and short. Half their real size,
+    /// so that each fits on the screen of the iPhone these run on.
+    nonisolated static let spaces = [CGSize(width: 400, height: 184), CGSize(width: 400, height: 276),
+                                     CGSize(width: 276, height: 400), CGSize(width: 160, height: 417),
+                                     CGSize(width: 400, height: 150)]
+
+    /// Checks that the window shows the quartered picture just where the
+    /// touches have it: at each point of a grid, the colour of the quarter
+    /// that a tap there would click, and black where it would click
+    /// nothing.
+    private func expectDrawn(_ window: UIWindow, as viewport: DesktopViewport,
+                             sourceLocation: SourceLocation = #_sourceLocation) {
+        let shot = Screenshot(of: window)
+        // What brings the toolbar back lies over the picture there.
+        let grabber = CGRect(x: window.bounds.midX - 44, y: 0, width: 88, height: 50)
+        var seen: Set<Shade> = []
+        for column in 1..<12 {
+            for row in 1..<12 {
+                let at = CGPoint(x: window.bounds.width * CGFloat(column) / 12,
+                                 y: window.bounds.height * CGFloat(row) / 12)
+                guard !grabber.contains(at) else { continue }
+                // Colours run into each other for a point or two where they
+                // meet, so points near an edge tell nothing.
+                let around = [(-3, -3), (3, -3), (-3, 3), (3, 3)].map { dx, dy in
+                    Self.shade(of: viewport.place(at: CGPoint(x: at.x + CGFloat(dx), y: at.y + CGFloat(dy))))
+                }
+                guard Set(around).count == 1 else { continue }
+                seen.insert(around[0])
+                #expect(shot.shade(at: at).isNear(around[0]), "at \(at): \(shot.shade(at: at)), not \(around[0])",
+                        sourceLocation: sourceLocation)
+            }
+        }
+        #expect(seen.count >= 2, "the grid saw too little of the picture", sourceLocation: sourceLocation)
+    }
+
+    /// Whether the view that draws the pictures is `width` points wide on
+    /// the screen. SwiftUI lays a view out in whole pixels, so it may be
+    /// one of them out, enlarged as the picture is.
+    private func isDrawn(in window: UIWindow, _ width: CGFloat) -> Bool {
+        guard let host = window.pictureHost else { return false }
+        return abs(host.convert(host.bounds, to: window).width - width) < 1
+    }
+
+    /// The quartered picture's colour at `place`, or black where there is
+    /// no picture.
+    private static func shade(of place: PicturePlace?) -> Shade {
+        guard let place else { return .black }
+        return Shade.quarters[(place.y < 0.5 ? 0 : 2) + (place.x < 0.5 ? 0 : 1)]
+    }
+
+    /// What a pinch shows and what a tap then clicks must agree, on every
+    /// shape of screen.
+    @Test(arguments: spaces)
+    func aPinchInTouchModeEnlargesWhatIsUnderTheFingers(_ size: CGSize) async throws {
+        let pictures = StandInPictures()
+        pictures.send(try madeUpPicture(width: 320, height: 180))
+        let (window, harness, chrome, session) = try await desktop(pointerMode: .touch, pictures: pictures, size: size)
+        defer { window.isHidden = true }
+        let surface = try await touchSurface(in: window)
+        let pointing = try #require(surface.pointing)
+        // The toolbar and the hint would cover the picture.
+        chrome.close()
+        let centre = point(size.width / 2, size.height / 2)
+        try await until {
+            Screenshot(of: window).shade(at: self.point(centre.x - 20, centre.y - 20)).isNear(.red)
+        }
+        expectDrawn(window, as: try #require(pointing.pointer).viewport)
+
+        // Two fingers part up and to the left of the middle.
+        let left = StandInTouch(at: point(centre.x - 60, centre.y - 10), time: 1)
+        let right = StandInTouch(at: point(centre.x, centre.y - 10), time: 1)
+        surface.touchesBegan([left, right], with: nil)
+        surface.touchesMoved([left.moved(to: point(centre.x - 70, centre.y - 10), time: 1.1),
+                              right.moved(to: point(centre.x + 10, centre.y - 10), time: 1.1)], with: nil)
+        surface.touchesMoved([left.moved(to: point(centre.x - 100, centre.y - 10), time: 1.2),
+                              right.moved(to: point(centre.x + 40, centre.y - 10), time: 1.2)], with: nil)
+        surface.touchesEnded([left, right], with: nil)
+        let pinched = try #require(pointing.pointer).viewport
+        #expect(abs(pinched.zoom - 1.75) < 1e-6)
+        #expect(session.pointerInputs.isEmpty)
+        try await until { self.isDrawn(in: window, size.width * 1.75) }
+        expectDrawn(window, as: pinched)
+        // The touches are still taken over the whole screen, and only there.
+        #expect(surface.convert(surface.bounds, to: window) == window.bounds)
+
+        // The device turns, or the window is made another size.
+        window.frame = CGRect(x: 0, y: 0, width: size.height, height: size.width)
+        try await until { pointing.pointer?.viewport.space == window.bounds.size }
+        try await until { self.isDrawn(in: window, size.height * 1.75) }
+        expectDrawn(window, as: try #require(pointing.pointer).viewport)
+
+        // Trackpad mode can't pinch back, so it shows the whole desktop.
+        harness.model.switchDesktopPointerMode(to: .trackpad)
+        try await until { pointing.pointer?.mode == .trackpad }
+        try await until { self.isDrawn(in: window, size.height) }
+        let whole = try #require(pointing.pointer).viewport
+        #expect(whole.showsAll)
+        expectDrawn(window, as: whole)
+        #expect(session.pointerInputs.isEmpty)
     }
 
     @Test func aSheetOverTheDesktopReleasesWhatIsHeld() async throws {

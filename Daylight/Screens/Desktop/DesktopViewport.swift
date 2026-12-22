@@ -1,5 +1,15 @@
 import CoreGraphics
 
+/// How a view that draws the picture whole is enlarged about its middle and
+/// then moved, so that the picture is where a pinch has it.
+struct DesktopMagnification: Equatable, Sendable {
+    /// The picture as it is drawn: whole.
+    static let none = DesktopMagnification(scale: 1, offset: .zero)
+
+    let scale: CGFloat
+    let offset: CGSize
+}
+
 /// Where the Mac's picture is in the space that shows it, whole or pinched
 /// larger (section 4.4).
 ///
@@ -7,25 +17,22 @@ import CoreGraphics
 /// larger, up to four times, and then only part of it shows. It never
 /// leaves a gap beside it that it could cover.
 struct DesktopViewport: Equatable, Sendable {
-    /// The most a pinch enlarges the picture, unless told otherwise.
-    static let usualMostZoom: CGFloat = 4
+    /// The most a pinch enlarges the picture.
+    static let mostZoom: CGFloat = 4
 
     /// The size of the Mac's picture. Only its shape matters here.
     let picture: CGSize
     /// The size of the space, in points.
     private(set) var space: CGSize
-    /// The most a pinch enlarges the picture: 1 if it never does.
-    let mostZoom: CGFloat
     /// How many times larger the picture is than when it is whole: from 1
     /// to `mostZoom`.
     private(set) var zoom: CGFloat = 1
     /// The place in the picture that is at the middle of the space.
     private(set) var middle = PicturePlace(x: 0.5, y: 0.5)
 
-    init(picture: CGSize, in space: CGSize, mostZoom: CGFloat = usualMostZoom) {
+    init(picture: CGSize, in space: CGSize) {
         self.picture = picture
         self.space = space
-        self.mostZoom = mostZoom.isFinite ? max(mostZoom, 1) : 1
     }
 
     /// The size the picture has when it is whole, or nil if the picture or
@@ -46,6 +53,14 @@ struct DesktopViewport: Equatable, Sendable {
 
     /// Whether the whole desktop shows.
     var showsAll: Bool { zoom == 1 }
+
+    /// What puts a picture drawn whole in this space at `frame`.
+    var magnification: DesktopMagnification {
+        guard let whole, !showsAll else { return .none }
+        return DesktopMagnification(scale: zoom,
+                                    offset: CGSize(width: (0.5 - middle.x) * whole.width * zoom,
+                                                   height: (0.5 - middle.y) * whole.height * zoom))
+    }
 
     /// The place in the picture under `point`, or nil where the space shows
     /// black. The picture's edges are in the picture.
@@ -74,6 +89,12 @@ struct DesktopViewport: Equatable, Sendable {
                      y: min(max((point.y - frame.minY) / frame.height, 0), 1))
     }
 
+    /// Shows the whole desktop again.
+    mutating func showAll() {
+        zoom = 1
+        settle()
+    }
+
     /// The space has another size, as when the device turns, the window is
     /// resized or the keyboard comes up. What was in the middle stays
     /// there, as far as the picture's edges allow.
@@ -91,7 +112,7 @@ struct DesktopViewport: Equatable, Sendable {
               let before = frame else { return }
         // What is under the anchor, which may be past the picture's edge.
         let held = CGPoint(x: (anchor.x - before.minX) / before.width, y: (anchor.y - before.minY) / before.height)
-        zoom = min(max(zoom * scale, 1), mostZoom)
+        zoom = min(max(zoom * scale, 1), Self.mostZoom)
         guard let size = frame?.size else { return }
         let target = CGPoint(x: anchor.x + shift.dx, y: anchor.y + shift.dy)
         middle = PicturePlace(x: held.x - (target.x - space.width / 2) / size.width,

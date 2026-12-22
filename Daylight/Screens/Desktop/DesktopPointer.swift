@@ -98,6 +98,11 @@ struct DesktopPointer: Sendable {
     mutating func switchMode(to mode: PointerMode) -> [PointerInput] {
         guard mode != self.mode else { return [] }
         self.mode = mode
+        // For as long as a pinch does nothing in Trackpad mode (`pinch`), a
+        // view left pinched there could not be pinched back, nor follow
+        // the pointer out of sight, so the whole desktop shows again. This
+        // goes once Trackpad mode can zoom.
+        if mode == .trackpad { viewport.showAll() }
         return letGo()
     }
 

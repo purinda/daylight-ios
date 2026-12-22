@@ -26,3 +26,15 @@ struct DesktopBackdrop: View {
         }
     }
 }
+
+extension DesktopBackdrop {
+    /// The backdrop as a pinch has it: its picture enlarged and moved, and
+    /// cut off at the edges of the space it had. The picture is laid out as
+    /// it is when whole, so a pinch only changes how the layer that draws it
+    /// is put on screen.
+    func magnified(_ magnification: DesktopMagnification) -> some View {
+        scaleEffect(magnification.scale)
+            .offset(magnification.offset)
+            .clipped()
+    }
+}

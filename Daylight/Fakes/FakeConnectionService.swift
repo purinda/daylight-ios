@@ -21,6 +21,9 @@ final class FakeConnectionService: ConnectionService {
     /// What sessions report when sharing starts: by default, clipboard
     /// and files both ways.
     var sharing: [SharingUpdate] = [.permissions(.all)]
+    /// The pictures of the desktops it opens. None by default, and a
+    /// desktop then shows its artwork.
+    var desktopPictures: (any DesktopPictures)?
     private(set) var routes: [ConnectionRoute] = []
     /// The picture asked for by each connection, in order.
     private(set) var pictures: [PictureSettings] = []
@@ -47,7 +50,7 @@ final class FakeConnectionService: ConnectionService {
         case .wait:
             try await suspendUntilCancelled()
         }
-        let session = FakeDesktopSession(picture: picture, sharing: sharing, ended: ended)
+        let session = FakeDesktopSession(picture: picture, pictures: desktopPictures, sharing: sharing, ended: ended)
         self.session = session
         return session
     }
@@ -64,8 +67,8 @@ final class FakeDesktopSession: DesktopSession {
     private(set) var isOpen = true
     /// The size of the picture that was asked for, in pixels.
     let pictureSize: CGSize
-    /// None: the desktop shows its artwork.
-    let pictures: (any DesktopPictures)? = nil
+    /// The desktop's pictures, or nil for its artwork.
+    let pictures: (any DesktopPictures)?
     /// Whether the Mac takes this device's pointer and keys.
     var takesInput = true
     /// What the keyboard sent, in order.
@@ -83,8 +86,9 @@ final class FakeDesktopSession: DesktopSession {
     /// Each transfer as last reported, to report it cancelled.
     private var transfers: [FileTransfer.ID: FileTransfer] = [:]
 
-    init(picture: PictureSettings = PictureSettings(), sharing: [SharingUpdate] = [.permissions(.all)],
-         ended: @escaping @MainActor (SessionEnd) -> Void) {
+    init(picture: PictureSettings = PictureSettings(), pictures: (any DesktopPictures)? = nil,
+         sharing: [SharingUpdate] = [.permissions(.all)], ended: @escaping @MainActor (SessionEnd) -> Void) {
+        self.pictures = pictures
         pictureSize = CGSize(width: picture.resolution.width, height: picture.resolution.height)
         sharingStart = sharing
         self.ended = ended

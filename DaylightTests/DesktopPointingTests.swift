@@ -56,12 +56,12 @@ struct DesktopPointingTests {
     @Test(arguments: PointerMode.allCases)
     func showingADesktopSendsNothing(_ mode: PointerMode) {
         let pointing = makePointing()
-        #expect(pointing.frame == nil)
+        #expect(pointing.pointer?.viewport.frame == nil)
         pointing.show(picture: picture, in: space, mode: mode)
-        #expect(pointing.frame == CGRect(x: 0, y: 0, width: 800, height: 400))
+        #expect(pointing.pointer?.viewport.frame == CGRect(x: 0, y: 0, width: 800, height: 400))
         // The device turns, and the mode changes.
         pointing.show(picture: picture, in: CGSize(width: 400, height: 800), mode: mode)
-        #expect(pointing.frame == CGRect(x: 0, y: 300, width: 400, height: 200))
+        #expect(pointing.pointer?.viewport.frame == CGRect(x: 0, y: 300, width: 400, height: 200))
         pointing.show(picture: picture, in: space, mode: mode == .trackpad ? .touch : .trackpad)
         pointing.letGo()
         #expect(sent.inputs.isEmpty)
@@ -200,7 +200,7 @@ struct DesktopPointingTests {
         let pointing = try await dragging()
         pointing.close()
         #expect(sent.inputs == [.button(.primary, pressed: false)])
-        #expect(pointing.frame == nil)
+        #expect(pointing.pointer?.viewport.frame == nil)
         #expect(pointing.pointer == nil)
         #expect(pointing.timer == nil)
         // Touches with no desktop do nothing.
@@ -222,19 +222,74 @@ struct DesktopPointingTests {
         let pointing = try await dragging()
         pointing.show(picture: CGSize(width: 1920, height: 1080), in: CGSize(width: 800, height: 600), mode: .touch)
         #expect(sent.inputs == [.button(.primary, pressed: false)])
-        #expect(pointing.frame == CGRect(x: 0, y: 75, width: 800, height: 450))
+        #expect(pointing.pointer?.viewport.frame == CGRect(x: 0, y: 75, width: 800, height: 450))
         #expect(pointing.pointer?.placement == .unknown)
     }
 
-    /// The screen can't yet draw a pinched picture.
-    @Test func aPinchLeavesThePictureWhole() {
+    /// Two fingers that part about (300, 200) until the picture is twice as
+    /// large.
+    private func pinch(_ pointing: DesktopPointing) {
+        pointing.touchesBegan([(1, point(250, 200)), (2, point(350, 200))], time: 0)
+        pointing.touchesMoved([1: point(240, 200), 2: point(360, 200)], time: 0.1)
+        pointing.touchesMoved([1: point(180, 200), 2: point(420, 200)], time: 0.2)
+        pointing.touchesEnded([1, 2], time: 0.3)
+    }
+
+    @Test func aPinchInTouchModeMagnifiesThePictureAndSendsNothing() {
         let pointing = makePointing()
         pointing.show(picture: picture, in: space, mode: .touch)
-        pointing.touchesBegan([(1, point(300, 200)), (2, point(400, 200))], time: 0)
-        pointing.touchesMoved([1: point(280, 200), 2: point(420, 200)], time: 0.1)
-        pointing.touchesMoved([1: point(100, 200), 2: point(700, 200)], time: 0.2)
-        pointing.touchesEnded([1, 2], time: 0.3)
-        #expect(pointing.frame == CGRect(x: 0, y: 0, width: 800, height: 400))
+        #expect(pointing.magnification == .none)
+        pinch(pointing)
+        // What was under the fingers, 100 points left of the middle, stays
+        // there while everything else grows away from it.
+        #expect(pointing.magnification == DesktopMagnification(scale: 2, offset: CGSize(width: 100, height: 0)))
+        #expect(pointing.pointer?.viewport.frame == CGRect(x: -300, y: -200, width: 1600, height: 800))
         #expect(sent.inputs.isEmpty)
+        // A tap clicks what now shows under it.
+        pointing.touchesBegan([(3, point(500, 200))], time: 2)
+        pointing.touchesEnded([3], time: 2.1)
+        #expect(sent.inputs == [Self.middle] + Self.click)
+
+        // Pinched back, the desktop is whole.
+        pointing.touchesBegan([(4, point(200, 200)), (5, point(600, 200))], time: 3)
+        pointing.touchesMoved([4: point(220, 200), 5: point(580, 200)], time: 3.1)
+        pointing.touchesMoved([4: point(380, 200), 5: point(420, 200)], time: 3.2)
+        pointing.touchesEnded([4, 5], time: 3.3)
+        #expect(pointing.magnification == .none)
+    }
+
+    @Test func aPinchInTrackpadModeLeavesThePictureWhole() {
+        let pointing = makePointing()
+        pointing.show(picture: picture, in: space, mode: .trackpad)
+        pinch(pointing)
+        #expect(pointing.magnification == .none)
+        #expect(sent.inputs.isEmpty)
+    }
+
+    @Test func thePictureIsWholeAgainInTrackpadModeAndOnceTheDesktopCloses() {
+        let pointing = makePointing()
+        pointing.show(picture: picture, in: space, mode: .touch)
+        pinch(pointing)
+        #expect(pointing.magnification.scale == 2)
+        pointing.show(picture: picture, in: space, mode: .trackpad)
+        #expect(pointing.magnification == .none)
+
+        pointing.show(picture: picture, in: space, mode: .touch)
+        #expect(pointing.magnification == .none)
+        pinch(pointing)
+        // A sheet over the desktop leaves the view as it is.
+        pointing.letGo()
+        #expect(pointing.magnification.scale == 2)
+        pointing.close()
+        #expect(pointing.magnification == .none)
+    }
+
+    @Test func aPinchedPictureKeepsItsZoomWhenTheSpaceChanges() {
+        let pointing = makePointing()
+        pointing.show(picture: picture, in: space, mode: .touch)
+        pinch(pointing)
+        pointing.show(picture: picture, in: CGSize(width: 400, height: 800), mode: .touch)
+        #expect(pointing.magnification.scale == 2)
+        #expect(pointing.pointer?.viewport.magnification == pointing.magnification)
     }
 }

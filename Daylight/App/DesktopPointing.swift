@@ -8,9 +8,9 @@ import Observation
 @MainActor
 @Observable
 final class DesktopPointing {
-    /// The picture's frame in the space that shows the desktop, or nil
-    /// until both have a size.
-    private(set) var frame: CGRect?
+    /// How the screen enlarges and moves the desktop's picture, for where a
+    /// pinch has it.
+    private(set) var magnification = DesktopMagnification.none
 
     /// Sends the Mac what the pointer does.
     @ObservationIgnored var send: (PointerInput) -> Void = { _ in }
@@ -37,10 +37,7 @@ final class DesktopPointing {
         guard let pointer, pointer.viewport.picture == picture else {
             // Another desktop, or the first.
             letGo()
-            // The screen can't yet draw a pinched picture, so none is
-            // pinched.
-            let viewport = DesktopViewport(picture: picture, in: space, mostZoom: 1)
-            self.pointer = DesktopPointer(mode: mode, viewport: viewport)
+            self.pointer = DesktopPointer(mode: mode, viewport: DesktopViewport(picture: picture, in: space))
             settle()
             return
         }
@@ -95,8 +92,8 @@ final class DesktopPointing {
     /// Shows where the picture now is, and waits until the pointer next
     /// has to be told the time.
     private func settle() {
-        let frame = pointer?.viewport.frame
-        if frame != self.frame { self.frame = frame }
+        let magnification = pointer?.viewport.magnification ?? .none
+        if magnification != self.magnification { self.magnification = magnification }
 
         timer?.cancel()
         timer = nil
