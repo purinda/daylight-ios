@@ -251,6 +251,11 @@ struct SettingsScreen: View {
     SettingsScreen(model: Scenario.deleteAccount.makeModel(), navigation: Scenario.deleteAccount.makeNavigation())
 }
 
+#Preview("Delete account, confirmed with a different Apple Account") {
+    SettingsScreen(model: Scenario.deleteWithDifferentAccount.makeModel(),
+                   navigation: Scenario.deleteWithDifferentAccount.makeNavigation())
+}
+
 #Preview("Studio Mac settings") {
     SettingsScreen(model: Scenario.macDetail.makeModel(), navigation: Scenario.macDetail.makeNavigation())
 }

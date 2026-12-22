@@ -73,7 +73,7 @@ final class AppModel {
 
     /// Why signing in or deleting the account didn't work, over Settings, or
     /// Macs when Settings isn't open, until answered.
-    var accountAlert: AccountAlert? { accountProblem.map(AccountAlert.init) }
+    var accountAlert: AccountAlert? { accountProblem.map { AccountAlert(problem: $0, device: device) } }
 
     /// That a paired Mac couldn't be forgotten, over its settings until
     /// answered.
@@ -273,7 +273,11 @@ final class AppModel {
         do {
             try await accountService.deleteAccount()
         } catch {
-            if error as? AccountError != .cancelled { accountProblem = .deleteFailed }
+            switch error as? AccountError {
+            case .cancelled: break
+            case .differentAppleAccount: accountProblem = .deleteConfirmedWithDifferentAccount
+            case .failed, nil: accountProblem = .deleteFailed
+            }
             return
         }
         stopWatchingAccount()

@@ -235,6 +235,7 @@ A file in the list says how it is doing:
 | Account list unavailable | (inline, On Your Account) | Can't load Macs on your account. Check your internet connection, then try again. | Try Again |
 | Sign in with Apple didn't work | Couldn't sign in | Check your internet connection, then try again. Macs on this network still work. | OK |
 | Deleting the account didn't work | Couldn't delete your account | Check your internet connection, then try again. | OK |
+| Deleting the account confirmed with a different Apple Account | Couldn't delete your account | You confirmed with a different Apple Account, so nothing was deleted. To delete your Daylight account, confirm with the Apple Account you used to sign in to Daylight on this iPhone. | OK |
 | Forgetting a Mac didn't work | Couldn't forget Studio Mac | Studio Mac is still paired with this iPhone. Try again, or restart this iPhone if it keeps happening. | Try Again, OK |
 | Local Network off, signed out | Local Network Is Off | Daylight needs Local Network access to find and pair with your Macs. Turn on Local Network for Daylight in Settings. | Open Settings |
 | Local Network off, signed in | Local Network Is Off (inline, On This Network) | Turn on Local Network for Daylight in Settings to find and pair with Macs on this Wi-Fi. | Open Settings |
@@ -276,7 +277,9 @@ dimmed.
 Delete Account is required by App Review for apps that create accounts.
 It asks the user to confirm with Sign in with Apple, then deletes the
 account for every device and revokes Daylight's Apple tokens. Pairings
-stay on each device until forgotten there.
+stay on each device until forgotten there. If they confirm with an Apple
+Account other than the one this device is signed in with, nothing is
+deleted, and they stay signed in and can try again.
 
 ### 4.8 When Daylight can't start
 

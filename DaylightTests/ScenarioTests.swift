@@ -139,6 +139,10 @@ struct ScenarioTests {
         let deleteFailed = await ready(.deleteFailed)
         #expect(deleteFailed.account == .signedIn && deleteFailed.accountAlert?.problem == .deleteFailed)
 
+        let different = await ready(.deleteWithDifferentAccount)
+        #expect(different.account == .signedIn)
+        #expect(different.accountAlert?.problem == .deleteConfirmedWithDifferentAccount)
+
         let detail = await ready(.macDetail)
         #expect(detail.pairedMac(SampleMacs.studioID) == .studio)
         #expect(detail.pictureSettings(for: SampleMacs.studioID).summary == "1920 × 1080 · 60 fps · Automatic")
@@ -208,6 +212,7 @@ struct ScenarioTests {
         #expect(Scenario.forgetFailed.makeModel().forgetAlert?.mac.id == studio)
         #expect(Scenario.signInFailed.makeNavigation().showsSettings)
         #expect(Scenario.deleteFailed.makeNavigation().showsSettings)
+        #expect(Scenario.deleteWithDifferentAccount.makeNavigation().showsSettings)
         #expect(!Scenario.paired.makeNavigation().showsSettings)
     }
 }

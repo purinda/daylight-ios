@@ -69,7 +69,29 @@ struct AccountTests {
         await harness.model.deleteAccount()
         #expect(harness.model.account == .signedIn)
         #expect(harness.model.accountProblem == .deleteFailed)
-        #expect(harness.model.accountAlert == AccountAlert(problem: .deleteFailed))
+        #expect(harness.model.accountAlert == AccountAlert(problem: .deleteFailed, device: .iPhone))
+    }
+
+    /// Nothing was deleted, so everything stays, and Delete Account… works
+    /// again at once, even before the alert is answered.
+    @Test func confirmingADeletionWithADifferentAppleAccountKeepsTheAccount() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio, SampleMacs.pairedAir],
+                              signedIn: true, accountMacs: .macs([SampleMacs.onAccount(air)]))
+        harness.model.becameActive()
+        let macs = harness.model.macs
+        harness.account.deleteResult = .failure(.differentAppleAccount)
+        await harness.model.deleteAccount()
+        #expect(harness.model.accountProblem == .deleteConfirmedWithDifferentAccount)
+        #expect(harness.model.account == .signedIn && harness.account.isSignedIn)
+        #expect(harness.account.isWatching)
+        #expect(harness.model.macs == macs)
+        #expect(!harness.model.isDeletingAccount)
+
+        harness.account.deleteResult = .success(())
+        await harness.model.deleteAccount()
+        #expect(harness.account.deleteCount == 2)
+        #expect(harness.model.accountProblem == nil)
+        #expect(harness.model.account == .signedOut)
     }
 
     @Test func signOutDoesNothingWhileTheAccountIsBeingDeleted() async {
@@ -132,7 +154,7 @@ struct AccountTests {
         await harness.model.signIn()
         #expect(harness.model.account == .signedOut)
         #expect(harness.model.accountProblem == .signInFailed)
-        #expect(harness.model.accountAlert == AccountAlert(problem: .signInFailed))
+        #expect(harness.model.accountAlert == AccountAlert(problem: .signInFailed, device: .iPhone))
         harness.model.dismissAccountAlert()
         #expect(harness.model.accountProblem == nil && harness.model.accountAlert == nil)
     }
@@ -182,12 +204,16 @@ struct AccountTests {
     }
 
     @Test func saysWhatDidNotWorkInTheApprovedWords() {
-        let signIn = AccountAlert(problem: .signInFailed)
+        let signIn = AccountAlert(problem: .signInFailed, device: .iPhone)
         #expect(signIn.title == "Couldn’t sign in")
         #expect(signIn.message
             == "Check your internet connection, then try again. Macs on this network still work.")
-        let delete = AccountAlert(problem: .deleteFailed)
+        let delete = AccountAlert(problem: .deleteFailed, device: .iPhone)
         #expect(delete.title == "Couldn’t delete your account")
         #expect(delete.message == "Check your internet connection, then try again.")
+        let different = AccountAlert(problem: .deleteConfirmedWithDifferentAccount, device: .iPhone)
+        #expect(different.title == "Couldn’t delete your account")
+        #expect(different.message == "You confirmed with a different Apple Account, so nothing was deleted. To delete your Daylight account, confirm with the Apple Account you used to sign in to Daylight on this iPhone.")
+        #expect(AccountAlert(problem: .deleteConfirmedWithDifferentAccount, device: .iPad).message.hasSuffix("on this iPad."))
     }
 }

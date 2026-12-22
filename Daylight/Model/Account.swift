@@ -24,6 +24,8 @@ enum AccountMacs: Equatable, Sendable {
 enum AccountProblem: Equatable, Sendable {
     case signInFailed
     case deleteFailed
+    /// Deleting the account was confirmed with a different Apple Account.
+    case deleteConfirmedWithDifferentAccount
 }
 
 /// What the app says when an account action didn't work, from the design's
@@ -31,11 +33,12 @@ enum AccountProblem: Equatable, Sendable {
 /// still there.
 struct AccountAlert: Equatable, Sendable {
     let problem: AccountProblem
+    let device: DeviceKind
 
     var title: String {
         switch problem {
         case .signInFailed: String(localized: "Couldn’t sign in")
-        case .deleteFailed: String(localized: "Couldn’t delete your account")
+        case .deleteFailed, .deleteConfirmedWithDifferentAccount: String(localized: "Couldn’t delete your account")
         }
     }
 
@@ -45,6 +48,8 @@ struct AccountAlert: Equatable, Sendable {
             String(localized: "Check your internet connection, then try again. Macs on this network still work.")
         case .deleteFailed:
             String(localized: "Check your internet connection, then try again.")
+        case .deleteConfirmedWithDifferentAccount:
+            String(localized: "You confirmed with a different Apple Account, so nothing was deleted. To delete your Daylight account, confirm with the Apple Account you used to sign in to Daylight on this \(device.rawValue).")
         }
     }
 }
