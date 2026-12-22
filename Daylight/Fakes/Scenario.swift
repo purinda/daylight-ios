@@ -222,8 +222,7 @@ enum Scenario: String, CaseIterable, Sendable {
         }
         let model = AppModel(device: .current, discovery: discovery, pairing: pairing, account: account,
                              connections: connections, preferences: preferences, clipboard: FakeClipboard(),
-                             networkPaths: FakeNetworkPaths(), screen: FakeScreen(),
-                             timing: Timing(search: setup.search))
+                             networkPaths: FakeNetworkPaths(), timing: Timing(search: setup.search))
         guard self != .demo, self != .firstRun else { return (model, Task {}) }
         model.becameActive()
         // A search that ends at once is part of the state; a long one isn't.
