@@ -215,6 +215,11 @@ final class LoopbackCoordinator {
         faults[route] = Array(repeating: fault, count: 1000)
     }
 
+    /// Answers requests on `route` as the service does again.
+    func stopFailing(_ route: Route) {
+        faults[route] = nil
+    }
+
     /// Ends every session, as deleting the account does.
     func endSessions() {
         sessions = [:]

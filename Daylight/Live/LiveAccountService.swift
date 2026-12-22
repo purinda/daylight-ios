@@ -3,8 +3,8 @@ import Foundation
 import os
 
 /// The account at Daylight's service, as this device uses it: Sign in with
-/// Apple on Apple's sheet, and the session that DaylightAccount keeps in
-/// this device's Keychain.
+/// Apple on Apple's sheet, the session that DaylightAccount keeps in this
+/// device's Keychain, and deleting the account.
 ///
 /// The Keychain is read once, as the app starts. If it refuses then, this
 /// device reads as signed out until the app next starts, and nothing is
@@ -16,6 +16,10 @@ final class LiveAccountService {
     /// The session this device keeps. It may have expired since, or ended
     /// at the service, which the Macs on the account then tell.
     private var session: AccountSession?
+    /// Whether a deletion was sent from this device and nobody knows yet
+    /// what became of it, as far as this service has read or found out. The
+    /// Keychain remembers it with the session.
+    private(set) var hasUnconfirmedDeletion = false
     private static let log = Logger(subsystem: "org.nerdstorm.daylight.ios", category: "account")
 
     /// The account that `account` reaches, confirmed on `sheet`.
@@ -24,6 +28,7 @@ final class LiveAccountService {
         self.sheet = sheet
         do {
             session = try account.session()
+            if let session { hasUnconfirmedDeletion = try account.hasUnconfirmedDeletion(of: session) }
         } catch {
             Self.log.error("Can't read the account session: \(String(describing: error), privacy: .public)")
         }
@@ -37,6 +42,7 @@ final class LiveAccountService {
         let apple = try await confirmWithApple()
         do {
             session = try await account.signIn(with: apple)
+            hasUnconfirmedDeletion = false
         } catch is CancellationError {
             throw AccountError.cancelled
         } catch {
@@ -53,11 +59,69 @@ final class LiveAccountService {
     func signOut() async {
         guard let session else { return }
         self.session = nil
+        hasUnconfirmedDeletion = false
         do {
             try await account.signOut(session)
         } catch {
             Self.log.error("Signed out, but not all the way: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    // MARK: Deleting the account
+
+    func deleteAccount(confirmed: @escaping @MainActor () -> Void) async throws -> AccountDeletion {
+        guard let session else { throw AccountError.notSignedIn }
+        let apple = try await confirmWithApple()
+        confirmed()
+        hasUnconfirmedDeletion = true
+        do {
+            return settle(try await account.deleteAccount(of: session, confirmedBy: apple), about: session)
+        } catch let error as DaylightAccount.AccountError {
+            // Nothing was deleted, so nothing is left to confirm.
+            Self.log.error("Can't delete the account: \(String(describing: error), privacy: .public)")
+            if self.session == session {
+                hasUnconfirmedDeletion = false
+                // DaylightAccount has forgotten a session that has ended.
+                if error == .notSignedIn { self.session = nil }
+            }
+            throw AccountError(refusing: error)
+        } catch {
+            // The checks stopped before they found out. Signing out stops
+            // them, and forgets the deletion with the session.
+            guard self.session == session else { throw AccountError.cancelled }
+            hasUnconfirmedDeletion = (try? account.hasUnconfirmedDeletion(of: session)) ?? true
+            // Nothing was sent if nothing is remembered. Otherwise the task
+            // was cancelled, and the account may be gone all the same.
+            guard hasUnconfirmedDeletion else { throw AccountError.cancelled }
+            return .unconfirmed
+        }
+    }
+
+    func checkDeletion() async -> AccountDeletion? {
+        guard let session, hasUnconfirmedDeletion else { return nil }
+        do {
+            guard let found = try await account.checkDeletion(of: session) else {
+                if self.session == session { hasUnconfirmedDeletion = false }
+                return nil
+            }
+            return settle(found, about: session)
+        } catch {
+            // The Keychain can't be read, or the task was cancelled. Either
+            // way nobody knows yet, unless the person has signed out since.
+            Self.log.error("Can't check the deletion: \(String(describing: error), privacy: .public)")
+            return self.session == session ? .unconfirmed : nil
+        }
+    }
+
+    /// Remembers what a deletion or a check found about `session`, unless
+    /// the person has signed out of it since, and says it as the app does.
+    private func settle(_ found: DaylightAccount.AccountDeletion, about session: AccountSession) -> AccountDeletion {
+        if self.session == session {
+            hasUnconfirmedDeletion = found == .unconfirmed
+            // DaylightAccount has forgotten the session with its account.
+            if found == .deleted { self.session = nil }
+        }
+        return AccountDeletion(found)
     }
 
     /// Shows Apple's sheet with a new nonce from the service, and returns
@@ -73,6 +137,29 @@ final class LiveAccountService {
         } catch {
             Self.log.error("Can't confirm with Apple: \(String(describing: error), privacy: .public)")
             throw .failed
+        }
+    }
+}
+
+private extension AccountError {
+    /// Why nothing was deleted, as the app tells it.
+    init(refusing error: DaylightAccount.AccountError) {
+        self = switch error {
+        case .differentAppleAccount: .differentAppleAccount
+        case .notSignedIn: .notSignedIn
+        default: .failed
+        }
+    }
+}
+
+private extension AccountDeletion {
+    /// What DaylightAccount found, as the app tells it.
+    init(_ found: DaylightAccount.AccountDeletion) {
+        self = switch found {
+        case .deleted: .deleted
+        case .stillThere: .stillThere
+        case .unconfirmed: .unconfirmed
+        case .sessionExpired: .sessionExpired
         }
     }
 }

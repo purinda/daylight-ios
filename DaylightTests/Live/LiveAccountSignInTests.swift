@@ -4,6 +4,9 @@ import Testing
 @testable import Daylight
 @testable import DaylightAccount
 
+// The app's own, which DaylightAccount's have the names of.
+private typealias AccountError = Daylight.AccountError
+
 /// Signing in and out with the live account service, against a stand-in for
 /// Daylight's account service on 127.0.0.1 and a stand-in for Apple's sheet.
 /// The account is made up, and nothing reaches Apple or the internet.
