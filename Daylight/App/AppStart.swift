@@ -162,11 +162,13 @@ extension AppModel {
                   preferences: preferences, clipboard: FakeClipboard(), networkPaths: networkPaths)
     }
 
-    /// The account at the service that `info`, the app's Info.plist, names.
-    /// A build that names none, or names one in a way the app doesn't
-    /// accept, has no account, and contacts nothing.
-    static func accountService(builtInto info: [String: Any]?) -> any AccountService {
-        LiveAccountService(builtInto: info) ?? noAccount()
+    /// The account at the service that `info`, the app's Info.plist, names,
+    /// with its session in the Keychain under `service`. A build that names
+    /// none, or names one in a way the app doesn't accept, has no account,
+    /// and contacts nothing.
+    static func accountService(builtInto info: [String: Any]?,
+                               keptUnder service: String = LiveAccountService.appService) -> any AccountService {
+        LiveAccountService(builtInto: info, keptUnder: service) ?? noAccount()
     }
 
     /// The account of a build that names no service: signing in fails, so no

@@ -182,11 +182,12 @@ extension LiveAccountService {
     static let appService = "org.nerdstorm.daylight.ios.account"
 
     /// The account at the service that `info`, the app's Info.plist, names:
-    /// its session in this device's Keychain, confirmed on Apple's own
-    /// sheet. Nil if the app was built without a service it accepts.
-    convenience init?(builtInto info: [String: Any]?) {
+    /// its session in this device's Keychain under `service`, confirmed on
+    /// Apple's own sheet. Nil if the app was built without a service it
+    /// accepts.
+    convenience init?(builtInto info: [String: Any]?, keptUnder service: String = appService) {
         guard let origin = CoordinatorOrigin(builtInto: info) else { return nil }
-        self.init(account: DeviceAccount(origin: origin, service: Self.appService), sheet: SystemAppleSheet())
+        self.init(account: DeviceAccount(origin: origin, service: service), sheet: SystemAppleSheet())
     }
 }
 

@@ -4,13 +4,15 @@ import Testing
 
 /// Which account the app starts with: the live one at the service its build
 /// names, or none. No test signs in with the live one, so nothing is
-/// contacted, and the address is made up.
+/// contacted, and the address is made up. The live one looks for its session
+/// under a Keychain name of the test's own, never under the app's.
 @MainActor
 struct AccountServiceChoiceTests {
     @Test func aBuildThatNamesAServiceHasTheLiveAccount() {
-        let account = AppModel.accountService(builtInto: ["DaylightAccountOrigin": "https://daylight.example"])
+        let account = AppModel.accountService(builtInto: ["DaylightAccountOrigin": "https://daylight.example"],
+                                              keptUnder: "org.nerdstorm.daylight.ios.tests.\(UUID().uuidString)")
         #expect(account is LiveAccountService)
-        // Nothing is kept for a service nobody signed in to.
+        // Nobody has signed in under that name.
         #expect(!account.isSignedIn && !account.hasUnconfirmedDeletion)
     }
 

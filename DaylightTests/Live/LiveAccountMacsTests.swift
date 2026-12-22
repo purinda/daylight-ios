@@ -144,6 +144,25 @@ struct LiveAccountMacsTests {
         #expect(rig.coordinator.requests(on: .hosts).count == 3 && reports.count == 3)
     }
 
+    @Test func tryAgainWhileAnAnswerIsOnItsWayReportsOnlyTheNewAnswer() async throws {
+        let (rig, service) = try await signedIn()
+        defer { rig.remove() }
+        // The first answer would say that the service is busy, but it's
+        // still on its way when the person asks again.
+        rig.coordinator.fail(.hosts, with: .status(503))
+        rig.coordinator.gate(.hosts).holds = true
+        service.watchMacs(reports.report)
+        await rig.coordinator.gate(.hosts).untilSomeoneWaits()
+        service.retryMacs()
+
+        // Giving up the first request is no answer, and neither is what the
+        // service says to it later.
+        #expect(try await reports.next() == .macs([studioMac]))
+        rig.coordinator.gate(.hosts).letGo()
+        try await rig.pauses.untilAListWaits()
+        #expect(reports.count == 1 && rig.pauses.asked == [.seconds(10)])
+    }
+
     @Test func tryAgainDoesNothingUnlessTheListIsWatched() async throws {
         let (rig, service) = try await signedIn()
         defer { rig.remove() }
