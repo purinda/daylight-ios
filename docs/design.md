@@ -363,7 +363,7 @@ goes to the computer that was chosen, even if another answers meanwhile.
 | `DaylightPairing` | Bonjour search for `_nvstream._tcp`, which also leads to the Mac's local direct connections (C3), the PIN pairing exchange with the Mac host, server certificate pinning. | Written for the kit against the Daylight host's pairing routes. The Mac client pairs through moonlight-common-c, which D3 rules out. |
 | `DaylightAccount` | Native Apple sign-in exchange, session storage, the host directory, signed wake requests, account deletion. | The Mac's `AccountDiscovery` and `DirectWake`. |
 | `DaylightDirect` | Local connections to a paired Mac, asked for on UDP port 47989 (C3), rendezvous through the coordinator when signed in, signed claims, QUIC with pinned TLS 1.3, the control protocol, keep-alive and endings. | The Mac's `DirectRendezvous`, `DirectTransport`, `DirectControl` and `DirectClientSession`. |
-| `DaylightMedia` | Video reassembly and parity repair, VideoToolbox decoding, audio repair, Opus decoding and playback, keyframe requests, adaptive bitrate feedback. | The Mac's direct media receivers, with the parity code written for the kit. |
+| `DaylightMedia` | Video reassembly and parity repair, VideoToolbox decoding, audio repair, Opus decoding and playback, keyframe requests, adaptive bitrate feedback. | The Mac's direct media receivers. Lost packets are rebuilt by nanors, the MIT-licensed library the Mac uses. |
 | `DaylightInput` | Input payloads for pointer, buttons, scroll, keys and text, plus keyboard mapping from iOS key codes. | Written for the kit against the Daylight host's input decoder. |
 | `DaylightSharing` | The clipboard and file protocol on the connection's extra stream. | The Mac's sharing protocol. |
 
