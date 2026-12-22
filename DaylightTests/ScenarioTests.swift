@@ -111,6 +111,10 @@ struct ScenarioTests {
         #expect(error.connection == .idle)
         #expect(error.alert == ConnectionAlert(mac: .studio, reason: .failed(.notFound), device: .current))
 
+        let noAnswer = await ready(.connectNoAnswer)
+        #expect(noAnswer.connection == .idle)
+        #expect(noAnswer.alert == ConnectionAlert(mac: .studio, reason: .failed(.noAnswer), device: .current))
+
         let ended = await ready(.sessionEnded)
         #expect(ended.connection == .ended(.studio))
         #expect(ended.alert == ConnectionAlert(mac: .studio, reason: .ended(.endedByHost), device: .current))

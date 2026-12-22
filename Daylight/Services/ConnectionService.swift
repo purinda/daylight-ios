@@ -10,6 +10,11 @@ enum ConnectionRoute: Equatable, Sendable {
 enum ConnectionFailure: Error, Equatable, Sendable {
     /// Not found on this network.
     case notFound
+    /// Found on this network, but it didn't answer the request to connect. A
+    /// Mac refuses in silence, as when its owner turned off Allow Connections
+    /// for this device, and one whose Daylight is too old doesn't hear the
+    /// request.
+    case noAnswer
     /// Not online on the account.
     case notOnline
     /// Another device is connected.

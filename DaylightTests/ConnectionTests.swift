@@ -70,7 +70,8 @@ struct ConnectionTests {
         #expect(harness.connections.routes.isEmpty)
     }
 
-    @Test(arguments: [ConnectionFailure.notFound, .notOnline, .busy, .blocked, .incompatible, .unsupported, .noPath])
+    @Test(arguments: [ConnectionFailure.notFound, .noAnswer, .notOnline, .busy, .blocked, .incompatible, .unsupported,
+                      .noPath])
     func showsWhyAConnectionFailed(_ failure: ConnectionFailure) async {
         let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio],
                               connectionOutcome: .fail(failure))
@@ -105,6 +106,29 @@ struct ConnectionTests {
         #expect(harness.connections.routes.count == 3)
         harness.model.dismissAlert()
         #expect(harness.model.alert == nil)
+    }
+
+    /// A Mac that doesn't answer stays listed, and trying again asks it
+    /// again. Once it's no longer found, the alert says to check that it's
+    /// hosting instead.
+    @Test func aMacThatDoesNotAnswerIsNotFoundOnceItIsGone() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio],
+                              connectionOutcome: .fail(.noAnswer))
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        await harness.model.connectTask?.value
+        #expect(harness.model.alert?.reason == .failed(.noAnswer))
+        #expect(harness.model.macs.network == .macs([.studio(.online)]))
+
+        harness.model.retryAfterAlert()
+        await harness.model.connectTask?.value
+        #expect(harness.connections.routes.count == 2)
+        #expect(harness.model.alert?.reason == .failed(.noAnswer))
+
+        harness.discovery.report(.found([]))
+        harness.model.retryAfterAlert()
+        #expect(harness.model.alert?.reason == .failed(.notFound))
+        #expect(harness.connections.routes.count == 2)
     }
 
     @Test func cancelStopsConnectingWithoutAnAlert() async {

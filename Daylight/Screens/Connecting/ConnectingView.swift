@@ -48,3 +48,4 @@ struct ConnectingView: View {
 
 #Preview("Connecting") { RootView(model: Scenario.connecting.makeModel(), navigation: Scenario.connecting.makeNavigation()) }
 #Preview("Couldn't connect") { RootView(model: Scenario.connectError.makeModel(), navigation: Scenario.connectError.makeNavigation()) }
+#Preview("No answer") { RootView(model: Scenario.connectNoAnswer.makeModel(), navigation: Scenario.connectNoAnswer.makeNavigation()) }

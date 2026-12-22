@@ -57,6 +57,9 @@ enum Scenario: String, CaseIterable, Sendable {
     case connecting
     /// Couldn't connect (ConnectError).
     case connectError
+    /// Couldn't connect to a Mac that is on this network but didn't answer
+    /// (4f).
+    case connectNoAnswer
     /// The Mac ended the session (Ended).
     case sessionEnded
     /// Settings, signed out (Settings).
@@ -140,8 +143,8 @@ enum Scenario: String, CaseIterable, Sendable {
         case .demo, .firstRun, .looking, .macFound, .paired, .signedIn, .away, .expired, .accountUnavailable,
              .notVerified, .notVerifiedOnline, .notVerifiedNotOnline, .notVerifiedAccountUnavailable, .noMacs,
              .localNetworkOff, .localNetworkOffSignedIn, .pairStart, .pairAgain, .pairAgainOnAccount, .pairPIN,
-             .pairFailed, .pairDone, .enterAddress, .addressNotFound, .connecting, .connectError, .sessionEnded,
-             .signInAgainFailed:
+             .pairFailed, .pairDone, .enterAddress, .addressNotFound, .connecting, .connectError, .connectNoAnswer,
+             .sessionEnded, .signInAgainFailed:
             return AppNavigation()
         case .desktop:
             // The toolbar stays, rather than hiding after a few seconds.
@@ -382,9 +385,14 @@ enum Scenario: String, CaseIterable, Sendable {
                 model.findMac(at: SampleMacs.address)
                 return model.lookupTask
             })
-        case .connecting, .connectError:
+        case .connecting, .connectError, .connectNoAnswer:
+            let outcome: FakeConnectionService.Outcome = switch self {
+            case .connecting: .wait
+            case .connectError: .fail(.notFound)
+            default: .fail(.noAnswer)
+            }
             let waits = self == .connecting
-            return Setup(pairs: Self.bothPaired, connection: waits ? .wait : .fail(.notFound), start: { model, _ in
+            return Setup(pairs: Self.bothPaired, connection: outcome, start: { model, _ in
                 model.connect(to: studio.id)
                 return waits ? nil : model.connectTask
             })

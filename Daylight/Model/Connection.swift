@@ -45,6 +45,8 @@ struct ConnectionAlert: Equatable, Sendable {
         switch reason {
         case .failed(.notFound):
             return String(localized: "Check that \(name) is still hosting and on the same Wi‑Fi as this \(device), then try again.")
+        case .failed(.noAnswer):
+            return String(localized: "\(name) is on this network, but it didn’t answer. On \(name), open Paired Devices and check Allow Connections for this \(device), then make sure Daylight is up to date.")
         case .failed(.notOnline), .ended(.hostStopped):
             return String(localized: "Check that \(name) is hosting and both devices are online on the same account.")
         case .failed(.busy):
@@ -68,7 +70,7 @@ struct ConnectionAlert: Equatable, Sendable {
     /// that may resume, or nothing when the Mac or its owner must act first.
     var retry: Retry? {
         switch reason {
-        case .failed(.notFound), .failed(.notOnline), .failed(.noPath): .tryAgain
+        case .failed(.notFound), .failed(.noAnswer), .failed(.notOnline), .failed(.noPath): .tryAgain
         case .failed: nil
         case .ended(.endedByHost), .ended(.lost), .ended(.background): .reconnect
         case .ended: nil

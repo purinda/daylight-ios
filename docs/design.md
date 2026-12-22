@@ -219,6 +219,7 @@ A file in the list says how it is doing:
 | Reason | Title | Message | Actions |
 |---|---|---|---|
 | Not found on this network | Couldn't connect to Studio Mac | Check that Studio Mac is still hosting and on the same Wi-Fi as this iPhone, then try again. | Try Again, OK |
+| On this network, but no answer | Couldn't connect to Studio Mac | Studio Mac is on this network, but it didn't answer. On Studio Mac, open Paired Devices and check Allow Connections for this iPhone, then make sure Daylight is up to date. | Try Again, OK |
 | Not online (internet) | Couldn't connect to Studio Mac | Check that Studio Mac is hosting and both devices are online on the same account. | Try Again, OK |
 | Busy | Couldn't connect to Studio Mac | Another device is connected. Wait for it to disconnect and try again. | OK |
 | Blocked | Couldn't connect to Studio Mac | On Studio Mac, open Paired Devices and check Allow Connections for this iPhone. | OK |

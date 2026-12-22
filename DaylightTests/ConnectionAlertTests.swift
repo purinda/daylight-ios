@@ -15,6 +15,9 @@ struct ConnectionAlertTests {
         Row(reason: .failed(.notFound), title: "Couldn’t connect to Studio Mac",
             message: "Check that Studio Mac is still hosting and on the same Wi‑Fi as this iPhone, then try again.",
             retry: .tryAgain),
+        Row(reason: .failed(.noAnswer), title: "Couldn’t connect to Studio Mac",
+            message: "Studio Mac is on this network, but it didn’t answer. On Studio Mac, open Paired Devices and check Allow Connections for this iPhone, then make sure Daylight is up to date.",
+            retry: .tryAgain),
         Row(reason: .failed(.notOnline), title: "Couldn’t connect to Studio Mac",
             message: "Check that Studio Mac is hosting and both devices are online on the same account.",
             retry: .tryAgain),
@@ -63,5 +66,7 @@ struct ConnectionAlertTests {
         #expect(blocked.message == "On Studio Mac, open Paired Devices and check Allow Connections for this iPad.")
         let notFound = ConnectionAlert(mac: .studio, reason: .failed(.notFound), device: .iPad)
         #expect(notFound.message == "Check that Studio Mac is still hosting and on the same Wi‑Fi as this iPad, then try again.")
+        let noAnswer = ConnectionAlert(mac: .studio, reason: .failed(.noAnswer), device: .iPad)
+        #expect(noAnswer.message == "Studio Mac is on this network, but it didn’t answer. On Studio Mac, open Paired Devices and check Allow Connections for this iPad, then make sure Daylight is up to date.")
     }
 }
