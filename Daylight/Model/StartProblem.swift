@@ -12,7 +12,8 @@ enum StartProblem: CaseIterable, Equatable, Sendable {
     /// The record isn't one this app writes. Only starting again without it
     /// gets past this.
     case damaged
-    /// There's no record yet, and this device couldn't make its key.
+    /// There's no record yet, and this device couldn't make its key, or
+    /// keep the one it made.
     case cannotMakeKey
 }
 

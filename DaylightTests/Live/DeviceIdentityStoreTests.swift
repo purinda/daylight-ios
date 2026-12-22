@@ -49,11 +49,15 @@ struct DeviceIdentityStoreTests {
         #expect(storage.writes == 0)
     }
 
-    @Test func keepsNoIdentityWhenTheKeychainRefusesTheFirstRecord() {
+    /// A refusal to keep the first record is told apart from one to read a
+    /// record, unless this device only needs unlocking.
+    @Test(arguments: [(errSecInteractionNotAllowed, DeviceIdentityError.notUnlocked),
+                      (errSecNotAvailable, .cannotKeepIdentity(errSecNotAvailable))])
+    func keepsNoIdentityWhenTheKeychainRefusesTheFirstRecord(_ status: OSStatus, _ error: DeviceIdentityError) {
         let storage = StandInRecordStorage()
-        storage.refuse(.create, with: errSecNotAvailable)
-        #expect(throws: DeviceIdentityError.keychain(errSecNotAvailable)) { try DeviceIdentityStore(storage: storage) }
-        #expect(storage.record == nil)
+        storage.refuse(.create, with: status)
+        #expect(throws: error) { try DeviceIdentityStore(storage: storage) }
+        #expect(storage.record == nil && storage.writes == 0)
     }
 
     @Test(arguments: RecordDamage.allCases)
@@ -211,6 +215,17 @@ struct DeviceIdentityStoreTests {
         }
         #expect(store.pairedHosts == [studio])
         #expect(try DeviceIdentityStore(storage: storage).pairedHosts == [studio])
+    }
+
+    /// Only a first record can fail to be kept: one that's there already
+    /// still is.
+    @Test func saysTheKeychainRefusedToChangeARecordItKeeps() throws {
+        let storage = StandInRecordStorage()
+        let store = try DeviceIdentityStore(storage: storage)
+        storage.refuse(.replace, with: errSecNotAvailable)
+        #expect(throws: DeviceIdentityError.keychain(errSecNotAvailable)) {
+            try store.save(pairing(of: store, with: LiveDiscovery.studio))
+        }
     }
 
     @Test func refusesAPairingThatWouldMakeTheRecordTooLargeToReadAgain() throws {

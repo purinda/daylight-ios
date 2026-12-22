@@ -289,7 +289,7 @@ the front, and never changes the record by itself.
 | Not unlocked since a restart | Unlock This iPhone | This iPhone hasn't been unlocked since it restarted, so Daylight can't read its paired Macs yet. Unlock it, then open Daylight again. | Try Again |
 | The Keychain refuses | Couldn't Read Your Paired Macs | Your pairings haven't been changed. Try again, or restart this iPhone if it keeps happening. | Try Again |
 | Damaged record | Your Paired Macs Can't Be Read | This iPhone's record of its paired Macs is damaged. Daylight hasn't changed it. To use Daylight, start again with no paired Macs. You'll need to pair every Mac with this iPhone again. | Start Again… |
-| No key on the first launch | Couldn't Set Up Daylight | This iPhone couldn't make the key it pairs with. Try again, or restart this iPhone if it keeps happening. | Try Again |
+| No key on the first launch, or the Keychain won't keep it | Couldn't Set Up Daylight | This iPhone couldn't make the key it pairs with. Try again, or restart this iPhone if it keeps happening. | Try Again |
 
 Start Again… asks "Start again with no paired Macs?" first: "This
 permanently removes this iPhone's pairings. You'll need to pair every Mac

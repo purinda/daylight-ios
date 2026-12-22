@@ -130,7 +130,7 @@ extension StartProblem {
         switch error as? DeviceIdentityError {
         case .notUnlocked: self = .notUnlocked
         case .invalidRecord: self = .damaged
-        case .cannotMakeIdentity: self = .cannotMakeKey
+        case .cannotMakeIdentity, .cannotKeepIdentity: self = .cannotMakeKey
         case .keychain, nil: self = .refused
         }
     }

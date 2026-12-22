@@ -124,12 +124,29 @@ struct AppStartTests {
         #expect(storage.record == damaged && storage.writes == 0)
     }
 
+    /// A new device has no pairings for the Keychain to have left alone, so
+    /// it isn't told that they haven't been changed.
+    @Test func saysItCouldNotSetUpWhenTheFirstRecordIsNotKept() {
+        let storage = StandInRecordStorage()
+        storage.refuse(.create, with: errSecNotAvailable)
+        let start = device(on: storage)
+        start.start()
+        #expect(start.model == nil && start.problem == .cannotMakeKey)
+
+        // Unless it only needs unlocking.
+        storage.refuse(.create, with: errSecInteractionNotAllowed)
+        start.start()
+        #expect(start.model == nil && start.problem == .notUnlocked)
+        #expect(storage.record == nil)
+    }
+
     /// Each failure to start has its own screen, which needs its own cause.
     @Test func saysWhyItCannotStart() {
         #expect(StartProblem(DeviceIdentityError.notUnlocked) == .notUnlocked)
         #expect(StartProblem(DeviceIdentityError.keychain(errSecNotAvailable)) == .refused)
         #expect(StartProblem(DeviceIdentityError.invalidRecord) == .damaged)
         #expect(StartProblem(DeviceIdentityError.cannotMakeIdentity) == .cannotMakeKey)
+        #expect(StartProblem(DeviceIdentityError.cannotKeepIdentity(errSecNotAvailable)) == .cannotMakeKey)
         #expect(StartProblem(CancellationError()) == .refused)
     }
 

@@ -31,6 +31,10 @@ enum DeviceIdentityError: Error, Equatable {
     case invalidRecord
     /// This device couldn't make a key, or a certificate for it.
     case cannotMakeIdentity
+    /// This device made its first identity, but the Keychain refused to keep
+    /// it, with this status. There was no record before, and there is none
+    /// now.
+    case cannotKeepIdentity(OSStatus)
     /// This device hasn't been unlocked since it restarted, so the Keychain
     /// gives nobody the record yet.
     case notUnlocked
@@ -73,7 +77,8 @@ final class DeviceIdentityStore: PairedHostStore {
 
     /// Reads this device's record, or makes one with a new identity if
     /// there is none. Throws `DeviceIdentityError` if the record can't be
-    /// read or isn't usable, and changes nothing then.
+    /// read or isn't usable, or the first one can't be made or kept, and
+    /// changes nothing then.
     init(storage: any DeviceIdentityStorage, now: Date = Date()) throws {
         self.storage = storage
         let record: Record
@@ -81,7 +86,7 @@ final class DeviceIdentityStore: PairedHostStore {
             record = kept
         } else {
             let made = try Record.made(now: now)
-            if try storage.create(try made.encoded()) {
+            if try made.isKeptFirst(in: storage) {
                 record = made
             } else {
                 // Another start made the record first. Never replace its
@@ -176,6 +181,16 @@ extension DeviceIdentityStore {
             return Record(key: bytes, identity: identity, pairings: [])
         }
 
+        /// Keeps this record, just made, as the first in `storage`. Returns
+        /// false, and changes nothing, if another start's is there already.
+        func isKeptFirst(in storage: any DeviceIdentityStorage) throws -> Bool {
+            do {
+                return try storage.create(try encoded())
+            } catch DeviceIdentityError.keychain(let status) {
+                throw DeviceIdentityError.cannotKeepIdentity(status)
+            }
+        }
+
         /// Reads a record, if it's one this app writes: its key and
         /// certificate belong together, and it keeps each Mac's pairing once,
         /// as its identity made it.
@@ -214,6 +229,11 @@ extension DeviceIdentityStore {
 
     /// The record's stored form. Changing it needs a new version, and a way
     /// to read the old one.
+    ///
+    /// It also needs a screen of its own for a record from a newer version,
+    /// as after going back to an older Daylight. While there is only one
+    /// version, any other counts as damaged, and Start Again would remove
+    /// pairings that a newer Daylight can still read.
     private struct Archive: Codable {
         static let version = 1
 
