@@ -37,6 +37,17 @@ struct AccountSessionKeychainTests {
         try vault().remove(second)
     }
 
+    @Test func remembersAnUnconfirmedDeletionWithTheSession() throws {
+        defer { removeAll() }
+        let sentAt = Date(timeIntervalSince1970: 1_890_000_000)
+        #expect(try !vault().noteDeletion(of: first, sentAt: sentAt))
+        _ = try vault().replace(with: first)
+        #expect(try vault().noteDeletion(of: first, sentAt: sentAt))
+        #expect(try vault().unconfirmedDeletion(of: first) == sentAt && vault().session() == first)
+        #expect(try vault().noteDeletion(of: first, sentAt: nil))
+        #expect(try vault().unconfirmedDeletion(of: first) == nil && vault().session() == first)
+    }
+
     @Test func staysOnThisDevice() throws {
         defer { removeAll() }
         _ = try vault().replace(with: first)
