@@ -1,4 +1,5 @@
 import CoreVideo
+import SwiftUI
 import Testing
 import UIKit
 @testable import Daylight
@@ -100,6 +101,28 @@ struct Screenshot {
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
     }
+}
+
+extension UIView {
+    /// The view that shows a desktop's pictures, if this view or one in it
+    /// is one.
+    var pictureHost: PictureHostView? {
+        if let host = self as? PictureHostView { return host }
+        return subviews.lazy.compactMap(\.pictureHost).first
+    }
+}
+
+/// A window of a test's own at the screen's top left, `size` points, that
+/// shows `root` over all of it, as the desktop screen shows its backdrop.
+@MainActor
+func window(showing root: some View, size: CGSize) throws -> (UIWindow, UIHostingController<AnyView>) {
+    let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(origin: .zero, size: size)
+    let screen = UIHostingController(rootView: AnyView(root.ignoresSafeArea()))
+    window.rootViewController = screen
+    window.isHidden = false
+    return (window, screen)
 }
 
 struct NeverHappened: Error {}

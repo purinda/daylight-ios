@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The Mac's desktop (section 4.4). The artwork stands in for the Mac's
-/// picture until the kit's media arrive. Over it are the toolbar, which
+/// The Mac's desktop (section 4.4): the Mac's picture, or the artwork for a
+/// session with none, as the sample data's. Over it are the toolbar, which
 /// hides a few seconds after its last use, and its sheets; the keyboard,
 /// with its key row, takes the toolbar's place while it is up and the
 /// picture shrinks to the space above it. On iPhone the desktop holds
@@ -19,7 +19,7 @@ struct DesktopView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            MacArtwork()
+            DesktopBackdrop(desktop: model.desktop, isOpen: isOpen, macName: macName)
                 .ignoresSafeArea(.container)
             // A sheet covers the toolbar, which shows again as it goes.
             if chrome.sheet == nil {

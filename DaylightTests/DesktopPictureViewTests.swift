@@ -142,31 +142,24 @@ struct DesktopPictureViewTests {
     }
 
     @Test func tellsVoiceOverWhoseDesktopItIsAndStopsWhenItGoes() async throws {
-        let stage = try Stage(space: CGSize(width: 400, height: 300))
-        defer { stage.close() }
         let pictures = StandInPictures()
         pictures.send(try madeUpPicture(width: 320, height: 180, shade: .red))
-        let screen = UIHostingController(rootView: AnyView(DesktopPictureView(pictures: pictures,
-                                                                              macName: "Studio Mac")))
-        stage.window.rootViewController = screen
+        let (window, screen) = try window(showing: DesktopPictureView(pictures: pictures, macName: "Studio Mac"),
+                                          size: CGSize(width: 400, height: 300))
+        defer { window.isHidden = true }
 
         try await until { pictures.isShowing }
-        let host = try #require(Self.pictureHost(in: screen.view))
+        let host = try #require(screen.view.pictureHost)
         #expect(host.isAccessibilityElement)
         #expect(host.accessibilityLabel == "Desktop of Studio Mac")
         #expect(host.accessibilityTraits.contains(.image))
-        try await until { Screenshot(of: stage.window).shade(at: CGPoint(x: 200, y: 150)).isNear(.red) }
+        try await until { Screenshot(of: window).shade(at: CGPoint(x: 200, y: 150)).isNear(.red) }
 
         // The desktop closes.
         screen.rootView = AnyView(Color.black)
         try await until { !pictures.isShowing }
         #expect(pictures.shows == 1 && pictures.stops == 1)
         #expect(host.subviews.isEmpty)
-    }
-
-    private static func pictureHost(in view: UIView) -> PictureHostView? {
-        if let host = view as? PictureHostView { return host }
-        return view.subviews.lazy.compactMap { pictureHost(in: $0) }.first
     }
 }
 

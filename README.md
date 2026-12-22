@@ -16,12 +16,13 @@ the only thing it connects to.
 
 The design and screens are approved. The app finds and pairs with Macs on
 this network through the kit, and Connect opens a paired Mac's desktop
-over the kit's direct connection, with no account. What the keyboard types
-reaches the Mac. The desktop screen still shows artwork in place of the
-Mac's picture, which the kit already decodes.
+over the kit's direct connection, with no account. The desktop screen
+shows the Mac's picture as it arrives, and what the keyboard types reaches
+the Mac.
 
-Not built yet: connecting to a Mac on the account over the internet, the
-pointer, sound, and sharing. A desktop says that sharing can't be reached.
+Not built yet: connecting to a Mac on the account over the internet,
+touches and the pointer on the desktop, sound, and sharing. A desktop says
+that sharing can't be reached.
 
 In a build that names Daylight's account service (see Building), the app
 also signs in with Apple, lists the Macs on the account and deletes the
