@@ -19,6 +19,9 @@ protocol DeviceIdentityStorage: Sendable {
     /// Replaces the record with `data` in one write. Throws if there is no
     /// record, and never makes one.
     func replace(_ data: Data) throws
+
+    /// Removes the record for good. Throws if it can't, and keeps it then.
+    func remove() throws
 }
 
 /// Why this device's record couldn't be read, made or written.
@@ -28,9 +31,23 @@ enum DeviceIdentityError: Error, Equatable {
     case invalidRecord
     /// This device couldn't make a key, or a certificate for it.
     case cannotMakeIdentity
-    /// The Keychain refused, with this status.
+    /// This device hasn't been unlocked since it restarted, so the Keychain
+    /// gives nobody the record yet.
+    case notUnlocked
+    /// The Keychain refused for another reason, with this status.
     case keychain(OSStatus)
+
+    /// Why the Keychain refused with `status`. The record can be read from
+    /// the first unlock after a restart on, even while this device is
+    /// locked, so the Keychain says it's locked away only before that.
+    static func refused(_ status: OSStatus) -> DeviceIdentityError {
+        status == errSecInteractionNotAllowed ? .notUnlocked : .keychain(status)
+    }
 }
+
+/// Nothing was removed, because there is no damaged record: this device's
+/// record can be read, or there is none. The app can start as usual.
+struct NoDamagedRecord: Error, Equatable {}
 
 /// This device's pairing identity and its pairings with Macs, kept as one
 /// record, so they are always written together: a pairing is only ever
@@ -60,8 +77,8 @@ final class DeviceIdentityStore: PairedHostStore {
     init(storage: any DeviceIdentityStorage, now: Date = Date()) throws {
         self.storage = storage
         let record: Record
-        if let data = try storage.read() {
-            record = try Record(data)
+        if let kept = try Record.kept(in: storage) {
+            record = kept
         } else {
             let made = try Record.made(now: now)
             if try storage.create(try made.encoded()) {
@@ -69,13 +86,31 @@ final class DeviceIdentityStore: PairedHostStore {
             } else {
                 // Another start made the record first. Never replace its
                 // identity.
-                guard let data = try storage.read() else { throw DeviceIdentityError.invalidRecord }
-                record = try Record(data)
+                guard let first = try Record.kept(in: storage) else { throw DeviceIdentityError.invalidRecord }
+                record = first
             }
         }
         identity = record.identity
         key = record.key
         pairedHosts = record.pairings
+    }
+
+    /// Removes the record kept in `storage` for good if it's damaged, once
+    /// the person has chosen to start again without it. The next start then
+    /// makes a new identity, which no Mac knows.
+    ///
+    /// It reads the record again first, and removes it only if that finds it
+    /// damaged too. It throws `NoDamagedRecord` if the record can be read
+    /// now or there is none, and `DeviceIdentityError` if the Keychain
+    /// refuses to read or remove it. Whenever it throws, nothing changed.
+    /// Nothing else removes the record.
+    static func removeDamagedRecord(from storage: any DeviceIdentityStorage) throws {
+        do {
+            _ = try Record.kept(in: storage)
+        } catch DeviceIdentityError.invalidRecord {
+            return try storage.remove()
+        }
+        throw NoDamagedRecord()
     }
 
     func save(_ host: PairedHost) throws {
@@ -123,6 +158,11 @@ extension DeviceIdentityStore {
             self.key = key
             self.identity = identity
             self.pairings = pairings
+        }
+
+        /// The record `storage` keeps, or nil if there is none.
+        static func kept(in storage: any DeviceIdentityStorage) throws -> Record? {
+            try storage.read().map(Record.init)
         }
 
         /// A record with a new identity and no pairings.

@@ -38,12 +38,42 @@ struct DeviceKeychainStorageTests {
         }
     }
 
+    @Test func removesOnlyTheRecordUnderItsService() throws {
+        try withKeychain { storage throws in
+            #expect(throws: DeviceIdentityError.keychain(errSecItemNotFound)) { try storage.remove() }
+            #expect(try storage.create(Data([1])))
+            try withKeychain { other throws in
+                #expect(try other.create(Data([2])))
+                try storage.remove()
+                #expect(try storage.read() == nil)
+                #expect(try other.read() == Data([2]))
+            }
+        }
+    }
+
+    @Test func startsAgainInPlaceOfADamagedRecord() throws {
+        try withKeychain { storage throws in
+            #expect(try storage.create(Data("damaged".utf8)))
+            #expect(throws: DeviceIdentityError.invalidRecord) { try DeviceIdentityStore(storage: storage) }
+            try DeviceIdentityStore.removeDamagedRecord(from: storage)
+            #expect(try storage.read() == nil)
+
+            let store = try DeviceIdentityStore(storage: storage)
+            #expect(store.pairedHosts.isEmpty)
+            #expect(throws: NoDamagedRecord()) { try DeviceIdentityStore.removeDamagedRecord(from: storage) }
+            #expect(try DeviceIdentityStore(storage: storage).identity.certificate == store.identity.certificate)
+        }
+    }
+
     @Test func takesOnlyAMissingRecordForNone() throws {
         #expect(try DeviceKeychainStorage.record(nil, status: errSecItemNotFound) == nil)
         #expect(try DeviceKeychainStorage.record(Data([1]) as CFData, status: errSecSuccess) == Data([1]))
         // What the Keychain says until this device is first unlocked.
-        #expect(throws: DeviceIdentityError.keychain(errSecInteractionNotAllowed)) {
+        #expect(throws: DeviceIdentityError.notUnlocked) {
             try DeviceKeychainStorage.record(nil, status: errSecInteractionNotAllowed)
+        }
+        #expect(throws: DeviceIdentityError.keychain(errSecNotAvailable)) {
+            try DeviceKeychainStorage.record(nil, status: errSecNotAvailable)
         }
         #expect(throws: DeviceIdentityError.invalidRecord) {
             try DeviceKeychainStorage.record(nil, status: errSecSuccess)
@@ -53,8 +83,11 @@ struct DeviceKeychainStorageTests {
     @Test func takesOnlyAnAcceptedRecordForMade() throws {
         #expect(try DeviceKeychainStorage.wasMade(status: errSecSuccess))
         #expect(try !DeviceKeychainStorage.wasMade(status: errSecDuplicateItem))
-        #expect(throws: DeviceIdentityError.keychain(errSecInteractionNotAllowed)) {
+        #expect(throws: DeviceIdentityError.notUnlocked) {
             try DeviceKeychainStorage.wasMade(status: errSecInteractionNotAllowed)
+        }
+        #expect(throws: DeviceIdentityError.keychain(errSecNotAvailable)) {
+            try DeviceKeychainStorage.wasMade(status: errSecNotAvailable)
         }
     }
 

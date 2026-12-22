@@ -35,12 +35,17 @@ struct DeviceIdentityStoreTests {
         #expect(storage.record == elsewhere.record)
     }
 
-    @Test func neverMakesAnIdentityWhereTheRecordCantBeRead() {
+    /// What the Keychain says until this device is first unlocked, and
+    /// another refusal, each with the error it becomes.
+    nonisolated static let refusals: [(OSStatus, DeviceIdentityError)] = [
+        (errSecInteractionNotAllowed, .notUnlocked), (errSecNotAvailable, .keychain(errSecNotAvailable)),
+    ]
+
+    @Test(arguments: refusals)
+    func neverMakesAnIdentityWhereTheRecordCantBeRead(_ status: OSStatus, _ error: DeviceIdentityError) {
         let storage = StandInRecordStorage()
-        storage.refuse(.read, with: errSecInteractionNotAllowed)
-        #expect(throws: DeviceIdentityError.keychain(errSecInteractionNotAllowed)) {
-            try DeviceIdentityStore(storage: storage)
-        }
+        storage.refuse(.read, with: status)
+        #expect(throws: error) { try DeviceIdentityStore(storage: storage) }
         #expect(storage.writes == 0)
     }
 
@@ -61,6 +66,76 @@ struct DeviceIdentityStoreTests {
 
         #expect(throws: DeviceIdentityError.invalidRecord) { try DeviceIdentityStore(storage: storage) }
         #expect(storage.record == damaged)
+    }
+
+    // MARK: Starting again
+
+    @Test(arguments: RecordDamage.allCases)
+    func removesADamagedRecordSoTheNextStartMakesAnIdentity(_ damage: RecordDamage) throws {
+        let storage = StandInRecordStorage()
+        let old = try DeviceIdentityStore(storage: storage)
+        try old.save(pairing(of: old, with: LiveDiscovery.studio))
+        storage.record = try damage.apply(to: try #require(storage.record))
+
+        try DeviceIdentityStore.removeDamagedRecord(from: storage)
+        #expect(storage.record == nil)
+        let new = try DeviceIdentityStore(storage: storage)
+        #expect(new.pairedHosts.isEmpty)
+        #expect(new.identity.certificate != old.identity.certificate)
+    }
+
+    /// The Keychain can also answer with something other than a record's
+    /// bytes, which stops a start in the same way.
+    @Test func removesARecordTheKeychainGivesNoBytesFor() throws {
+        let storage = StandInRecordStorage()
+        storage.record = Data([1])
+        storage.givesNoBytes()
+        #expect(throws: DeviceIdentityError.invalidRecord) { try DeviceIdentityStore(storage: storage) }
+        try DeviceIdentityStore.removeDamagedRecord(from: storage)
+        #expect(storage.record == nil)
+    }
+
+    @Test func neverRemovesARecordThatCanBeRead() throws {
+        let storage = StandInRecordStorage()
+        let store = try DeviceIdentityStore(storage: storage)
+        let studio = pairing(of: store, with: LiveDiscovery.studio)
+        try store.save(studio)
+        let record = storage.record
+        // A start found it damaged, but it reads well now.
+        storage.record = Data("damaged".utf8)
+        #expect(throws: DeviceIdentityError.invalidRecord) { try DeviceIdentityStore(storage: storage) }
+        storage.record = record
+
+        #expect(throws: NoDamagedRecord()) { try DeviceIdentityStore.removeDamagedRecord(from: storage) }
+        #expect(storage.record == record && storage.removals == 0)
+        #expect(try DeviceIdentityStore(storage: storage).pairedHosts == [studio])
+    }
+
+    @Test func removesNothingWhereThereIsNoRecord() {
+        let storage = StandInRecordStorage()
+        #expect(throws: NoDamagedRecord()) { try DeviceIdentityStore.removeDamagedRecord(from: storage) }
+        #expect(storage.removals == 0 && storage.writes == 0)
+    }
+
+    @Test(arguments: refusals)
+    func neverRemovesARecordTheKeychainRefusesToRead(_ status: OSStatus, _ error: DeviceIdentityError) {
+        let storage = StandInRecordStorage()
+        let damaged = Data("damaged".utf8)
+        storage.record = damaged
+        storage.refuse(.read, with: status)
+        #expect(throws: error) { try DeviceIdentityStore.removeDamagedRecord(from: storage) }
+        #expect(storage.record == damaged && storage.removals == 0)
+    }
+
+    @Test func saysWhenADamagedRecordCantBeRemovedAndKeepsIt() {
+        let storage = StandInRecordStorage()
+        let damaged = Data("damaged".utf8)
+        storage.record = damaged
+        storage.refuse(.remove, with: errSecNotAvailable)
+        #expect(throws: DeviceIdentityError.keychain(errSecNotAvailable)) {
+            try DeviceIdentityStore.removeDamagedRecord(from: storage)
+        }
+        #expect(storage.record == damaged && storage.writes == 0)
     }
 
     // MARK: Pairings
@@ -128,10 +203,10 @@ struct DeviceIdentityStoreTests {
         try store.save(studio)
         storage.refuse(.replace, with: errSecInteractionNotAllowed)
 
-        #expect(throws: DeviceIdentityError.keychain(errSecInteractionNotAllowed)) {
+        #expect(throws: DeviceIdentityError.notUnlocked) {
             try store.save(pairing(of: store, with: LiveDiscovery.air))
         }
-        #expect(throws: DeviceIdentityError.keychain(errSecInteractionNotAllowed)) {
+        #expect(throws: DeviceIdentityError.notUnlocked) {
             try store.remove(LiveDiscovery.studio.id)
         }
         #expect(store.pairedHosts == [studio])
@@ -231,13 +306,15 @@ enum RecordDamage: CaseIterable, Sendable, CustomTestStringConvertible {
 final class StandInRecordStorage: DeviceIdentityStorage {
     /// A call the Keychain can refuse.
     enum Call: Sendable {
-        case read, create, replace
+        case read, create, replace, remove
     }
 
     private struct State: Sendable {
         var record: Data?
         var refused: [Call: OSStatus] = [:]
         var writes = 0
+        var removals = 0
+        var givesNoBytes = false
         /// The record another start makes just before this one's first.
         var madeFirst: Data?
     }
@@ -255,6 +332,16 @@ final class StandInRecordStorage: DeviceIdentityStorage {
         state.withLock { $0.writes }
     }
 
+    /// How many times the record was removed.
+    var removals: Int {
+        state.withLock { $0.removals }
+    }
+
+    /// Has the Keychain find the record but give no bytes for it.
+    func givesNoBytes() {
+        state.withLock { $0.givesNoBytes = true }
+    }
+
     /// Has the Keychain refuse `call` from now on, with `status`.
     func refuse(_ call: Call, with status: OSStatus) {
         state.withLock { $0.refused[call] = status }
@@ -267,14 +354,15 @@ final class StandInRecordStorage: DeviceIdentityStorage {
 
     func read() throws -> Data? {
         try state.withLock { state in
-            if let status = state.refused[.read] { throw DeviceIdentityError.keychain(status) }
+            if let status = state.refused[.read] { throw DeviceIdentityError.refused(status) }
+            if state.record != nil, state.givesNoBytes { throw DeviceIdentityError.invalidRecord }
             return state.record
         }
     }
 
     func create(_ data: Data) throws -> Bool {
         try state.withLock { state in
-            if let status = state.refused[.create] { throw DeviceIdentityError.keychain(status) }
+            if let status = state.refused[.create] { throw DeviceIdentityError.refused(status) }
             if let first = state.madeFirst {
                 state.record = first
                 state.madeFirst = nil
@@ -288,10 +376,19 @@ final class StandInRecordStorage: DeviceIdentityStorage {
 
     func replace(_ data: Data) throws {
         try state.withLock { state in
-            if let status = state.refused[.replace] { throw DeviceIdentityError.keychain(status) }
-            guard state.record != nil else { throw DeviceIdentityError.keychain(errSecItemNotFound) }
+            if let status = state.refused[.replace] { throw DeviceIdentityError.refused(status) }
+            guard state.record != nil else { throw DeviceIdentityError.refused(errSecItemNotFound) }
             state.record = data
             state.writes += 1
+        }
+    }
+
+    func remove() throws {
+        try state.withLock { state in
+            if let status = state.refused[.remove] { throw DeviceIdentityError.refused(status) }
+            guard state.record != nil else { throw DeviceIdentityError.refused(errSecItemNotFound) }
+            state.record = nil
+            state.removals += 1
         }
     }
 }

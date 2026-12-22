@@ -32,7 +32,7 @@ struct DeviceKeychainStorage: DeviceIdentityStorage {
     /// none.
     static func record(_ item: CFTypeRef?, status: OSStatus) throws -> Data? {
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess else { throw DeviceIdentityError.keychain(status) }
+        guard status == errSecSuccess else { throw DeviceIdentityError.refused(status) }
         guard let data = item as? Data else { throw DeviceIdentityError.invalidRecord }
         return data
     }
@@ -50,13 +50,18 @@ struct DeviceKeychainStorage: DeviceIdentityStorage {
     /// a record that wasn't kept is never taken for one that was.
     static func wasMade(status: OSStatus) throws -> Bool {
         if status == errSecDuplicateItem { return false }
-        guard status == errSecSuccess else { throw DeviceIdentityError.keychain(status) }
+        guard status == errSecSuccess else { throw DeviceIdentityError.refused(status) }
         return true
     }
 
     func replace(_ data: Data) throws {
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData: data] as CFDictionary)
-        guard status == errSecSuccess else { throw DeviceIdentityError.keychain(status) }
+        guard status == errSecSuccess else { throw DeviceIdentityError.refused(status) }
+    }
+
+    func remove() throws {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess else { throw DeviceIdentityError.refused(status) }
     }
 
     private var query: [CFString: Any] {
