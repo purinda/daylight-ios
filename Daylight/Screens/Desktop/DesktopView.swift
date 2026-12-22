@@ -236,13 +236,15 @@ private struct ToolbarGrabber: View {
 private extension View {
     /// Centres a view across the top, clear of iPad's window controls,
     /// which sit in a top corner of a window that doesn't fill the screen.
+    /// It takes the window's width and no more, even if the view is wider,
+    /// so that what lies behind it keeps the window's size.
     @ViewBuilder
     func clearOfWindowControls() -> some View {
         if #available(iOS 26, *) {
-            frame(maxWidth: .infinity)
+            frame(minWidth: 0, maxWidth: .infinity)
                 .containerCornerOffset(.horizontal, sizeToFit: true)
         } else {
-            frame(maxWidth: .infinity)
+            frame(minWidth: 0, maxWidth: .infinity)
         }
     }
 }

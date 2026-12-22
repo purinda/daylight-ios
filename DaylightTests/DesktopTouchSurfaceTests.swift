@@ -335,6 +335,28 @@ struct DesktopTouchSurfaceTests {
         #expect(session.pointerInputs.isEmpty)
     }
 
+    /// An iPad window may be narrower than the toolbar. The picture still
+    /// fits the window, and doesn't change size as the toolbar comes and
+    /// goes.
+    @Test(arguments: [CGSize(width: 320, height: 417), CGSize(width: 375, height: 400)])
+    func thePictureFitsAWindowNarrowerThanTheToolbar(_ size: CGSize) async throws {
+        let pictures = StandInPictures()
+        pictures.send(try madeUpPicture(width: 320, height: 180))
+        let (window, _, chrome, _) = try await desktop(pictures: pictures, size: size)
+        defer { window.isHidden = true }
+        let surface = try await touchSurface(in: window)
+        window.layoutIfNeeded()
+        #expect(chrome.showsToolbar)
+        #expect(surface.convert(surface.bounds, to: window) == window.bounds)
+        #expect(isDrawn(in: window, size.width))
+
+        chrome.close()
+        try await until { window.pictureHost?.window != nil && !chrome.showsToolbar }
+        window.layoutIfNeeded()
+        #expect(surface.convert(surface.bounds, to: window) == window.bounds)
+        #expect(isDrawn(in: window, size.width))
+    }
+
     @Test func aSheetOverTheDesktopReleasesWhatIsHeld() async throws {
         let (window, _, chrome, session) = try await desktop()
         defer { window.isHidden = true }
