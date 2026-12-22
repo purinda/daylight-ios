@@ -82,6 +82,21 @@ struct ConnectionTests {
         #expect(harness.model.alert == ConnectionAlert(mac: .studio, reason: .failed(failure), device: .iPhone))
     }
 
+    /// Nothing is wrong with the Mac, so no alert names it: Macs says that
+    /// Local Network is off, and how to turn it on.
+    @Test func showsLocalNetworkInsteadOfAnAlertWhenConnectingIsDeniedIt() async {
+        let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio],
+                              connectionOutcome: .localNetworkDenied)
+        harness.model.becameActive()
+        harness.model.connect(to: studio.id)
+        #expect(harness.model.connection == .connecting(.studio))
+        await harness.model.connectTask?.value
+        #expect(harness.model.connection == .idle)
+        #expect(harness.model.alert == nil)
+        #expect(harness.model.macs.network == .localNetworkOff)
+        #expect(harness.model.connectTask == nil)
+    }
+
     @Test func tryAgainConnectsAgainAndOKDismisses() async {
         let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio],
                               connectionOutcome: .fail(.noPath))

@@ -10,6 +10,9 @@ final class FakeConnectionService: ConnectionService {
         /// Connects after a while, for running the app on sample data.
         case connectAfter(Duration)
         case fail(ConnectionFailure)
+        /// iOS denies Local Network access, which isn't a reason one Mac
+        /// can't be connected to.
+        case localNetworkDenied
         /// No answer, until cancelled.
         case wait
     }
@@ -39,6 +42,8 @@ final class FakeConnectionService: ConnectionService {
             try await Task.sleep(for: delay)
         case .fail(let failure):
             throw failure
+        case .localNetworkDenied:
+            throw LocalNetworkDenied()
         case .wait:
             try await suspendUntilCancelled()
         }

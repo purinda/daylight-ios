@@ -836,6 +836,8 @@ final class AppModel {
                 connectTask = nil
             } catch is CancellationError {
                 return
+            } catch is LocalNetworkDenied {
+                self?.localNetworkDenied(connectingTo: mac, attempt: current)
             } catch {
                 self?.connectionFailed(mac, error as? ConnectionFailure ?? .noPath, attempt: current)
             }
@@ -882,6 +884,15 @@ final class AppModel {
         connectTask = nil
         connection = .idle
         alert = ConnectionAlert(mac: mac, reason: .failed(failure), device: device)
+    }
+
+    /// Local Network access was denied while connecting: Connecting closes
+    /// with no alert, and Macs explains it, as it does for pairing.
+    private func localNetworkDenied(connectingTo mac: MacSummary, attempt current: Int) {
+        guard attempt == current, connection == .connecting(mac) else { return }
+        connectTask = nil
+        connection = .idle
+        apply(DiscoveryUpdate.localNetworkDenied)
     }
 
     private func sessionEnded(_ end: SessionEnd, attempt current: Int) {

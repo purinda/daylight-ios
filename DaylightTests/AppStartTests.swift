@@ -106,6 +106,25 @@ struct AppStartTests {
         #expect(device.model.alert == ConnectionAlert(mac: found, reason: .failed(.busy), device: .current))
     }
 
+    /// The kit says that iOS denied Local Network access. Macs explains
+    /// that, in place of an alert about the Mac.
+    @Test func showsLocalNetworkIsOffWhenAConnectionIsDeniedIt() async throws {
+        let storage = StandInRecordStorage()
+        let studio = try pairStudio(on: storage)
+        let device = try ThisDevice(storage)
+        var answering = LiveDiscovery.studio
+        answering.lastIPv4 = "192.168.1.20"
+        await device.checks.answer(at: "studio.local", with: answering)
+        device.model.becameActive()
+        await device.discovery.round?.value
+
+        device.dialer.answer = .fail(.connection(.localNetworkDenied))
+        device.model.connect(to: studio.id)
+        await device.model.connectTask?.value
+        #expect(device.model.connection == .idle && device.model.alert == nil)
+        #expect(device.model.macs.network == .localNetworkOff)
+    }
+
     /// A computer that Bonjour finds claims to be Studio Mac, under a name
     /// of its own, but can't prove it.
     @Test func offersToPairAgainWithAComputerThatCannotProveItIsAPairedMac() async throws {
