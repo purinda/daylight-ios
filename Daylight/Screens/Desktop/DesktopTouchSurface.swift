@@ -1,0 +1,103 @@
+import SwiftUI
+import UIKit
+
+/// What takes the touches on the desktop (section 4.4). It lies over the
+/// Mac's picture, in the same space, shows nothing itself and gives every
+/// finger to `pointing`.
+struct DesktopTouchSurface: UIViewRepresentable {
+    let pointing: DesktopPointing
+    /// The size of the Mac's picture.
+    let picture: CGSize
+    let mode: PointerMode
+
+    func makeUIView(context: Context) -> TouchSurfaceView {
+        TouchSurfaceView()
+    }
+
+    func updateUIView(_ view: TouchSurfaceView, context: Context) {
+        view.pointing = pointing
+        view.picture = picture
+        view.mode = mode
+        view.show()
+    }
+
+    static func dismantleUIView(_ view: TouchSurfaceView, coordinator: ()) {
+        view.pointing?.touchesCancelled()
+        view.pointing = nil
+    }
+}
+
+/// A clear view that tells `pointing` of the fingers on it, where they are
+/// in its own bounds, and of the size of those bounds.
+final class TouchSurfaceView: UIView {
+    var pointing: DesktopPointing?
+    /// The size of the Mac's picture.
+    var picture = CGSize.zero
+    var mode = PointerMode.trackpad
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isMultipleTouchEnabled = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("This view is made in code.")
+    }
+
+    /// Tells `pointing` what the desktop shows and how large its space is.
+    func show() {
+        pointing?.show(picture: picture, in: bounds.size, mode: mode)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        show()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // Fingers that are down when the view goes never lift on it.
+        if window == nil { pointing?.touchesCancelled() }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let fingers = Self.fingers(in: touches)
+        guard let time = fingers.last?.timestamp else { return }
+        pointing?.touchesBegan(fingers.map { (Self.id(of: $0), $0.location(in: self)) }, time: time)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let fingers = Self.fingers(in: touches)
+        guard let time = fingers.last?.timestamp else { return }
+        // Fingers that move at the same moment are told of together.
+        let points = Dictionary(fingers.map { (Self.id(of: $0), $0.location(in: self)) }) { _, latest in latest }
+        pointing?.touchesMoved(points, time: time)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let fingers = Self.fingers(in: touches)
+        guard let time = fingers.last?.timestamp else { return }
+        pointing?.touchesEnded(fingers.map(Self.id), time: time)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard !Self.fingers(in: touches).isEmpty else { return }
+        pointing?.touchesCancelled()
+    }
+
+    /// The fingers among `touches`, the latest last. A pencil counts as a
+    /// finger. A mouse or trackpad joined to the device doesn't: its
+    /// pointer is not a touch.
+    private static func fingers(in touches: Set<UITouch>) -> [UITouch] {
+        touches.filter { $0.type == .direct || $0.type == .pencil }
+            .sorted { $0.timestamp < $1.timestamp }
+    }
+
+    /// A number for a finger that is the same from when it comes down
+    /// until it lifts.
+    private static func id(of touch: UITouch) -> Int {
+        ObjectIdentifier(touch).hashValue
+    }
+}

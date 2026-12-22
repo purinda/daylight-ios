@@ -18,11 +18,13 @@ The design and screens are approved. The app finds and pairs with Macs on
 this network through the kit, and Connect opens a paired Mac's desktop
 over the kit's direct connection, with no account. The desktop screen
 shows the Mac's picture as it arrives, and what the keyboard types reaches
-the Mac.
+the Mac. Touches on the picture drive the Mac's pointer in both pointer
+modes, as Touch Controls describes them, except that a pinch doesn't zoom
+yet.
 
-Not built yet: connecting to a Mac on the account over the internet,
-touches and the pointer on the desktop, sound, and sharing. A desktop says
-that sharing can't be reached.
+Not built yet: connecting to a Mac on the account over the internet, pinch
+to zoom, a mouse, trackpad or keyboard joined to the device, sound, and
+sharing. A desktop says that sharing can't be reached.
 
 In a build that names Daylight's account service (see Building), the app
 also signs in with Apple, lists the Macs on the account and deletes the

@@ -12,6 +12,9 @@ struct DesktopView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    /// The touches on the Mac's picture.
+    @State private var pointing = DesktopPointing()
 
     private var isOpen: Bool {
         if case .connected = model.connection { true } else { false }
@@ -20,6 +23,15 @@ struct DesktopView: View {
     var body: some View {
         ZStack(alignment: .top) {
             DesktopBackdrop(desktop: model.desktop, isOpen: isOpen, macName: macName)
+                // Touches are taken in the picture's own space, so that a
+                // finger is over what it looks to be over.
+                .overlay {
+                    if isOpen, let desktop = model.desktop {
+                        DesktopTouchSurface(pointing: pointing, picture: desktop.pictureSize,
+                                            mode: model.desktopPointerMode)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .ignoresSafeArea(.container)
             // A sheet covers the toolbar, which shows again as it goes.
             if chrome.sheet == nil {
@@ -75,13 +87,26 @@ struct DesktopView: View {
         .onAppear {
             OrientationLock.shared.holdLandscape()
             if isOpen { chrome.opened() } else { chrome.close() }
+            pointing.send = { [model] in model.send($0) }
         }
         .onDisappear {
             chrome.desktopGone()
+            pointing.close()
             OrientationLock.shared.release()
         }
         .onChange(of: isOpen) { _, isOpen in
-            if !isOpen { chrome.close() }
+            if !isOpen {
+                chrome.close()
+                pointing.close()
+            }
+        }
+        // Nothing stays held on the Mac under a sheet, or once the app has
+        // left the front.
+        .onChange(of: chrome.sheet) { _, sheet in
+            if sheet != nil { pointing.letGo() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { pointing.letGo() }
         }
         // A toolbar that hides is hard to find with VoiceOver or Switch
         // Control, so it stays while either runs.
