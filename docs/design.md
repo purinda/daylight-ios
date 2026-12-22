@@ -234,8 +234,12 @@ A file in the list says how it is doing:
 | Session expired | (inline, On Your Account) | Your session has expired. Sign in with Apple to find Macs on your account. | Sign in with Apple |
 | Account list unavailable | (inline, On Your Account) | Can't load Macs on your account. Check your internet connection, then try again. | Try Again |
 | Sign in with Apple didn't work | Couldn't sign in | Check your internet connection, then try again. Macs on this network still work. | OK |
-| Deleting the account didn't work | Couldn't delete your account | Check your internet connection, then try again. | OK |
+| Deleting the account couldn't be sent, or was refused | Couldn't delete your account | Check your internet connection, then try again. | OK |
 | Deleting the account confirmed with a different Apple Account | Couldn't delete your account | You confirmed with a different Apple Account, so nothing was deleted. To delete your Daylight account, confirm with the Apple Account you used to sign in to Daylight on this iPhone. | OK |
+| Deleting the account from a device that is no longer signed in | Couldn't delete your account | This iPhone is no longer signed in. If you already deleted your account on another device, there's nothing more to do. Otherwise, sign in again, then delete it. | OK |
+| The answer to a deletion was lost, and nobody can tell what became of it | Couldn't confirm your account was deleted | The connection was lost before Daylight got an answer, so your account may already be deleted. Daylight will check again the next time it's open and online. | OK |
+| The answer to a deletion was lost, and the account is still there | Couldn't delete your account | The connection was lost before your account could be deleted. To try again, choose Delete Account… in Daylight Settings. | OK |
+| The answer to a deletion was lost, and a later check finds the account gone | Your account was deleted | This iPhone is signed out. Pairings stay, so Macs on the same Wi-Fi still work. | OK |
 | Forgetting a Mac didn't work | Couldn't forget Studio Mac | Studio Mac is still paired with this iPhone. Try again, or restart this iPhone if it keeps happening. | Try Again, OK |
 | Local Network off, signed out | Local Network Is Off | Daylight needs Local Network access to find and pair with your Macs. Turn on Local Network for Daylight in Settings. | Open Settings |
 | Local Network off, signed in | Local Network Is Off (inline, On This Network) | Turn on Local Network for Daylight in Settings to find and pair with Macs on this Wi-Fi. | Open Settings |
@@ -244,6 +248,11 @@ Account problems never block Macs on this network: they keep working
 while the On Your Account section shows the problem. In the same way,
 Macs on the account still connect over the internet while Local Network
 is off.
+
+An alert about the account shows over whichever screen is open, because a
+deletion can end after the person has left Settings. It waits for an alert
+or a desktop sheet that is already up. If there is something newer to tell
+while an account alert is up, that shows once the first is answered.
 
 ### 4.7 Settings and account
 
@@ -271,8 +280,8 @@ The Mac app's Match Mac Display and Custom sizes, and its Sharpening
 setting, are left out on iPhone.
 
 Signing out keeps pairings, so Macs on the same Wi-Fi still work.
-While the account is being deleted, Sign Out and Delete Account are
-dimmed.
+From tapping Delete until the deletion ends, Sign Out and Delete Account
+are dimmed.
 
 Delete Account is required by App Review for apps that create accounts.
 It asks the user to confirm with Sign in with Apple, then deletes the
@@ -280,6 +289,29 @@ account for every device and revokes Daylight's Apple tokens. Pairings
 stay on each device until forgotten there. If they confirm with an Apple
 Account other than the one this device is signed in with, nothing is
 deleted, and they stay signed in and can try again.
+
+Once Apple's sheet has confirmed, Apple Account reads "Deleting…", and the
+line below says "Deleting your account can take over a minute. You can keep
+using Daylight." If the deletion works, this device is signed out with no
+alert, unless the person left Daylight meanwhile.
+
+The answer to a deletion can be lost although the account is gone. The
+session ends with its account, so checking the session tells. `daylight-kit`
+checks it until 75 seconds after the deletion was sent, when any deletion
+has finished or failed. It notes that the deletion is unconfirmed before
+sending it, so closing the app loses nothing. The app decides when to check
+and what to show:
+
+| While a deletion is unconfirmed | What Daylight does |
+|---|---|
+| Settings | Shows "Signed in", with the line "Your account may already be deleted. Daylight will check when this iPhone is online. Signing out keeps your pairings, and Macs on the same Wi-Fi still work." |
+| Daylight becomes active, or its network comes back or changes | Checks, one check at a time. If the network comes back during a check that doesn't find out, it checks once more. |
+| A check finds the account gone, or still there | Shows the alert for it (section 4.6). Gone signs this device out. |
+| A check can't find out | Shows nothing new. |
+| A check finds that the session has passed its own expiry date | Shows that the session has expired, and forgets the deletion, since an expired session can't tell. |
+| The account's list says that the session has ended | Checks, rather than saying that the session has expired. If the check can't find out, the list reads as one that can't be loaded. |
+| Delete Account…, then Delete | Checks before Apple's sheet, with "Deleting…" showing. The sheet opens only if the account is still there. If nobody can tell, the alert says so again. |
+| Sign Out | Signs out and forgets the deletion. A check that is running changes nothing. |
 
 ### 4.8 When Daylight can't start
 
