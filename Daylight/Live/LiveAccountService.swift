@@ -4,28 +4,43 @@ import os
 
 /// The account at Daylight's service, as this device uses it: Sign in with
 /// Apple on Apple's sheet, the session that DaylightAccount keeps in this
-/// device's Keychain, and deleting the account.
+/// device's Keychain, deleting the account, and the Macs on the account.
 ///
 /// The Keychain is read once, as the app starts. If it refuses then, this
 /// device reads as signed out until the app next starts, and nothing is
 /// forgotten.
+///
+/// A session that the service no longer accepts stays in the Keychain, so
+/// that the app still says that it has expired the next time it starts.
+/// Signing in again takes its place, and signing out forgets it.
 @MainActor
-final class LiveAccountService {
+final class LiveAccountService: AccountService {
     private let account: DeviceAccount
     private let sheet: any AppleSheet
+    private let now: @Sendable () -> Date
+    private let pause: @Sendable (Duration) async throws -> Void
     /// The session this device keeps. It may have expired since, or ended
     /// at the service, which the Macs on the account then tell.
-    private var session: AccountSession?
+    private var session: AccountSession? {
+        // The list of Macs is for the session it was asked with.
+        didSet { if session != oldValue { stopWatchingMacs() } }
+    }
+    /// The Macs on the account, while the app watches them.
+    private var macs: AccountMacsList?
     /// Whether a deletion was sent from this device and nobody knows yet
     /// what became of it, as far as this service has read or found out. The
     /// Keychain remembers it with the session.
     private(set) var hasUnconfirmedDeletion = false
     private static let log = Logger(subsystem: "org.nerdstorm.daylight.ios", category: "account")
 
-    /// The account that `account` reaches, confirmed on `sheet`.
-    init(account: DeviceAccount, sheet: any AppleSheet) {
+    /// The account that `account` reaches, confirmed on `sheet`. Tests
+    /// supply the time of day and the pause between two lists of Macs.
+    init(account: DeviceAccount, sheet: any AppleSheet, now: @escaping @Sendable () -> Date = { Date() },
+         pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.account = account
         self.sheet = sheet
+        self.now = now
+        self.pause = pause
         do {
             session = try account.session()
             if let session { hasUnconfirmedDeletion = try account.hasUnconfirmedDeletion(of: session) }
@@ -111,6 +126,26 @@ final class LiveAccountService {
             Self.log.error("Can't check the deletion: \(String(describing: error), privacy: .public)")
             return self.session == session ? .unconfirmed : nil
         }
+    }
+
+    // MARK: The Macs on the account
+
+    func watchMacs(_ update: @escaping @MainActor (AccountMacsUpdate) -> Void) {
+        stopWatchingMacs()
+        // Without a session there is nothing to ask with.
+        guard let session else { return update(.expired) }
+        let macs = AccountMacsList(session: session, now: now, pause: pause, update: update)
+        self.macs = macs
+        macs.ask()
+    }
+
+    func stopWatchingMacs() {
+        macs?.stop()
+        macs = nil
+    }
+
+    func retryMacs() {
+        macs?.ask()
     }
 
     /// Remembers what a deletion or a check found about `session`, unless

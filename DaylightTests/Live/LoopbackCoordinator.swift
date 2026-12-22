@@ -1,8 +1,8 @@
-import DaylightAccount
 import Foundation
 import Network
 import os
 @testable import Daylight
+@testable import DaylightAccount
 
 /// An HTTP server on 127.0.0.1 that answers one request on each connection,
 /// so that a test's requests cross a real connection without leaving this
@@ -218,6 +218,12 @@ final class LoopbackCoordinator {
     /// Answers requests on `route` as the service does again.
     func stopFailing(_ route: Route) {
         faults[route] = nil
+    }
+
+    /// Accepts `session` as one of the account's, though the service didn't
+    /// make it.
+    func accept(_ session: AccountSession) {
+        sessions[session.token.value] = Int64(session.expiresAt.timeIntervalSince1970)
     }
 
     /// Ends every session, as deleting the account does.

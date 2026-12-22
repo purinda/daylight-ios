@@ -24,13 +24,23 @@ final class StandInAppleSheet: AppleSheet {
 }
 
 /// Time that passes only when something waits for it, so that the minute a
-/// deletion's checks may take is no time at all.
+/// deletion's checks may take is no time at all. The time of day is this
+/// device's, moved on as far as a test says.
 final class SkippingClock: Sendable {
     private let passed = OSAllocatedUnfairLock(initialState: Duration.zero)
+    private let ahead = OSAllocatedUnfairLock(initialState: TimeInterval.zero)
+
+    /// The time of day.
+    var now: Date { Date(timeIntervalSinceNow: ahead.withLock { $0 }) }
+
+    /// Moves the time of day on, as if this long had gone by.
+    func moveOn(by interval: TimeInterval) {
+        ahead.withLock { $0 += interval }
+    }
 
     var device: DeviceClock {
-        DeviceClock(now: { Date() }, steady: { [passed] in passed.withLock { $0 } }, pause: { [passed] duration in
-            passed.withLock { $0 += duration }
+        DeviceClock(now: { [self] in now }, steady: { [passed] in passed.withLock { $0 } }, pause: { [passed] wait in
+            passed.withLock { $0 += wait }
             try Task.checkCancellation()
         })
     }
@@ -56,6 +66,69 @@ final class RefusableKeychain: Sendable {
     }
 }
 
+/// The pauses between two lists of the account's Macs, which end when a
+/// test says. A pause ends by itself when its list stops, as a real one
+/// does.
+@MainActor
+final class ListPauses {
+    /// How long each pause was asked to be.
+    private(set) var asked: [Duration] = []
+    private var pause: Promise<Void>?
+    private var arrival: Promise<Void>?
+
+    func pause(_ duration: Duration) async throws {
+        asked.append(duration)
+        let pause = Promise<Void>()
+        self.pause = pause
+        defer { if self.pause === pause { self.pause = nil } }
+        arrival?.fulfil(())
+        arrival = nil
+        try await pause.value
+    }
+
+    /// Returns once a list waits for its next turn.
+    func untilAListWaits() async throws {
+        guard pause == nil else { return }
+        let arrival = Promise<Void>()
+        self.arrival = arrival
+        try await arrival.value
+    }
+
+    /// Ends the pause, as when the ten seconds are over.
+    func end() {
+        pause?.fulfil(())
+        pause = nil
+    }
+}
+
+/// What the account service reported, in order, for a test to wait for.
+@MainActor
+final class Reports<Value: Sendable> {
+    /// How many were reported so far.
+    private(set) var count = 0
+    private var unread: [Value] = []
+    private var reader: Promise<Value>?
+
+    func report(_ value: Value) {
+        count += 1
+        if let reader {
+            self.reader = nil
+            reader.fulfil(value)
+        } else {
+            unread.append(value)
+        }
+    }
+
+    /// The next one reported that no test has read yet. It throws once the
+    /// test's time is up, so one that never comes fails the test.
+    func next() async throws -> Value {
+        if !unread.isEmpty { return unread.removeFirst() }
+        let reader = Promise<Value>()
+        self.reader = reader
+        return try await reader.value
+    }
+}
+
 /// A device with the live account service, a stand-in for Daylight's
 /// account service on 127.0.0.1 and a stand-in for Apple's sheet. The
 /// session is kept in the simulator's Keychain under a service of the
@@ -65,7 +138,8 @@ final class AccountRig {
     let coordinator: LoopbackCoordinator
     let sheet = StandInAppleSheet()
     let keychain = RefusableKeychain()
-    private let clock = SkippingClock()
+    let pauses = ListPauses()
+    let clock = SkippingClock()
     private let service = "org.nerdstorm.daylight.ios.tests.\(UUID().uuidString)"
 
     static func start() async throws -> AccountRig {
@@ -82,12 +156,14 @@ final class AccountRig {
     }
 
     /// The account service as each launch of the app makes it, except that
-    /// no time passes between its requests.
+    /// no time passes between its requests, and the pause between two lists
+    /// of Macs ends when the test says.
     func launch() -> LiveAccountService {
         let origin = coordinator.origin
         let client = AccountSessionClient(origin: origin, protocols: [], retries: Retries(pause: { _ in }))
         let account = DeviceAccount(origin: origin, client: client, vault: vault, clock: clock.device)
-        return LiveAccountService(account: account, sheet: sheet)
+        return LiveAccountService(account: account, sheet: sheet, now: { [clock] in clock.now },
+                                  pause: { [pauses] in try await pauses.pause($0) })
     }
 
     /// Keeps `session` here as if this device had signed in with it, though
