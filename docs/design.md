@@ -176,6 +176,13 @@ can't tell two cases apart, they share one message instead of guessing.
 - A small toolbar holds Keyboard, Pointer mode, Clipboard & Files,
   Touch Controls and Disconnect. It hides after a few seconds, leaving a
   grabber that brings it back.
+- Each toolbar button has its name under its symbol. Where the toolbar
+  doesn't fit that way, as in a narrow iPad window, it shows its symbols
+  alone, on buttons 48 points wide and 48 tall, or 44 wide where those
+  don't fit. The pointer button then shows an arrow for Trackpad and a
+  tapping finger for Touch. VoiceOver reads the same names either way, and
+  at the accessibility text sizes, touching and holding a button shows its
+  name in large type.
 
 ### 4.5 Clipboard and files
 

@@ -157,9 +157,11 @@ struct DesktopView: View {
 }
 
 /// The toolbar over the desktop: Keyboard, Pointer mode, Clipboard & Files,
-/// Touch Controls and Disconnect. Like the system's bars, its labels stop
-/// growing at the largest standard text size, and each shows in the large
-/// content viewer beyond that.
+/// Touch Controls and Disconnect. Each button has its name under its
+/// symbol, unless the toolbar doesn't fit the width it has that way, as in
+/// a narrow iPad window: then it shows its symbols alone. Like the system's
+/// bars, its labels stop growing at the largest standard text size, and
+/// each shows in the large content viewer beyond that.
 struct DesktopToolbar: View {
     let pointerMode: PointerMode
     let startTyping: () -> Void
@@ -168,21 +170,51 @@ struct DesktopToolbar: View {
     let openControls: () -> Void
     let disconnect: () -> Void
 
+    /// What the toolbar's buttons show.
+    enum Form: Hashable {
+        case names
+        /// Symbols alone, each on a button this wide.
+        case symbols(width: CGFloat)
+
+        /// The first that fits is shown.
+        static let widestFirst: [Form] = [.names, .symbols(width: 48), .symbols(width: 44)]
+
+        /// The pointer button's symbol. Its name says which mode is on, so
+        /// without one the symbol does.
+        func pointerSymbol(for mode: PointerMode) -> String {
+            switch (self, mode) {
+            case (.symbols, .touch): "hand.tap"
+            case (.symbols, .trackpad), (.names, _): "cursorarrow"
+            }
+        }
+    }
+
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Form.widestFirst, id: \.self) { bar($0) }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Desktop controls"))
+    }
+
+    private func bar(_ form: Form) -> some View {
         HStack(spacing: 2) {
-            ToolbarButton(title: Text("Keyboard"), symbol: "keyboard", width: 76, action: startTyping)
-            ToolbarButton(title: Text(pointerMode.name), symbol: "cursorarrow", width: 76,
-                          action: switchPointerMode)
-                .accessibilityLabel(Text("Pointer mode: \(pointerMode.name)"))
-            ToolbarButton(title: Text("Clipboard & Files"), symbol: "clipboard", width: 104, action: openSharing)
-            ToolbarButton(title: Text("Controls"), symbol: "hand.raised", width: 76, action: openControls)
+            ToolbarButton(form: form, title: Text("Keyboard"), symbol: "keyboard", width: 76, action: startTyping)
+            ToolbarButton(form: form, title: Text(pointerMode.name),
+                          spokenName: Text("Pointer mode: \(pointerMode.name)"),
+                          symbol: form.pointerSymbol(for: pointerMode), width: 76, action: switchPointerMode)
+            ToolbarButton(form: form, title: Text("Clipboard & Files"), symbol: "clipboard", width: 104,
+                          action: openSharing)
+            ToolbarButton(form: form, title: Text("Controls"), symbol: "hand.raised", width: 76,
+                          action: openControls)
             Rectangle()
                 .fill(.white.opacity(0.27))
                 .frame(width: 1)
                 .padding(.vertical, 16)
                 .padding(.horizontal, 2)
                 .accessibilityHidden(true)
-            ToolbarButton(title: Text("Disconnect"), symbol: "power", width: 80, action: disconnect)
+            ToolbarButton(form: form, title: Text("Disconnect"), symbol: "power", width: 80, action: disconnect)
         }
         .padding(4)
         .fixedSize()
@@ -194,36 +226,49 @@ struct DesktopToolbar: View {
                 .overlay { shape.strokeBorder(.white.opacity(0.29), lineWidth: 0.7) }
                 .shadow(color: .black.opacity(0.4), radius: 3, y: 2)
         }
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Desktop controls"))
     }
 }
 
-/// A button in the desktop's toolbar: a symbol over its label.
+/// A button in the desktop's toolbar: a symbol over its name, or alone.
 private struct ToolbarButton: View {
+    let form: DesktopToolbar.Form
     let title: Text
+    /// What VoiceOver reads, if not the title.
+    var spokenName: Text?
     let symbol: String
+    /// How wide the button is with its name.
     let width: CGFloat
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
+            label
+                .foregroundStyle(.white)
+                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(ToolbarButtonStyle())
+        .accessibilityLabel(spokenName ?? title)
+        .accessibilityShowsLargeContentViewer {
+            Image(systemName: symbol)
+            title
+        }
+    }
+
+    @ViewBuilder
+    private var label: some View {
+        let icon = SymbolIcon(symbol, size: 19, box: 22, relativeTo: .caption2)
+        switch form {
+        case .names:
             VStack(spacing: 4) {
-                SymbolIcon(symbol, size: 19, box: 22, relativeTo: .caption2)
+                icon
                 title
                     .daylightFont(.caption2)
                     .lineLimit(1)
             }
-            .foregroundStyle(.white)
             .padding(.horizontal, 6)
             .frame(minWidth: width, minHeight: 52)
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-        .buttonStyle(ToolbarButtonStyle())
-        .accessibilityShowsLargeContentViewer {
-            Image(systemName: symbol)
-            title
+        case .symbols(let width):
+            icon.frame(minWidth: width, minHeight: 48)
         }
     }
 }
