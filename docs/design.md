@@ -172,7 +172,8 @@ can't tell two cases apart, they share one message instead of guessing.
 - Hardware keyboards work on iPhone and iPad. iOS keeps a few shortcuts,
   such as Command-Tab and Command-Space, for itself.
 - On iPad a mouse or trackpad works the Mac directly, in the same way in
-  both pointer modes. Over the picture, the Mac's pointer goes where the
+  both pointer modes except that a pinch on the trackpad zooms the local
+  view, about the pointer, only in Touch mode. Over the picture, the Mac's pointer goes where the
   mouse is. Past the picture's edge it stops at that edge, and comes back
   when the mouse does. The left, right and middle buttons go down and up on
   the Mac as they do on the mouse, and a drag goes on along the picture's

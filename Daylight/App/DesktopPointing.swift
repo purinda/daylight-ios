@@ -96,15 +96,28 @@ final class DesktopPointing {
 
     /// The mouse's wheel, or two fingers on its trackpad, began to scroll.
     func mouseScrollBegan() {
-        act {
-            $0.mouseScrollBegan()
-            return []
-        }
+        act { $0.mouseScrollBegan(); return [] }
     }
 
     /// The mouse's scroll moves what is at `point` by `movement`.
     func mouseScrolled(by movement: CGPoint, at point: CGPoint) {
         act { $0.mouseScrolled(by: movement, at: point) }
+    }
+
+    /// Two fingers began to pinch on the trackpad, with the mouse at
+    /// `point`.
+    func mousePinchBegan(at point: CGPoint) {
+        act { $0.mousePinchBegan(at: point); return [] }
+    }
+
+    /// The pinch on the trackpad makes the picture `scale` times larger
+    /// about the mouse, which is at `point`.
+    func mousePinched(by scale: CGFloat, at point: CGPoint) {
+        act { $0.mousePinched(by: scale, at: point); return [] }
+    }
+
+    func mousePinchEnded() {
+        act { $0.mousePinchEnded(); return [] }
     }
 
     /// The system took the mouse away, or the view that it was over went.

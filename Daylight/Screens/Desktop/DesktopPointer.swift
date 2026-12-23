@@ -320,6 +320,24 @@ struct DesktopPointer: Sendable {
         return sending(mouse.scrolled(by: movement, at: point, over: viewport))
     }
 
+    /// Two fingers began to pinch on the trackpad, with the mouse at
+    /// `point`.
+    mutating func mousePinchBegan(at point: CGPoint) {
+        guard down.isEmpty else { return }
+        mouse.pinchBegan(at: point, over: viewport)
+    }
+
+    /// The pinch on the trackpad makes the picture `scale` times larger
+    /// about the mouse, which is at `point`.
+    mutating func mousePinched(by scale: CGFloat, at point: CGPoint) {
+        guard mouse.isPinching else { return }
+        pinch(by: scale, from: point, to: point)
+    }
+
+    mutating func mousePinchEnded() {
+        mouse.pinchEnded()
+    }
+
     /// The system took the mouse away, buttons and all.
     mutating func mouseCancelled() -> [PointerInput] {
         mouse.cancelled()
@@ -380,7 +398,8 @@ struct DesktopPointer: Sendable {
         }
     }
 
-    /// Two fingers closed or parted, and their middle moved.
+    /// Two fingers closed or parted, and their middle, or the mouse on a
+    /// trackpad, moved.
     private mutating func pinch(by scale: CGFloat, from before: CGPoint, to after: CGPoint) {
         // In Trackpad mode a pinched view has to follow the pointer, and
         // for that the phone must know how large the Mac's display is in

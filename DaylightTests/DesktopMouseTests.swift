@@ -308,6 +308,78 @@ struct DesktopMouseTests {
         expect(pointer.mouseScrolled(by: point(0, 12), at: point(400, 300)), sends: [.scroll(right: 0, down: 12)])
     }
 
+    // MARK: Pinching
+
+    @Test func aPinchInTouchModeZoomsTheViewAboutTheMouse() throws {
+        var pointer = Self.pointer(.touch)
+        _ = pointer.mouseMoved(to: point(200, 300))
+        pointer.mousePinchBegan(at: point(200, 300))
+        pointer.mousePinched(by: 1.6, at: point(200, 300))
+        pointer.mousePinched(by: 1.25, at: point(200, 300))
+        #expect(abs(pointer.viewport.zoom - 2) < 1e-9)
+        // What the mouse points at is still under it.
+        let under = try #require(pointer.viewport.place(at: point(200, 300)))
+        #expect(abs(under.x - 0.25) < 1e-9 && abs(under.y - 0.5) < 1e-9)
+        // The fingers scroll nothing on the Mac as they pinch.
+        pointer.mouseScrollBegan()
+        expect(pointer.mouseScrolled(by: point(0, 5), at: point(200, 300)), sends: [])
+        pointer.mousePinchEnded()
+        pointer.mousePinched(by: 2, at: point(200, 300))
+        #expect(abs(pointer.viewport.zoom - 2) < 1e-9)
+    }
+
+    /// Pinched back near the picture's edge, the picture grows smaller than
+    /// where the mouse is before it is whole again.
+    @Test func aPinchBackShowsTheWholeDesktopThoughTheMouseIsThenOnTheBlack() {
+        var pointer = Self.pointer(.touch)
+        pointer.mousePinchBegan(at: point(400, 300))
+        pointer.mousePinched(by: 2, at: point(400, 300))
+        pointer.mousePinchEnded()
+        pointer.mousePinchBegan(at: point(400, 20))
+        pointer.mousePinched(by: 0.6, at: point(400, 20))
+        #expect(!pointer.viewport.showsAll)
+        #expect(!pointer.viewport.shows(at: point(400, 20)))
+        pointer.mousePinched(by: 0.6, at: point(400, 20))
+        #expect(pointer.viewport.showsAll)
+    }
+
+    @Test func aPinchInTrackpadModeDoesNothing() {
+        var pointer = Self.pointer(.trackpad)
+        pointer.mousePinchBegan(at: point(200, 200))
+        pointer.mousePinched(by: 2, at: point(200, 200))
+        #expect(pointer.viewport.showsAll)
+    }
+
+    @Test func aPinchThatBeginsOnTheBlackOrWithAButtonOrAFingerDownDoesNothing() {
+        for start in ["black", "button", "finger"] {
+            var pointer = Self.pointer(.touch)
+            switch start {
+            case "button": _ = pointer.mousePressed([.primary], at: point(400, 300))
+            case "finger": _ = pointer.touchBegan(1, at: point(400, 300), time: 0)
+            default: break
+            }
+            pointer.mousePinchBegan(at: start == "black" ? point(400, 40) : point(400, 300))
+            pointer.mousePinched(by: 2, at: point(400, 300))
+            #expect(pointer.viewport.showsAll, "\(start)")
+        }
+    }
+
+    @Test func aPinchEndsWhenAButtonOrAFingerGoesDownOrItIsToldToLetGo() {
+        let ends: [(inout DesktopPointer) -> Void] = [
+            { _ = $0.mousePressed([.primary], at: CGPoint(x: 400, y: 300)) },
+            { _ = $0.touchBegan(1, at: CGPoint(x: 400, y: 300), time: 0) },
+            { _ = $0.letGo() },
+            { _ = $0.mouseCancelled() },
+        ]
+        for end in ends {
+            var pointer = Self.pointer(.touch)
+            pointer.mousePinchBegan(at: point(400, 300))
+            end(&pointer)
+            pointer.mousePinched(by: 2, at: point(400, 300))
+            #expect(pointer.viewport.showsAll)
+        }
+    }
+
     // MARK: Letting go
 
     private enum End: CaseIterable {
@@ -465,6 +537,10 @@ struct DesktopMouseTests {
                 case 15 where step % 3 == 0:
                     buttons = []
                     check(pointer.mouseCancelled(), "taken away")
+                case 16 where step.isMultiple(of: 2):
+                    pointer.mousePinchBegan(at: at)
+                    pointer.mousePinched(by: 1.3, at: at)
+                    if step.isMultiple(of: 4) { pointer.mousePinchEnded() }
                 case 16:
                     pointer.mouseScrollBegan()
                     check(pointer.mouseScrolled(by: CGPoint(x: 0, y: 5), at: at), "scrolled")

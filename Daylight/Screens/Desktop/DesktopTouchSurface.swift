@@ -125,7 +125,11 @@ final class TouchSurfaceView: UIView {
         // A wheel's scrolls and a trackpad's, and no drags of any kind.
         scroll.allowedScrollTypesMask = .all
         scroll.allowedTouchTypes = []
-        mouseGestures = [hover, scroll]
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
+        // A trackpad's pinches make no touches. `pointing` knows a pinch of
+        // fingers on the screen from the touches themselves.
+        pinch.allowedTouchTypes = []
+        mouseGestures = [hover, scroll, pinch]
         for gesture in mouseGestures {
             // The touches are this view's, whatever these make of them.
             gesture.cancelsTouchesInView = false
@@ -163,6 +167,22 @@ final class TouchSurfaceView: UIView {
             return
         }
         if isInFront(at: point) { pointing?.mouseScrolled(by: movement, at: point) }
+    }
+
+    /// Two fingers closed or parted on the trackpad.
+    @objc func pinched(_ pinch: UIPinchGestureRecognizer) {
+        let point = pinch.location(in: self), scale = pinch.scale
+        pinch.scale = 1
+        switch pinch.state {
+        case .began:
+            guard isInFront(at: point) else { return }
+            pointing?.mousePinchBegan(at: point)
+            pointing?.mousePinched(by: scale, at: point)
+        case .changed:
+            pointing?.mousePinched(by: scale, at: point)
+        default:
+            pointing?.mousePinchEnded()
+        }
     }
 
     /// The mouse makes a touch when a button goes down, which ends when the
@@ -237,7 +257,7 @@ final class TouchSurfaceView: UIView {
 }
 
 extension TouchSurfaceView: UIGestureRecognizerDelegate {
-    /// A mouse moves and scrolls at the same time. Its gestures go on
+    /// A mouse moves while it scrolls or pinches. Its gestures go on
     /// together, and leave every other gesture as it is.
     func gestureRecognizer(_ gesture: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {

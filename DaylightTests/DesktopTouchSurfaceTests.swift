@@ -128,6 +128,8 @@ struct DesktopTouchSurfaceTests {
         let hover = try #require(gestures.first { $0 is UIHoverGestureRecognizer })
         let scroll = try #require(gestures.first { $0 is UIPanGestureRecognizer } as? UIPanGestureRecognizer)
         #expect(scroll.allowedScrollTypesMask == .all)
+        let pinch = try #require(gestures.first { $0 is UIPinchGestureRecognizer })
+        #expect(view.gestureRecognizer(hover, shouldRecognizeSimultaneouslyWith: pinch))
         #expect(view.gestureRecognizer(hover, shouldRecognizeSimultaneouslyWith: scroll))
         #expect(view.gestureRecognizer(scroll, shouldRecognizeSimultaneouslyWith: hover))
         #expect(!view.gestureRecognizer(scroll, shouldRecognizeSimultaneouslyWith: UITapGestureRecognizer()))
@@ -230,6 +232,20 @@ struct DesktopTouchSurfaceTests {
         pointing.letGo()
         view.scrolled(StandInScroll(.changed, by: point(0, 10), at: point(400, 200)))
         #expect(sent.inputs.count == 4)
+    }
+
+    @Test func aPinchOnTheTrackpadZoomsTheViewInTouchMode() throws {
+        for mode in PointerMode.allCases {
+            let (window, view, pointing) = try surface(mode, takesMouse: true)
+            defer { window.isHidden = true }
+            view.pinched(StandInPinch(.began, by: 1.5, at: point(400, 200)))
+            view.pinched(StandInPinch(.changed, by: 2, at: point(400, 200)))
+            #expect(pointing.magnification.scale == (mode == .touch ? 3 : 1))
+            view.pinched(StandInPinch(.ended, by: 1, at: point(400, 200)))
+            view.pinched(StandInPinch(.changed, by: 0.5, at: point(400, 200)))
+            #expect(pointing.magnification.scale == (mode == .touch ? 3 : 1))
+        }
+        #expect(sent.inputs.isEmpty)
     }
 
     /// However the view loses the mouse, the Mac's button comes up once.

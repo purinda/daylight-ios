@@ -2,7 +2,8 @@ import CoreGraphics
 
 /// Turns a mouse or trackpad joined to an iPad into what the Mac's pointer
 /// does while it is over the desktop, the same way in both pointer modes
-/// (section 4.4).
+/// (section 4.4). Only a pinch differs: it zooms the view in Touch mode and
+/// does nothing in Trackpad mode, as fingers on the screen do.
 ///
 /// The Mac's pointer goes where the mouse is over the picture. Past the
 /// picture's edge it stops at that edge until the mouse comes back, or goes
@@ -32,6 +33,8 @@ struct DesktopMouse: Sendable {
     private(set) var isFollowed = false
     /// Whether a scroll is under way that works the Mac.
     private var isScrolling = false
+    /// Whether a pinch on the trackpad is under way that zooms the view.
+    private(set) var isPinching = false
 
     // MARK: Moving
 
@@ -60,6 +63,7 @@ struct DesktopMouse: Sendable {
     /// A button went down at `point`. `buttons` are all that are now down.
     mutating func pressed(_ buttons: Set<PointerButton>, at point: CGPoint,
                           over viewport: DesktopViewport) -> [PointerInput] {
+        isPinching = false
         if press == .none { press = viewport.shows(at: point) ? .works : .spent }
         return dragged(to: point, buttons: buttons, over: viewport)
     }
@@ -98,22 +102,38 @@ struct DesktopMouse: Sendable {
     }
 
     /// The scroll moves what is at `point` by `movement`. It does nothing on
-    /// the black beside the picture, or while a button is down.
+    /// the black beside the picture, or while a button is down or the
+    /// fingers pinch.
     mutating func scrolled(by movement: CGPoint, at point: CGPoint, over viewport: DesktopViewport) -> [PointerInput] {
-        guard isScrolling, press == .none, movement != .zero, viewport.shows(at: point) else { return [] }
+        guard isScrolling, !isPinching, press == .none, movement != .zero, viewport.shows(at: point) else { return [] }
         isFollowed = true
         return Self.place(nearest: point, in: viewport) + [.scroll(right: movement.x, down: movement.y)]
+    }
+
+    // MARK: Pinching
+
+    /// Two fingers began to pinch on the trackpad, with the mouse at
+    /// `point`. Where they began decides whether they zoom the view, as the
+    /// picture may grow smaller than where the mouse is before they end.
+    mutating func pinchBegan(at point: CGPoint, over viewport: DesktopViewport) {
+        isPinching = press == .none && viewport.shows(at: point)
+    }
+
+    mutating func pinchEnded() {
+        isPinching = false
     }
 
     // MARK: Letting go
 
     /// Lets go of what it holds, and does nothing more until its buttons
     /// are up: a finger has come down, a sheet has opened, the app has left
-    /// the front, or the desktop has closed. A scroll under way ends too.
+    /// the front, or the desktop has closed. A scroll or a pinch under way
+    /// ends too.
     /// The Mac's pointer goes its own way until the mouse next moves.
     mutating func letGo() -> [PointerInput] {
         if press != .none { press = .spent }
         isScrolling = false
+        isPinching = false
         isFollowed = false
         return release(held)
     }

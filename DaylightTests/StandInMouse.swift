@@ -42,6 +42,32 @@ final class StandInScroll: UIPanGestureRecognizer {
     override func location(in view: UIView?) -> CGPoint { point }
 }
 
+/// A made-up pinch on a trackpad, for the view's tests.
+final class StandInPinch: UIPinchGestureRecognizer {
+    private let made: UIGestureRecognizer.State
+    private let point: CGPoint
+    private var size: CGFloat
+
+    init(_ state: UIGestureRecognizer.State, by scale: CGFloat, at point: CGPoint) {
+        made = state
+        size = scale
+        self.point = point
+        super.init(target: nil, action: nil)
+    }
+
+    override var state: UIGestureRecognizer.State {
+        get { made }
+        set {}
+    }
+
+    override var scale: CGFloat {
+        get { size }
+        set { size = newValue }
+    }
+
+    override func location(in view: UIView?) -> CGPoint { point }
+}
+
 /// A made-up event that says which of a mouse's buttons are down.
 final class StandInEvent: UIEvent {
     private let made: UIEvent.ButtonMask
