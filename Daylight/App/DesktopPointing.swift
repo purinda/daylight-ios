@@ -2,9 +2,10 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// The touches on the open desktop (section 4.4). It gives them to a
-/// `DesktopPointer`, sends the Mac what that answers, and tells it the time
-/// when a finger has stayed where it is long enough to mean something.
+/// The touches on the open desktop, and the mouse over it (section 4.4). It
+/// gives them to a `DesktopPointer`, sends the Mac what that answers, and
+/// tells it the time when a finger has stayed where it is long enough to
+/// mean something.
 @MainActor
 @Observable
 final class DesktopPointing {
@@ -63,6 +64,16 @@ final class DesktopPointing {
     /// The system took the touches away, or the view that took them went.
     func touchesCancelled() {
         act { $0.touchesCancelled() }
+    }
+
+    /// The mouse moved to `point`, with none of its buttons down.
+    func mouseMoved(to point: CGPoint) {
+        act { $0.mouseMoved(to: point) }
+    }
+
+    /// The mouse is no longer over the desktop but at `point`.
+    func mouseLeft(at point: CGPoint) {
+        act { $0.mouseLeft(at: point) }
     }
 
     /// Lets go of whatever is held: a sheet has opened or the app has left

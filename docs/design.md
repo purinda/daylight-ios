@@ -169,10 +169,16 @@ can't tell two cases apart, they share one message instead of guessing.
   for the next key. fn swaps the arrows for F1 to F12. Keys are 48 points
   wide and 6 apart, or 44 and 4 where they don't all fit with the arrows
   showing, and take taps over the row's full 48 points.
-- Hardware keyboards, trackpads and mice work on iPhone and iPad. On iPad
-  the pointer is captured while the desktop is in front, so it moves the
-  Mac's pointer directly. iOS keeps a few shortcuts, such as Command-Tab
-  and Command-Space, for itself.
+- Hardware keyboards work on iPhone and iPad. iOS keeps a few shortcuts,
+  such as Command-Tab and Command-Space, for itself.
+- On iPad a mouse or trackpad works the Mac directly, in the same way in
+  both pointer modes. Over the picture, the Mac's pointer goes where the
+  mouse is. Past the picture's edge it stops at that edge, and comes back
+  when the mouse does. A finger in Trackpad mode goes on from where the
+  mouse left the pointer. On iPhone, where iOS offers a pointer only
+  through AssistiveTouch, the app does nothing special for a mouse.
+- The iPad's pointer isn't captured. That needs the app's window made in
+  UIKit, which hasn't been approved.
 - A small toolbar holds Keyboard, Pointer mode, Clipboard & Files,
   Touch Controls and Disconnect. It hides after a few seconds, leaving a
   grabber that brings it back.

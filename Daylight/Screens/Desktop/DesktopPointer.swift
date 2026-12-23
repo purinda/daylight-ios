@@ -1,9 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// Turns touches on the desktop into what the Mac's pointer does and where
-/// the picture is, as Touch Controls says for each pointer mode (section
-/// 4.4).
+/// Turns touches on the desktop, and a mouse over it, into what the Mac's
+/// pointer does and where the picture is (section 4.4). Touches do what
+/// Touch Controls says for each pointer mode; `DesktopMouse` says what a
+/// mouse does.
 ///
 /// In Trackpad mode the screen is a trackpad: where a finger is means
 /// nothing, only how it moves. The Mac moves its own pointer by what the
@@ -46,6 +47,8 @@ struct DesktopPointer: Sendable {
         case trackpad
         /// A finger in Touch mode put it at this place in the picture.
         case placed(PicturePlace)
+        /// A mouse put it at this place in the picture.
+        case mouse(PicturePlace)
     }
 
     private struct Touch: Sendable {
@@ -79,6 +82,8 @@ struct DesktopPointer: Sendable {
     private(set) var placement = Placement.unknown
     /// The button that is down on the Mac.
     private(set) var held: PointerButton?
+    /// The mouse or trackpad joined to this device.
+    private(set) var mouse = DesktopMouse()
     private var gesture = Gesture.none
     /// The fingers on the screen.
     private var down: Set<Int> = []
@@ -115,6 +120,7 @@ struct DesktopPointer: Sendable {
 
     /// A finger came down.
     mutating func touchBegan(_ id: Int, at point: CGPoint, time: TimeInterval) -> [PointerInput] {
+        mouse.letGo()
         var sent = timePassed(time)
         down.insert(id)
         let touch = Touch(id: id, start: point, began: time, last: point, lastTime: time)
@@ -262,9 +268,35 @@ struct DesktopPointer: Sendable {
     /// are down: a sheet has opened, the app has left the front, or the
     /// desktop has closed.
     mutating func letGo() -> [PointerInput] {
+        mouse.letGo()
         gesture = down.isEmpty ? .none : .spent
         lastTap = nil
         return release()
+    }
+
+    // MARK: A mouse
+
+    /// The mouse moved to `point`, with none of its buttons down.
+    mutating func mouseMoved(to point: CGPoint) -> [PointerInput] {
+        // Fingers on the screen come first.
+        guard down.isEmpty else { return [] }
+        return sending(mouse.moved(to: point, over: viewport))
+    }
+
+    /// The mouse is no longer over the desktop but at `point`.
+    mutating func mouseLeft(at point: CGPoint) -> [PointerInput] {
+        sending(mouse.left(at: point, over: viewport))
+    }
+
+    /// What the mouse sends, without telling the Mac again to put its
+    /// pointer where the mouse has it already.
+    private mutating func sending(_ inputs: [PointerInput]) -> [PointerInput] {
+        inputs.filter { input in
+            guard case .place(let x, let y) = input else { return true }
+            let before = placement
+            placement = .mouse(PicturePlace(x: x, y: y))
+            return placement != before
+        }
     }
 
     // MARK: Time
@@ -327,10 +359,15 @@ struct DesktopPointer: Sendable {
     /// place. The same again once a finger in Touch mode has put the
     /// pointer somewhere else, which may be on the black beside the Mac's
     /// display in its picture, where the Mac takes no click either.
+    ///
+    /// A finger goes on from where a mouse left the pointer, as the two are
+    /// often used together.
     private mutating func start() -> [PointerInput] {
-        guard placement != .trackpad else { return [] }
-        placement = .trackpad
-        return [.place(x: 0.5, y: 0.5)]
+        defer { placement = .trackpad }
+        return switch placement {
+        case .trackpad, .mouse: []
+        case .unknown, .placed: [.place(x: 0.5, y: 0.5)]
+        }
     }
 
     /// Puts the Mac's pointer at `target`.

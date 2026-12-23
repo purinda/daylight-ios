@@ -79,6 +79,27 @@ struct DesktopViewport: Equatable, Sendable {
         return Self.place(of: point, in: frame)
     }
 
+    /// The part of the picture that shows, in the space's points: all of it
+    /// unless it is pinched. Nil if the picture or the space has no size.
+    var visible: CGRect? {
+        frame?.intersection(CGRect(origin: .zero, size: space))
+    }
+
+    /// The place in the picture nearest to `point` that shows. Unlike a
+    /// finger, a mouse may be past the edge of the space, where a pinched
+    /// picture goes on out of sight.
+    func nearestVisiblePlace(to point: CGPoint) -> PicturePlace? {
+        guard let visible, point.x.isFinite, point.y.isFinite else { return nil }
+        return nearestPlace(to: CGPoint(x: min(max(point.x, visible.minX), visible.maxX),
+                                        y: min(max(point.y, visible.minY), visible.maxY)))
+    }
+
+    /// Whether the picture shows at `point`. Its edges are in the picture.
+    func shows(at point: CGPoint) -> Bool {
+        guard let visible else { return false }
+        return point.x >= visible.minX && point.x <= visible.maxX && point.y >= visible.minY && point.y <= visible.maxY
+    }
+
     /// Where `place` is in the space, which may be out of sight.
     func point(of place: PicturePlace) -> CGPoint? {
         frame.map { CGPoint(x: $0.minX + place.x * $0.width, y: $0.minY + place.y * $0.height) }

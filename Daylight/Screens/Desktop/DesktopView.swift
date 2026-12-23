@@ -15,7 +15,8 @@ struct DesktopView: View {
     @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    /// The touches on the Mac's picture, and how far they have pinched it.
+    /// The touches on the Mac's picture and the mouse over it, and how far
+    /// the picture is pinched.
     @State private var pointing = DesktopPointing()
     /// The on-screen keyboard and one joined to this device.
     @State private var keys = DesktopKeys()
@@ -39,7 +40,7 @@ struct DesktopView: View {
                 .overlay {
                     if isOpen, let desktop = model.desktop {
                         DesktopTouchSurface(pointing: pointing, picture: desktop.pictureSize,
-                                            mode: model.desktopPointerMode)
+                                            mode: model.desktopPointerMode, takesMouse: model.device == .iPad)
                             .accessibilityHidden(true)
                     }
                 }

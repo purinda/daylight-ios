@@ -86,6 +86,28 @@ struct DesktopViewportTests {
         #expect(viewport.point(of: PicturePlace(x: 1, y: 1)) == CGPoint(x: 800, y: 525))
     }
 
+    @Test func tellsWhichOfThePictureShows() {
+        var viewport = DesktopViewport(picture: picture, in: CGSize(width: 800, height: 600))
+        expectNear(viewport.visible, CGRect(x: 0, y: 75, width: 800, height: 450))
+        #expect(viewport.shows(at: CGPoint(x: 0, y: 75)))
+        #expect(viewport.shows(at: CGPoint(x: 800, y: 525)))
+        #expect(!viewport.shows(at: CGPoint(x: 400, y: 74)))
+        #expect(!viewport.shows(at: CGPoint(x: 801, y: 300)))
+        #expect(!viewport.shows(at: CGPoint(x: CGFloat.nan, y: 300)))
+        #expect(viewport.nearestVisiblePlace(to: CGPoint(x: 900, y: 700)) == PicturePlace(x: 1, y: 1))
+        #expect(viewport.nearestVisiblePlace(to: CGPoint(x: CGFloat.infinity, y: 10)) == nil)
+
+        // Twice as large, half of it is out of sight each way across and
+        // some of it down.
+        viewport.pinch(by: 2, about: CGPoint(x: 400, y: 300))
+        expectNear(viewport.visible, CGRect(x: 0, y: 0, width: 800, height: 600))
+        #expect(viewport.shows(at: CGPoint(x: 400, y: 10)))
+        #expect(!viewport.shows(at: CGPoint(x: 801, y: 300)))
+        #expect(viewport.nearestVisiblePlace(to: CGPoint(x: 1000, y: 300)) == PicturePlace(x: 0.75, y: 0.5))
+        #expect(DesktopViewport(picture: picture, in: .zero).visible == nil)
+        #expect(!DesktopViewport(picture: picture, in: .zero).shows(at: .zero))
+    }
+
     /// The picture view draws the picture where `PictureFit` says, so while
     /// the desktop is whole the two must agree to the last bit.
     @Test(arguments: spaces)

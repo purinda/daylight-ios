@@ -22,7 +22,8 @@ struct DesktopTouchSurfaceTests {
 
     /// A touch view 800 by 400 points in a window, over a picture of the
     /// same shape, and what it tells of its touches.
-    private func surface(_ mode: PointerMode) throws -> (UIWindow, TouchSurfaceView, DesktopPointing) {
+    private func surface(_ mode: PointerMode, takesMouse: Bool = false)
+        throws -> (UIWindow, TouchSurfaceView, DesktopPointing) {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 800, height: 400)
@@ -30,7 +31,7 @@ struct DesktopTouchSurfaceTests {
         // No wait is started: these tests never leave a finger resting.
         let pointing = DesktopPointing(now: { 0 }, sleep: { _ in try await suspendUntilCancelled() })
         pointing.send = { [sent] in sent.inputs.append($0) }
-        let view = TouchSurfaceView(frame: window.bounds)
+        let view = TouchSurfaceView(frame: window.bounds, takesMouse: takesMouse)
         view.pointing = pointing
         view.picture = CGSize(width: 1600, height: 800)
         view.mode = mode
@@ -95,6 +96,48 @@ struct DesktopTouchSurfaceTests {
         view.touchesEnded([mouse.moved(to: point(300, 300), time: 5.1)], with: nil)
         view.touchesCancelled([mouse], with: nil)
         #expect(sent.inputs.isEmpty)
+    }
+
+    // MARK: A mouse, on iPad
+
+    /// On iPhone the view has nothing that would tell it of a mouse.
+    @Test func onlyAViewThatTakesAMouseIsToldOfOne() throws {
+        let (iPhone, phoneView, _) = try surface(.touch)
+        defer { iPhone.isHidden = true }
+        #expect((phoneView.gestureRecognizers ?? []).isEmpty)
+
+        let (iPad, padView, _) = try surface(.touch, takesMouse: true)
+        defer { iPad.isHidden = true }
+        let hover = try #require(padView.gestureRecognizers?.compactMap { $0 as? UIHoverGestureRecognizer }.first)
+        // A pencil held over the screen is not a mouse.
+        #expect(hover.allowedTouchTypes == [UITouch.TouchType.indirectPointer.rawValue as NSNumber])
+    }
+
+    @Test func theMacsPointerFollowsAMouseOverTheView() throws {
+        let (window, view, pointing) = try surface(.trackpad, takesMouse: true)
+        defer { window.isHidden = true }
+        view.hovered(StandInHover(.began, at: point(200, 100)))
+        view.hovered(StandInHover(.changed, at: point(400, 200)))
+        #expect(sent.inputs == [.place(x: 0.25, y: 0.25), Self.middle])
+        // The mouse stops hovering as a button goes down, but is still here.
+        view.hovered(StandInHover(.ended, at: point(400, 200)))
+        #expect(pointing.pointer?.mouse.isFollowed == true)
+        // It leaves the window.
+        view.hovered(StandInHover(.ended, at: point(820, 100)))
+        #expect(sent.inputs.last == .place(x: 1, y: 0.25))
+        #expect(pointing.pointer?.mouse.isFollowed == false)
+        #expect(sent.inputs.count == 3)
+    }
+
+    @Test func aMouseThatGoesOntoSomethingOverTheViewHasLeftIt() throws {
+        let (window, view, pointing) = try surface(.trackpad, takesMouse: true)
+        defer { window.isHidden = true }
+        let toolbar = UIView(frame: CGRect(x: 200, y: 0, width: 400, height: 60))
+        window.addSubview(toolbar)
+        view.hovered(StandInHover(.changed, at: point(400, 100)))
+        view.hovered(StandInHover(.ended, at: point(400, 40)))
+        #expect(pointing.pointer?.mouse.isFollowed == false)
+        #expect(sent.inputs == [.place(x: 0.5, y: 0.25)])
     }
 
     /// A drag under way in Trackpad mode: double-tap, and move.
@@ -175,6 +218,31 @@ struct DesktopTouchSurfaceTests {
         surface.touchesBegan([finger], with: nil)
         surface.touchesEnded([finger.moved(to: point(300, 250), time: 3.1)], with: nil)
         #expect(session.pointerInputs == [Self.middle] + Self.click)
+    }
+
+    /// The Mac's pointer follows a mouse on iPad. On iPhone nothing listens
+    /// for one.
+    @Test(arguments: [DeviceKind.iPad, .iPhone], PointerMode.allCases)
+    func aMouseOverTheDesktopScreenMovesTheMacsPointer(_ device: DeviceKind, _ mode: PointerMode) async throws {
+        let (window, _, chrome, session) = try await desktop(on: device, pointerMode: mode)
+        defer { window.isHidden = true }
+        let surface = try await touchSurface(in: window)
+        let hovers = surface.gestureRecognizers?.contains { $0 is UIHoverGestureRecognizer } ?? false
+        #expect(hovers == (device == .iPad))
+        guard hovers else { return }
+
+        surface.hovered(StandInHover(.changed, at: point(400, 200)))
+        #expect(session.pointerInputs == [Self.middle])
+        // The toolbar lies over the picture, and takes the mouse there.
+        try await until { window.hitTest(self.point(400, 40), with: nil) !== surface }
+        surface.hovered(StandInHover(.ended, at: point(400, 40)))
+        #expect(surface.pointing?.pointer?.mouse.isFollowed == false)
+        #expect(session.pointerInputs == [Self.middle])
+        // Everywhere else the mouse is over the desktop.
+        #expect(window.hitTest(point(400, 200), with: nil) === surface)
+        #expect(window.hitTest(point(10, 390), with: nil) === surface)
+        chrome.close()
+        try await until { window.hitTest(self.point(400, 60), with: nil) === surface }
     }
 
     @Test func theToolbarsPointerModeChangesWhatATouchDoes() async throws {

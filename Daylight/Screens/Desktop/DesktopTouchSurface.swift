@@ -1,17 +1,20 @@
 import SwiftUI
 import UIKit
 
-/// What takes the touches on the desktop (section 4.4). It lies over the
-/// Mac's picture, in the same space, shows nothing itself and gives every
-/// finger to `pointing`.
+/// What takes the touches on the desktop, and on iPad the mouse over it
+/// (section 4.4). It lies over the Mac's picture, in the same space, shows
+/// nothing itself and tells `pointing` of them all.
 struct DesktopTouchSurface: UIViewRepresentable {
     let pointing: DesktopPointing
     /// The size of the Mac's picture.
     let picture: CGSize
     let mode: PointerMode
+    /// Whether a mouse or trackpad joined to this device works the Mac, as
+    /// on iPad.
+    let takesMouse: Bool
 
     func makeUIView(context: Context) -> TouchSurfaceView {
-        TouchSurfaceView()
+        TouchSurfaceView(takesMouse: takesMouse)
     }
 
     func updateUIView(_ view: TouchSurfaceView, context: Context) {
@@ -29,18 +32,20 @@ struct DesktopTouchSurface: UIViewRepresentable {
     }
 }
 
-/// A clear view that tells `pointing` of the fingers on it, where they are
-/// in its own bounds, and of the size of those bounds.
+/// A clear view that tells `pointing` of the fingers on it and the mouse
+/// over it, where they are in its own bounds, and of the size of those
+/// bounds.
 final class TouchSurfaceView: UIView {
     var pointing: DesktopPointing?
     /// The size of the Mac's picture.
     var picture = CGSize.zero
     var mode = PointerMode.trackpad
 
-    override init(frame: CGRect) {
+    init(frame: CGRect = .zero, takesMouse: Bool) {
         super.init(frame: frame)
         backgroundColor = .clear
         isMultipleTouchEnabled = true
+        if takesMouse { takeMouse() }
     }
 
     @available(*, unavailable)
@@ -88,6 +93,42 @@ final class TouchSurfaceView: UIView {
         guard !Self.fingers(in: touches).isEmpty else { return }
         pointing?.touchesCancelled()
     }
+
+    // MARK: A mouse
+
+    /// The types of touch a mouse or trackpad makes. A pencil held over the
+    /// screen isn't one.
+    private static let mouse = [UITouch.TouchType.indirectPointer.rawValue as NSNumber]
+
+    private func takeMouse() {
+        let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered))
+        hover.allowedTouchTypes = Self.mouse
+        addGestureRecognizer(hover)
+    }
+
+    /// The mouse moved with no button down, or stopped doing so.
+    @objc func hovered(_ hover: UIHoverGestureRecognizer) {
+        let point = hover.location(in: self)
+        switch hover.state {
+        case .began, .changed:
+            pointing?.mouseMoved(to: point)
+        case .ended, .cancelled:
+            // This may end because a button goes down, with the mouse still
+            // over this view.
+            if !isInFront(at: point) { pointing?.mouseLeft(at: point) }
+        default:
+            break
+        }
+    }
+
+    /// Whether nothing, such as the toolbar or a sheet, lies over this view
+    /// at `point`, which is in it.
+    private func isInFront(at point: CGPoint) -> Bool {
+        guard let window else { return false }
+        return window.hitTest(convert(point, to: window), with: nil) === self
+    }
+
+    // MARK: Telling fingers apart
 
     /// The fingers among `touches`, the latest last. A pencil counts as a
     /// finger. A mouse or trackpad joined to the device doesn't: its
