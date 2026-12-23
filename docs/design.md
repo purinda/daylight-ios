@@ -173,16 +173,20 @@ can't tell two cases apart, they share one message instead of guessing.
   such as Command-Tab and Command-Space, for itself.
 - On iPad a mouse or trackpad works the Mac directly, in the same way in
   both pointer modes except that a pinch on the trackpad zooms the local
-  view, about the pointer, only in Touch mode. Over the picture, the Mac's pointer goes where the
-  mouse is. Past the picture's edge it stops at that edge, and comes back
-  when the mouse does. The left, right and middle buttons go down and up on
-  the Mac as they do on the mouse, and a drag goes on along the picture's
-  edge until its button comes up. A wheel or two fingers on the trackpad
-  scroll what the mouse points at, the way round set in iPad's Settings,
-  and stop when they do. A button that goes down on the black beside the
-  picture does nothing, nor does a scroll there. A finger in Trackpad mode goes on from
-  where the mouse left the pointer. On iPhone, where iOS offers a pointer
-  only through AssistiveTouch, the app does nothing special for a mouse.
+  view, about the pointer, only in Touch mode. Over the picture, the Mac's
+  pointer goes where the mouse is, and iPad's own arrow hides. Past the
+  picture's edge the Mac's pointer stops at that edge, and comes back when
+  the mouse does. The arrow shows there and over the toolbar, sheets and
+  alerts.
+- The mouse's left, right and middle buttons go down and up on the Mac as
+  they do on the mouse, and a drag goes on along the picture's edge until
+  its button comes up. A wheel or two fingers on the trackpad scroll what
+  the mouse points at, the way round set in iPad's Settings, and stop when
+  they do. A button that goes down on the black beside the picture does
+  nothing, nor does a scroll there.
+- A finger in Trackpad mode goes on from where the mouse left the pointer.
+  On iPhone, where iOS offers a pointer only through AssistiveTouch, the
+  app does nothing special for a mouse.
 - No mouse button stays down on the Mac. When a sheet opens, the app leaves
   the front, the pointer mode changes, a finger touches the desktop or the
   session ends, every button comes up, and the rest of that drag does
@@ -432,8 +436,9 @@ use loopback only.
 - SwiftUI with Observation. One `AppModel` owns the account, the paired
   Macs and the current desktop. Screens read state and send intents.
 - The desktop is a UIKit view: an `AVSampleBufferDisplayLayer` for the
-  picture, gesture recognisers for touch, `UIKeyInput` for text and
-  `UIPointerInteraction` with pointer capture on iPad.
+  picture, a view that reads its touches for the pointer, `UIKeyInput` for
+  text and, on iPad, gesture recognisers for a mouse and a
+  `UIPointerInteraction` that hides iPad's arrow.
 - Audio uses an `AVAudioSession` in the playback category (A13) and
   releases it when the session ends.
 

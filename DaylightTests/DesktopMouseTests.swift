@@ -156,6 +156,52 @@ struct DesktopMouseTests {
         #expect(pointer.mouse.isFollowed)
     }
 
+    // MARK: The iPad's own arrow
+
+    /// There is always one pointer to see over the picture: the Mac's while
+    /// it is where the mouse is, and the iPad's arrow otherwise.
+    @Test(arguments: PointerMode.allCases)
+    func theArrowHidesOverThePictureWhileTheMacsPointerFollowsTheMouse(_ mode: PointerMode) {
+        let whole = CGRect(x: 0, y: 100, width: 800, height: 400)
+        var pointer = Self.pointer(mode)
+        #expect(pointer.arrowHidesIn == nil)
+        _ = pointer.mouseMoved(to: point(400, 300))
+        #expect(pointer.arrowHidesIn == whole)
+        // Over the black, which isn't in the picture even during a drag.
+        _ = pointer.mouseMoved(to: point(400, 40))
+        #expect(pointer.arrowHidesIn == nil)
+        _ = pointer.mousePressed([.primary], at: point(400, 300))
+        _ = pointer.mouseDragged(to: point(400, 40))
+        #expect(pointer.arrowHidesIn == whole)
+        _ = pointer.mouseReleased(at: point(400, 40))
+        #expect(pointer.arrowHidesIn == nil)
+        // A press that began on the black takes the Mac's pointer nowhere.
+        _ = pointer.mousePressed([.primary], at: point(400, 40))
+        _ = pointer.mouseDragged(to: point(400, 300))
+        #expect(pointer.arrowHidesIn == nil)
+        _ = pointer.mouseReleased(at: point(400, 300))
+        // A finger moves the Mac's pointer away from the mouse.
+        _ = pointer.mouseMoved(to: point(400, 300))
+        _ = pointer.touchBegan(1, at: point(200, 200), time: 0)
+        #expect(pointer.arrowHidesIn == nil)
+        _ = pointer.touchEnded(1, time: 0.1)
+        #expect(pointer.arrowHidesIn == nil)
+        // A sheet opens during a drag, which goes on.
+        _ = pointer.mousePressed([.primary], at: point(400, 300))
+        #expect(pointer.arrowHidesIn == whole)
+        _ = pointer.letGo()
+        _ = pointer.mouseDragged(to: point(410, 300))
+        #expect(pointer.arrowHidesIn == nil)
+    }
+
+    @Test func theArrowHidesOnlyWhereAPinchedPictureShows() {
+        var pointer = Self.pointer(.touch)
+        _ = pointer.mouseMoved(to: point(400, 300))
+        pointer.mousePinchBegan(at: point(400, 300))
+        pointer.mousePinched(by: 2, at: point(400, 300))
+        expect(pointer.arrowHidesIn, is: CGRect(origin: .zero, size: Self.space))
+    }
+
     // MARK: Buttons
 
     private func down(_ button: PointerButton) -> PointerInput { .button(button, pressed: true) }

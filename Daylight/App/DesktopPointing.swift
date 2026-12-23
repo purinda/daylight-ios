@@ -12,6 +12,8 @@ final class DesktopPointing {
     /// How the screen enlarges and moves the desktop's picture, for where a
     /// pinch has it.
     private(set) var magnification = DesktopMagnification.none
+    /// Where the iPad hides its own arrow, or nil for nowhere.
+    private(set) var arrowHidesIn: CGRect?
 
     /// Sends the Mac what the pointer does.
     @ObservationIgnored var send: (PointerInput) -> Void = { _ in }
@@ -149,11 +151,13 @@ final class DesktopPointing {
         settle()
     }
 
-    /// Shows where the picture now is, and waits until the pointer next
-    /// has to be told the time.
+    /// Shows where the picture now is and which pointer is to be seen, and
+    /// waits until the pointer next has to be told the time.
     private func settle() {
         let magnification = pointer?.viewport.magnification ?? .none
         if magnification != self.magnification { self.magnification = magnification }
+        let arrowHidesIn = pointer?.arrowHidesIn
+        if arrowHidesIn != self.arrowHidesIn { self.arrowHidesIn = arrowHidesIn }
 
         timer?.cancel()
         timer = nil

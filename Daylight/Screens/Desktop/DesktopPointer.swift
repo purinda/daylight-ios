@@ -279,6 +279,13 @@ struct DesktopPointer: Sendable {
 
     // MARK: A mouse
 
+    /// Where the iPad hides its own arrow: over the picture, for as long as
+    /// the Mac's pointer is where the mouse is. Nil is nowhere, so that
+    /// there is always one pointer to see.
+    var arrowHidesIn: CGRect? {
+        mouse.isFollowed ? viewport.visible : nil
+    }
+
     /// The mouse moved to `point`, with none of its buttons down.
     mutating func mouseMoved(to point: CGPoint) -> [PointerInput] {
         // Fingers on the screen come first.

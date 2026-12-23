@@ -40,7 +40,8 @@ struct DesktopView: View {
                 .overlay {
                     if isOpen, let desktop = model.desktop {
                         DesktopTouchSurface(pointing: pointing, picture: desktop.pictureSize,
-                                            mode: model.desktopPointerMode, takesMouse: model.device == .iPad)
+                                            mode: model.desktopPointerMode, takesMouse: model.device == .iPad,
+                                            arrowHidesIn: pointing.arrowHidesIn)
                             .accessibilityHidden(true)
                     }
                 }

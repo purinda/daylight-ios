@@ -52,8 +52,9 @@ struct DesktopTouchSurfaceTests {
         #expect(view.isMultipleTouchEnabled)
     }
 
-    @Test func aFingerThatTapsClicks() throws {
-        let (window, view, _) = try surface(.touch)
+    @Test(arguments: [false, true])
+    func aFingerThatTapsClicks(_ takesMouse: Bool) throws {
+        let (window, view, _) = try surface(.touch, takesMouse: takesMouse)
         defer { window.isHidden = true }
         let finger = StandInTouch(at: point(200, 300), time: 5)
         view.touchesBegan([finger], with: nil)
@@ -105,6 +106,7 @@ struct DesktopTouchSurfaceTests {
         let (iPhone, phoneView, _) = try surface(.touch)
         defer { iPhone.isHidden = true }
         #expect((phoneView.gestureRecognizers ?? []).isEmpty)
+        #expect(phoneView.interactions.isEmpty)
 
         let (iPad, padView, _) = try surface(.touch, takesMouse: true)
         defer { iPad.isHidden = true }
@@ -117,7 +119,9 @@ struct DesktopTouchSurfaceTests {
     @Test func whatListensForAMouseLeavesFingersAlone() throws {
         let (window, view, _) = try surface(.touch, takesMouse: true)
         defer { window.isHidden = true }
-        let gestures = view.gestureRecognizers ?? []
+        // iOS adds its own, for the arrow.
+        let gestures = (view.gestureRecognizers ?? []).filter { $0.delegate === view }
+        #expect(gestures.count == 3)
         let finger = UITouch.TouchType.direct.rawValue as NSNumber
         for gesture in gestures {
             #expect(!gesture.allowedTouchTypes.contains(finger))
@@ -132,6 +136,7 @@ struct DesktopTouchSurfaceTests {
         #expect(view.gestureRecognizer(hover, shouldRecognizeSimultaneouslyWith: pinch))
         #expect(view.gestureRecognizer(hover, shouldRecognizeSimultaneouslyWith: scroll))
         #expect(view.gestureRecognizer(scroll, shouldRecognizeSimultaneouslyWith: hover))
+        #expect(view.gestureRecognizer(scroll, shouldRecognizeSimultaneouslyWith: UIHoverGestureRecognizer()))
         #expect(!view.gestureRecognizer(scroll, shouldRecognizeSimultaneouslyWith: UITapGestureRecognizer()))
     }
 
@@ -248,6 +253,26 @@ struct DesktopTouchSurfaceTests {
         #expect(sent.inputs.isEmpty)
     }
 
+    @Test func theArrowHidesWhereItIsToldTo() throws {
+        let (window, view, _) = try surface(.trackpad, takesMouse: true)
+        defer { window.isHidden = true }
+        let arrow = try #require(view.interactions.compactMap { $0 as? UIPointerInteraction }.first)
+        #expect(arrow.delegate === view)
+        let whole = UIPointerRegion(rect: view.bounds)
+        func region(at place: CGPoint) -> UIPointerRegion? {
+            view.pointerInteraction(arrow, regionFor: StandInArrowRequest(at: place), defaultRegion: whole)
+        }
+        #expect(region(at: point(400, 200)) == nil)
+        view.arrowHidesIn = CGRect(x: 100, y: 0, width: 600, height: 400)
+        let hidden = try #require(region(at: point(400, 200)))
+        #expect(hidden.rect == CGRect(x: 100, y: 0, width: 600, height: 400))
+        #expect(view.pointerInteraction(arrow, styleFor: hidden) == .hidden())
+        // The black beside the picture.
+        #expect(region(at: point(50, 200)) == nil)
+        view.arrowHidesIn = nil
+        #expect(region(at: point(400, 200)) == nil)
+    }
+
     /// However the view loses the mouse, the Mac's button comes up once.
     @Test func aMouseThatIsTakenAwayReleasesWhatItHolds() throws {
         let losses: [(TouchSurfaceView, StandInTouch) -> Void] = [
@@ -361,11 +386,15 @@ struct DesktopTouchSurfaceTests {
 
         surface.hovered(StandInHover(.changed, at: point(400, 200)))
         #expect(session.pointerInputs == [Self.middle])
+        // The picture is 711 points wide, in the middle of the window.
+        try await until { surface.arrowHidesIn != nil }
+        #expect(surface.arrowHidesIn?.integral == CGRect(x: 44, y: 0, width: 712, height: 400))
         // The toolbar lies over the picture, and takes the mouse there.
         try await until { window.hitTest(self.point(400, 40), with: nil) !== surface }
         surface.hovered(StandInHover(.ended, at: point(400, 40)))
         #expect(surface.pointing?.pointer?.mouse.isFollowed == false)
         #expect(session.pointerInputs == [Self.middle])
+        try await until { surface.arrowHidesIn == nil }
         // Everywhere else the mouse is over the desktop.
         #expect(window.hitTest(point(400, 200), with: nil) === surface)
         #expect(window.hitTest(point(10, 390), with: nil) === surface)

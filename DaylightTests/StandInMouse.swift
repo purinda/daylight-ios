@@ -68,6 +68,19 @@ final class StandInPinch: UIPinchGestureRecognizer {
     override func location(in view: UIView?) -> CGPoint { point }
 }
 
+/// A made-up question of where a pointer at `location` has a look of its
+/// own, as iOS asks when the mouse moves.
+final class StandInArrowRequest: UIPointerRegionRequest {
+    private let made: CGPoint
+
+    init(at location: CGPoint) {
+        made = location
+        super.init()
+    }
+
+    override var location: CGPoint { made }
+}
+
 /// A made-up event that says which of a mouse's buttons are down.
 final class StandInEvent: UIEvent {
     private let made: UIEvent.ButtonMask

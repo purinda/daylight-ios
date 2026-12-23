@@ -128,8 +128,8 @@ struct DesktopMouse: Sendable {
     /// Lets go of what it holds, and does nothing more until its buttons
     /// are up: a finger has come down, a sheet has opened, the app has left
     /// the front, or the desktop has closed. A scroll or a pinch under way
-    /// ends too.
-    /// The Mac's pointer goes its own way until the mouse next moves.
+    /// ends too. The Mac's pointer goes its own way until the mouse next
+    /// moves.
     mutating func letGo() -> [PointerInput] {
         if press != .none { press = .spent }
         isScrolling = false

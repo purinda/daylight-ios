@@ -12,6 +12,8 @@ struct DesktopTouchSurface: UIViewRepresentable {
     /// Whether a mouse or trackpad joined to this device works the Mac, as
     /// on iPad.
     let takesMouse: Bool
+    /// Where the iPad hides its own arrow, as `pointing` says.
+    let arrowHidesIn: CGRect?
 
     func makeUIView(context: Context) -> TouchSurfaceView {
         TouchSurfaceView(takesMouse: takesMouse)
@@ -21,6 +23,7 @@ struct DesktopTouchSurface: UIViewRepresentable {
         view.pointing = pointing
         view.picture = picture
         view.mode = mode
+        view.arrowHidesIn = arrowHidesIn
         // Told once SwiftUI has finished this update, as it may change how
         // the picture is drawn.
         view.setNeedsLayout()
@@ -46,6 +49,12 @@ final class TouchSurfaceView: UIView {
     private var mouseTouches: Set<Int> = []
     /// What tells of a mouse besides its touches. None on iPhone.
     private var mouseGestures: [UIGestureRecognizer] = []
+    /// Where the iPad hides its own arrow. Nil is nowhere.
+    var arrowHidesIn: CGRect? {
+        // iOS asks again only when the mouse moves, unless told to.
+        didSet { if arrowHidesIn != oldValue { arrow?.invalidate() } }
+    }
+    private var arrow: UIPointerInteraction?
 
     init(frame: CGRect = .zero, takesMouse: Bool) {
         self.takesMouse = takesMouse
@@ -136,6 +145,11 @@ final class TouchSurfaceView: UIView {
             gesture.delegate = self
             addGestureRecognizer(gesture)
         }
+        // Without this, the iPad's arrow shows over the picture along with
+        // the Mac's pointer. Nothing else depends on it.
+        let arrow = UIPointerInteraction(delegate: self)
+        addInteraction(arrow)
+        self.arrow = arrow
     }
 
     /// The mouse moved with no button down, or stopped doing so.
@@ -258,9 +272,23 @@ final class TouchSurfaceView: UIView {
 
 extension TouchSurfaceView: UIGestureRecognizerDelegate {
     /// A mouse moves while it scrolls or pinches. Its gestures go on
-    /// together, and leave every other gesture as it is.
+    /// together and with whatever else watches it move, such as what hides
+    /// the arrow, and leave every other gesture as it is.
     func gestureRecognizer(_ gesture: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        mouseGestures.contains(gesture) && mouseGestures.contains(other)
+        mouseGestures.contains(gesture) && (mouseGestures.contains(other) || other is UIHoverGestureRecognizer)
+    }
+}
+
+extension TouchSurfaceView: UIPointerInteractionDelegate {
+    /// Where the arrow has a look of its own. Nil leaves it as it is.
+    func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest,
+                            defaultRegion: UIPointerRegion) -> UIPointerRegion? {
+        guard let arrowHidesIn, arrowHidesIn.contains(request.location) else { return nil }
+        return UIPointerRegion(rect: arrowHidesIn)
+    }
+
+    func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
+        .hidden()
     }
 }
