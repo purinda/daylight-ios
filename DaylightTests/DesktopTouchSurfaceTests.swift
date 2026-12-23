@@ -112,7 +112,9 @@ struct DesktopTouchSurfaceTests {
         defer { iPad.isHidden = true }
         let hover = try #require(padView.gestureRecognizers?.compactMap { $0 as? UIHoverGestureRecognizer }.first)
         // A pencil held over the screen is not a mouse.
-        #expect(hover.allowedTouchTypes == [UITouch.TouchType.indirectPointer.rawValue as NSNumber])
+        let allowed = Set(hover.allowedTouchTypes.map(\.intValue))
+        #expect(!allowed.contains(UITouch.TouchType.pencil.rawValue))
+        #expect(allowed.contains(UITouch.TouchType.indirectPointer.rawValue))
     }
 
     /// What listens for a mouse mustn't take a finger, or hold one up.
@@ -122,12 +124,16 @@ struct DesktopTouchSurfaceTests {
         // iOS adds its own, for the arrow.
         let gestures = (view.gestureRecognizers ?? []).filter { $0.delegate === view }
         #expect(gestures.count == 3)
-        let finger = UITouch.TouchType.direct.rawValue as NSNumber
         for gesture in gestures {
-            #expect(!gesture.allowedTouchTypes.contains(finger))
+            // One that watches a mouse hover never takes a touch.
+            for kind in [UITouch.TouchType.direct, .pencil, .indirectPointer] where !(gesture is UIHoverGestureRecognizer) {
+                let touch = StandInTouch(kind, at: point(400, 200), time: 1)
+                #expect(!view.gestureRecognizer(gesture, shouldReceive: touch))
+            }
             #expect(!gesture.cancelsTouchesInView)
             #expect(!gesture.delaysTouchesBegan)
         }
+        #expect(view.gestureRecognizer(UITapGestureRecognizer(), shouldReceive: StandInTouch(at: .zero, time: 1)))
         // A mouse moves and scrolls at once, whatever else is recognised.
         let hover = try #require(gestures.first { $0 is UIHoverGestureRecognizer })
         let scroll = try #require(gestures.first { $0 is UIPanGestureRecognizer } as? UIPanGestureRecognizer)

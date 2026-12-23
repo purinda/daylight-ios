@@ -123,21 +123,16 @@ final class TouchSurfaceView: UIView {
 
     // MARK: A mouse
 
-    /// The types of touch a mouse or trackpad makes. A pencil held over the
-    /// screen isn't one.
-    private static let mouse = [UITouch.TouchType.indirectPointer.rawValue as NSNumber]
-
     private func takeMouse() {
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered))
-        hover.allowedTouchTypes = Self.mouse
+        // A pencil held over the screen isn't a mouse. Apple doesn't say
+        // which type a mouse that hovers has, so the rest are let through.
+        let hovering: [UITouch.TouchType] = [.direct, .indirect, .indirectPointer]
+        hover.allowedTouchTypes = hovering.map { $0.rawValue as NSNumber }
         let scroll = UIPanGestureRecognizer(target: self, action: #selector(scrolled))
-        // A wheel's scrolls and a trackpad's, and no drags of any kind.
+        // A wheel's scrolls and a trackpad's.
         scroll.allowedScrollTypesMask = .all
-        scroll.allowedTouchTypes = []
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
-        // A trackpad's pinches make no touches. `pointing` knows a pinch of
-        // fingers on the screen from the touches themselves.
-        pinch.allowedTouchTypes = []
         mouseGestures = [hover, scroll, pinch]
         for gesture in mouseGestures {
             // The touches are this view's, whatever these make of them.
@@ -159,8 +154,8 @@ final class TouchSurfaceView: UIView {
         case .began, .changed:
             pointing?.mouseMoved(to: point)
         case .ended, .cancelled:
-            // This may end because a button goes down, with the mouse still
-            // over this view.
+            // The mouse is still over this view if iOS ends this as a button
+            // goes down.
             if !isInFront(at: point) { pointing?.mouseLeft(at: point) }
         default:
             break
@@ -272,6 +267,13 @@ final class TouchSurfaceView: UIView {
 }
 
 extension TouchSurfaceView: UIGestureRecognizerDelegate {
+    /// A mouse's gestures are given no touches: `pointing` is told of those
+    /// itself. What a wheel, a trackpad or a mouse that hovers does isn't a
+    /// touch, and iOS doesn't ask about it here.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        gesture is UIHoverGestureRecognizer || !mouseGestures.contains(gesture)
+    }
+
     /// A mouse moves while it scrolls or pinches. Its gestures go on
     /// together and with whatever else watches it move, such as what hides
     /// the arrow, and leave every other gesture as it is.
