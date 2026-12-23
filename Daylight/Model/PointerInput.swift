@@ -5,6 +5,9 @@ enum PointerButton: CaseIterable, Hashable, Sendable {
     /// The button that right-clicks.
     case secondary
     case middle
+    /// The buttons at the side of some mice, which go back and forward
+    /// where the Mac's app has pages.
+    case back, forward
 }
 
 /// What the desktop's pointer sends to the Mac, from touches or from a

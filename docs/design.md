@@ -178,12 +178,12 @@ can't tell two cases apart, they share one message instead of guessing.
   picture's edge the Mac's pointer stops at that edge, and comes back when
   the mouse does. The arrow shows there and over the toolbar, sheets and
   alerts.
-- The mouse's left, right and middle buttons go down and up on the Mac as
-  they do on the mouse, and a drag goes on along the picture's edge until
-  its button comes up. A wheel or two fingers on the trackpad scroll what
-  the mouse points at, the way round set in iPad's Settings, and stop when
-  they do. A button that goes down on the black beside the picture does
-  nothing, nor does a scroll there.
+- The mouse's left, right, middle, Back and Forward buttons go down and up
+  on the Mac as they do on the mouse, and a drag goes on along the
+  picture's edge until its button comes up. A wheel or two fingers on the
+  trackpad scroll what the mouse points at, the way round set in iPad's
+  Settings, and stop when they do. A button that goes down on the black
+  beside the picture does nothing, nor does a scroll there.
 - A finger in Trackpad mode goes on from where the mouse left the pointer.
   On iPhone, where iOS offers a pointer only through AssistiveTouch, the
   app does nothing special for a mouse.

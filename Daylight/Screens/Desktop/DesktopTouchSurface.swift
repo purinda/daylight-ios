@@ -242,7 +242,8 @@ final class TouchSurfaceView: UIView {
     private static func buttons(in event: UIEvent?) -> Set<PointerButton>? {
         guard let mask = event?.buttonMask, !mask.isEmpty else { return nil }
         let buttons: [(UIEvent.ButtonMask, PointerButton)] = [(.primary, .primary), (.secondary, .secondary),
-                                                              (.button(3), .middle)]
+                                                              (.button(3), .middle), (.button(4), .back),
+                                                              (.button(5), .forward)]
         return Set(buttons.filter { mask.contains($0.0) }.map(\.1))
     }
 

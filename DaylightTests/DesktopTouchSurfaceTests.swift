@@ -180,6 +180,26 @@ struct DesktopTouchSurfaceTests {
                                 .button(.middle, pressed: false)])
     }
 
+    @Test(arguments: [(1, PointerButton.primary), (2, .secondary), (3, .middle), (4, .back), (5, .forward)])
+    func eachOfTheMousesButtonsIsTheSameOneOnTheMac(_ number: Int, _ button: PointerButton) throws {
+        let (window, view, _) = try surface(.trackpad, takesMouse: true)
+        defer { window.isHidden = true }
+        let mouse = StandInTouch(.indirectPointer, at: point(400, 200), time: 5)
+        view.touchesBegan([mouse], with: StandInEvent(.button(number)))
+        view.touchesEnded([mouse], with: StandInEvent([]))
+        #expect(sent.inputs == [Self.middle, .button(button, pressed: true), .button(button, pressed: false)])
+    }
+
+    /// A sixth button is none of the Mac's.
+    @Test func aButtonTheMacDoesNotHaveDoesNothing() throws {
+        let (window, view, _) = try surface(.trackpad, takesMouse: true)
+        defer { window.isHidden = true }
+        let mouse = StandInTouch(.indirectPointer, at: point(400, 200), time: 5)
+        view.touchesBegan([mouse], with: StandInEvent(.button(6)))
+        view.touchesEnded([mouse], with: nil)
+        #expect(sent.inputs == [Self.middle])
+    }
+
     @Test func aMouseThatDoesNotSayWhichButtonIsDownClicks() throws {
         let (window, view, _) = try surface(.touch, takesMouse: true)
         defer { window.isHidden = true }

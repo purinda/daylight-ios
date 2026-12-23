@@ -72,6 +72,8 @@ extension MouseButton {
         case .primary: self = .left
         case .secondary: self = .right
         case .middle: self = .middle
+        case .back: self = .back
+        case .forward: self = .forward
         }
     }
 }

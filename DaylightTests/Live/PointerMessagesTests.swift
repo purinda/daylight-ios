@@ -64,7 +64,8 @@ struct PointerMessagesTests {
 
     // MARK: Buttons
 
-    @Test(arguments: [(PointerButton.primary, MouseButton.left), (.secondary, .right), (.middle, .middle)])
+    @Test(arguments: [(PointerButton.primary, MouseButton.left), (.secondary, .right), (.middle, .middle),
+                      (.back, .back), (.forward, .forward)])
     mutating func pressesAndLetsGoOfEachButton(_ button: PointerButton, _ mouse: MouseButton) {
         #expect(pointer.messages(for: .button(button, pressed: true)) == [.button(mouse, pressed: true)])
         #expect(pointer.messages(for: .button(button, pressed: false)) == [.button(mouse, pressed: false)])
