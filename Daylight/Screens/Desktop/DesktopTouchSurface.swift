@@ -27,7 +27,7 @@ struct DesktopTouchSurface: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: TouchSurfaceView, coordinator: ()) {
-        view.pointing?.touchesCancelled()
+        view.takenAway()
         view.pointing = nil
     }
 }
@@ -40,8 +40,13 @@ final class TouchSurfaceView: UIView {
     /// The size of the Mac's picture.
     var picture = CGSize.zero
     var mode = PointerMode.trackpad
+    private let takesMouse: Bool
+    /// The mouse's touches that are down: one while any of its buttons is,
+    /// unless iOS makes one for each.
+    private var mouseTouches: Set<Int> = []
 
     init(frame: CGRect = .zero, takesMouse: Bool) {
+        self.takesMouse = takesMouse
         super.init(frame: frame)
         backgroundColor = .clear
         isMultipleTouchEnabled = true
@@ -65,17 +70,26 @@ final class TouchSurfaceView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        // Fingers that are down when the view goes never lift on it.
-        if window == nil { pointing?.touchesCancelled() }
+        if window == nil { takenAway() }
+    }
+
+    /// This view goes. Fingers and buttons that are down never come up on
+    /// it.
+    fileprivate func takenAway() {
+        mouseTouches = []
+        pointing?.touchesCancelled()
+        pointing?.mouseCancelled()
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        mouseBegan(touches, with: event)
         let fingers = Self.fingers(in: touches)
         guard let time = fingers.last?.timestamp else { return }
         pointing?.touchesBegan(fingers.map { (Self.id(of: $0), $0.location(in: self)) }, time: time)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        mouseMoved(touches, with: event)
         let fingers = Self.fingers(in: touches)
         guard let time = fingers.last?.timestamp else { return }
         // Fingers that move at the same moment are told of together.
@@ -84,12 +98,14 @@ final class TouchSurfaceView: UIView {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        mouseEnded(touches, with: event)
         let fingers = Self.fingers(in: touches)
         guard let time = fingers.last?.timestamp else { return }
         pointing?.touchesEnded(fingers.map(Self.id), time: time)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        mouseCancelled(touches)
         guard !Self.fingers(in: touches).isEmpty else { return }
         pointing?.touchesCancelled()
     }
@@ -121,6 +137,53 @@ final class TouchSurfaceView: UIView {
         }
     }
 
+    /// The mouse makes a touch when a button goes down, which ends when the
+    /// last comes up. The event says which buttons are down.
+    private func mouseBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let mouse = mouse(in: touches)
+        guard let touch = mouse.last else { return }
+        mouseTouches.formUnion(mouse.map(Self.id))
+        // A mouse that says nothing of its buttons clicks, as in any app.
+        pointing?.mousePressed(Self.buttons(in: event) ?? [.primary], at: touch.location(in: self))
+    }
+
+    private func mouseMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch = mouse(in: touches).last else { return }
+        pointing?.mouseDragged(to: touch.location(in: self), buttons: Self.buttons(in: event))
+    }
+
+    private func mouseEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let mouse = mouse(in: touches)
+        guard let touch = mouse.last else { return }
+        mouseTouches.subtract(mouse.map(Self.id))
+        if mouseTouches.isEmpty {
+            pointing?.mouseReleased(at: touch.location(in: self))
+        } else {
+            pointing?.mouseDragged(to: touch.location(in: self), buttons: Self.buttons(in: event))
+        }
+    }
+
+    private func mouseCancelled(_ touches: Set<UITouch>) {
+        guard !mouse(in: touches).isEmpty else { return }
+        mouseTouches = []
+        pointing?.mouseCancelled()
+    }
+
+    /// The mouse's touches among `touches`, the latest last. None where a
+    /// mouse doesn't work the Mac.
+    private func mouse(in touches: Set<UITouch>) -> [UITouch] {
+        guard takesMouse else { return [] }
+        return touches.filter { $0.type == .indirectPointer }.sorted { $0.timestamp < $1.timestamp }
+    }
+
+    /// The buttons `event` says are down, or nil if it says of none.
+    private static func buttons(in event: UIEvent?) -> Set<PointerButton>? {
+        guard let mask = event?.buttonMask, !mask.isEmpty else { return nil }
+        let buttons: [(UIEvent.ButtonMask, PointerButton)] = [(.primary, .primary), (.secondary, .secondary),
+                                                              (.button(3), .middle)]
+        return Set(buttons.filter { mask.contains($0.0) }.map(\.1))
+    }
+
     /// Whether nothing, such as the toolbar or a sheet, lies over this view
     /// at `point`, which is in it.
     private func isInFront(at point: CGPoint) -> Bool {
@@ -138,8 +201,8 @@ final class TouchSurfaceView: UIView {
             .sorted { $0.timestamp < $1.timestamp }
     }
 
-    /// A number for a finger that is the same from when it comes down
-    /// until it lifts.
+    /// A number for a touch that is the same from when it begins until it
+    /// ends.
     private static func id(of touch: UITouch) -> Int {
         ObjectIdentifier(touch).hashValue
     }

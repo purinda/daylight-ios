@@ -1,5 +1,5 @@
 /// A button of the Mac's mouse.
-enum PointerButton: Hashable, Sendable {
+enum PointerButton: CaseIterable, Hashable, Sendable {
     /// The button that clicks.
     case primary
     /// The button that right-clicks.

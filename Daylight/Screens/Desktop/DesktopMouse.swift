@@ -5,15 +5,37 @@ import CoreGraphics
 /// (section 4.4).
 ///
 /// The Mac's pointer goes where the mouse is over the picture. Past the
-/// picture's edge it stops at that edge until the mouse comes back.
+/// picture's edge it stops at that edge until the mouse comes back, or goes
+/// along it while a button is down. A button that goes down on the black
+/// beside the picture does nothing, however far the mouse then goes.
 ///
-/// `DesktopPointer` tells it of the mouse, and of where the picture is.
+/// `DesktopPointer` tells it of the mouse, and of where the picture is. It
+/// never leaves a button down on the Mac: each goes up when it does on the
+/// mouse, when the system takes the mouse away and when it is told to let
+/// go.
 struct DesktopMouse: Sendable {
+    /// What the mouse does from when its first button goes down until its
+    /// last comes up.
+    private enum Press: Sendable {
+        /// No button is down.
+        case none
+        /// It works the Mac.
+        case works
+        /// Nothing more: it began on the black, or was told to let go.
+        case spent
+    }
+
+    private var press = Press.none
+    /// The buttons it holds down on the Mac.
+    private(set) var held: Set<PointerButton> = []
     /// Whether the Mac's pointer is where the mouse is.
     private(set) var isFollowed = false
 
-    /// The mouse moved to `point`.
+    // MARK: Moving
+
+    /// The mouse moved to `point`, with no button down.
     mutating func moved(to point: CGPoint, over viewport: DesktopViewport) -> [PointerInput] {
+        guard press == .none else { return [] }
         guard !viewport.shows(at: point) else {
             isFollowed = true
             return Self.place(nearest: point, in: viewport)
@@ -24,17 +46,70 @@ struct DesktopMouse: Sendable {
     /// The mouse is no longer over the desktop but at `point`: past its
     /// edge, or over something that lies on it, such as the toolbar.
     mutating func left(at point: CGPoint, over viewport: DesktopViewport) -> [PointerInput] {
-        guard isFollowed else { return [] }
+        guard press == .none, isFollowed else { return [] }
         isFollowed = false
         // A mouse that left the picture quickly was last seen short of its
         // edge, and the Mac shows its Dock and hot corners only at the edge.
         return viewport.shows(at: point) ? [] : Self.place(nearest: point, in: viewport)
     }
 
-    /// The Mac's pointer goes its own way: a finger moves it now, or a
-    /// sheet has opened.
-    mutating func letGo() {
+    // MARK: Buttons
+
+    /// A button went down at `point`. `buttons` are all that are now down.
+    mutating func pressed(_ buttons: Set<PointerButton>, at point: CGPoint,
+                          over viewport: DesktopViewport) -> [PointerInput] {
+        if press == .none { press = viewport.shows(at: point) ? .works : .spent }
+        return dragged(to: point, buttons: buttons, over: viewport)
+    }
+
+    /// The mouse moved to `point` with a button down, or another went down
+    /// or came up. `buttons` are all that are now down, or nil if they are
+    /// the same as before.
+    mutating func dragged(to point: CGPoint, buttons: Set<PointerButton>?,
+                          over viewport: DesktopViewport) -> [PointerInput] {
+        guard press == .works else { return [] }
+        let place = Self.place(nearest: point, in: viewport)
+        isFollowed = !place.isEmpty
+        guard let buttons else { return place }
+        var sent = place + release(held.subtracting(buttons))
+        guard isFollowed else { return sent }
+        for button in PointerButton.allCases where buttons.contains(button) && !held.contains(button) {
+            held.insert(button)
+            sent.append(.button(button, pressed: true))
+        }
+        return sent
+    }
+
+    /// The last button that was down came up, at `point`.
+    mutating func released(at point: CGPoint, over viewport: DesktopViewport) -> [PointerInput] {
+        let sent = dragged(to: point, buttons: [], over: viewport)
+        press = .none
+        isFollowed = isFollowed && viewport.shows(at: point)
+        return sent
+    }
+
+    // MARK: Letting go
+
+    /// Lets go of what it holds, and does nothing more until its buttons
+    /// are up: a finger has come down, a sheet has opened, the app has left
+    /// the front, or the desktop has closed. The Mac's pointer goes its own
+    /// way until the mouse next moves.
+    mutating func letGo() -> [PointerInput] {
+        if press != .none { press = .spent }
         isFollowed = false
+        return release(held)
+    }
+
+    /// The system took the mouse away, buttons and all.
+    mutating func cancelled() -> [PointerInput] {
+        let sent = letGo()
+        press = .none
+        return sent
+    }
+
+    private mutating func release(_ buttons: Set<PointerButton>) -> [PointerInput] {
+        held.subtract(buttons)
+        return PointerButton.allCases.filter(buttons.contains).map { .button($0, pressed: false) }
     }
 
     private static func place(nearest point: CGPoint, in viewport: DesktopViewport) -> [PointerInput] {

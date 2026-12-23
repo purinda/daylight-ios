@@ -155,4 +155,278 @@ struct DesktopMouseTests {
         expect(pointer.mouseMoved(to: point(200, 200)), sends: [.place(x: 0.25, y: 0.25)])
         #expect(pointer.mouse.isFollowed)
     }
+
+    // MARK: Buttons
+
+    private func down(_ button: PointerButton) -> PointerInput { .button(button, pressed: true) }
+    private func up(_ button: PointerButton) -> PointerInput { .button(button, pressed: false) }
+
+    @Test(arguments: PointerMode.allCases, PointerButton.allCases)
+    func aButtonGoesDownAndUpAsItDoesOnTheMouse(_ mode: PointerMode, _ button: PointerButton) {
+        var pointer = Self.pointer(mode)
+        _ = pointer.mouseMoved(to: point(200, 200))
+        expect(pointer.mousePressed([button], at: point(200, 200)), sends: [down(button)])
+        #expect(pointer.mouse.held == [button])
+        // It isn't a hold, and needs no time.
+        #expect(pointer.deadline == nil)
+        expect(pointer.mouseReleased(at: point(200, 200)), sends: [up(button)])
+        #expect(pointer.mouse.held.isEmpty)
+        // A second click in the same place is a double-click on the Mac.
+        expect(pointer.mousePressed([button], at: point(200, 200)), sends: [down(button)])
+        expect(pointer.mouseReleased(at: point(200, 200)), sends: [up(button)])
+        #expect(pointer.mouse.isFollowed)
+    }
+
+    /// The Mac takes no button before it has been told a place, and clicks
+    /// where its pointer is.
+    @Test func aClickGoesWhereTheMouseIsThoughItWasNotSeenToMoveThere() {
+        var pointer = Self.pointer(.trackpad)
+        expect(pointer.mousePressed([.primary], at: point(200, 200)), sends: [.place(x: 0.25, y: 0.25), down(.primary)])
+        expect(pointer.mouseReleased(at: point(208, 200)), sends: [.place(x: 0.26, y: 0.25), up(.primary)])
+    }
+
+    @Test(arguments: PointerMode.allCases)
+    func aDragGoesAlongThePicturesEdgeUntilTheButtonComesUp(_ mode: PointerMode) {
+        var pointer = Self.pointer(mode)
+        _ = pointer.mousePressed([.primary], at: point(400, 300))
+        expect(pointer.mouseDragged(to: point(600, 400)), sends: [.place(x: 0.75, y: 0.75)])
+        expect(pointer.mouseDragged(to: point(600, 400)), sends: [])
+        // Below the picture, along it, and out of the window.
+        expect(pointer.mouseDragged(to: point(600, 580)), sends: [.place(x: 0.75, y: 1)])
+        expect(pointer.mouseDragged(to: point(200, 560)), sends: [.place(x: 0.25, y: 1)])
+        expect(pointer.mouseDragged(to: point(-90, 900)), sends: [.place(x: 0, y: 1)])
+        // What only a mouse with no button down does is not taken for it.
+        expect(pointer.mouseMoved(to: point(400, 300)), sends: [])
+        expect(pointer.mouseLeft(at: point(400, 20)), sends: [])
+        #expect(pointer.mouse.held == [.primary])
+        expect(pointer.mouseReleased(at: point(-90, 900)), sends: [up(.primary)])
+        #expect(!pointer.mouse.isFollowed)
+        expect(pointer.mouseMoved(to: point(200, 560)), sends: [])
+        expect(pointer.mouseMoved(to: point(400, 300)), sends: [Self.middle])
+    }
+
+    @Test(arguments: PointerMode.allCases)
+    func aButtonThatGoesDownOnTheBlackDoesNothingUntilItIsUp(_ mode: PointerMode) {
+        var pointer = Self.pointer(mode)
+        _ = pointer.mouseMoved(to: point(400, 480))
+        _ = pointer.mouseMoved(to: point(400, 560))
+        expect(pointer.mousePressed([.primary], at: point(400, 560)), sends: [])
+        expect(pointer.mouseDragged(to: point(400, 300)), sends: [])
+        // Not even with another button, over the picture.
+        expect(pointer.mousePressed([.primary, .secondary], at: point(400, 300)), sends: [])
+        expect(pointer.mouseDragged(to: point(410, 300), buttons: [.secondary]), sends: [])
+        #expect(!pointer.mouse.isFollowed)
+        expect(pointer.mouseReleased(at: point(400, 300)), sends: [])
+        #expect(!pointer.mouse.isFollowed)
+        expect(pointer.mousePressed([.primary], at: point(400, 300)), sends: [Self.middle, down(.primary)])
+    }
+
+    /// iOS may tell of a second button with a touch of its own, or only in
+    /// the next movement.
+    @Test(arguments: [false, true])
+    func aSecondButtonGoesDownAndUpDuringADrag(_ hasItsOwnTouch: Bool) {
+        var pointer = Self.pointer(.trackpad)
+        _ = pointer.mousePressed([.primary], at: point(400, 300))
+        let both: Set<PointerButton> = [.primary, .secondary]
+        if hasItsOwnTouch {
+            expect(pointer.mousePressed(both, at: point(400, 300)), sends: [down(.secondary)])
+        } else {
+            expect(pointer.mouseDragged(to: point(400, 300), buttons: both), sends: [down(.secondary)])
+        }
+        #expect(pointer.mouse.held == both)
+        expect(pointer.mouseDragged(to: point(600, 400)), sends: [.place(x: 0.75, y: 0.75)])
+        // The first comes up, and the second drags on.
+        expect(pointer.mouseDragged(to: point(400, 300), buttons: [.secondary]), sends: [Self.middle, up(.primary)])
+        expect(pointer.mouseDragged(to: point(600, 400), buttons: [.secondary]), sends: [.place(x: 0.75, y: 0.75)])
+        // It goes down again past the picture's edge, as part of the drag.
+        expect(pointer.mouseDragged(to: point(600, 590), buttons: both), sends: [.place(x: 0.75, y: 1), down(.primary)])
+        // Both come up at once.
+        expect(pointer.mouseReleased(at: point(600, 590)), sends: [up(.primary), up(.secondary)])
+        #expect(pointer.mouse.held.isEmpty)
+    }
+
+    @Test func aDragItWasNotToldTheBeginningOfDoesNothing() {
+        var pointer = Self.pointer(.touch)
+        expect(pointer.mouseDragged(to: point(400, 300), buttons: [.primary]), sends: [])
+        expect(pointer.mouseReleased(at: point(400, 300)), sends: [])
+        #expect(!pointer.mouse.isFollowed)
+        expect(pointer.mouseCancelled(), sends: [])
+    }
+
+    // MARK: Letting go
+
+    private enum End: CaseIterable {
+        case letGo, modeChanges, fingerComesDown, mouseTakenAway
+    }
+
+    /// Two buttons are down, and the rest of the drag does nothing until
+    /// both are up.
+    @Test(arguments: PointerMode.allCases)
+    func whateverEndsADragLetsGoOfEveryButton(_ mode: PointerMode) {
+        for end in End.allCases {
+            var pointer = Self.pointer(mode)
+            _ = pointer.mousePressed([.primary], at: point(400, 300))
+            _ = pointer.mousePressed([.primary, .middle], at: point(400, 300))
+            let released = [up(.primary), up(.middle)]
+            switch end {
+            case .letGo:
+                expect(pointer.letGo(), sends: released)
+                expect(pointer.letGo(), sends: [])
+            case .modeChanges:
+                expect(pointer.switchMode(to: mode), sends: [])
+                expect(pointer.switchMode(to: mode == .touch ? .trackpad : .touch), sends: released)
+            case .fingerComesDown:
+                expect(pointer.touchBegan(1, at: point(200, 200), time: 0), sends: released)
+                expect(pointer.touchesCancelled(), sends: [])
+            case .mouseTakenAway:
+                expect(pointer.mouseCancelled(), sends: released)
+                expect(pointer.mouseCancelled(), sends: [])
+            }
+            #expect(pointer.mouse.held.isEmpty)
+            #expect(!pointer.mouse.isFollowed)
+            expect(pointer.mouseDragged(to: point(600, 400)), sends: [])
+            expect(pointer.mouseDragged(to: point(610, 400), buttons: [.primary]), sends: [])
+            expect(pointer.mouseDragged(to: point(620, 400), buttons: [.primary, .middle]), sends: [])
+            expect(pointer.mouseReleased(at: point(600, 400)), sends: [])
+            // And then it works again.
+            expect(pointer.mousePressed([.primary], at: point(200, 200)),
+                   sends: [.place(x: 0.25, y: 0.25), down(.primary)])
+            expect(pointer.mouseReleased(at: point(200, 200)), sends: [up(.primary)])
+        }
+    }
+
+    /// The desktop has no size for a moment, as while its window is made
+    /// another size.
+    @Test func aButtonComesUpThoughThePictureHasNoSize() {
+        for isReleased in [true, false] {
+            var pointer = Self.pointer(.trackpad)
+            _ = pointer.mousePressed([.primary], at: point(400, 300))
+            pointer.resize(to: .zero)
+            expect(pointer.mouseDragged(to: point(500, 300), buttons: [.primary, .secondary]), sends: [])
+            if isReleased {
+                expect(pointer.mouseReleased(at: point(500, 300)), sends: [up(.primary)])
+            } else {
+                expect(pointer.mouseDragged(to: point(500, 300), buttons: [.secondary]), sends: [up(.primary)])
+                expect(pointer.mouseReleased(at: point(500, 300)), sends: [])
+            }
+            #expect(pointer.mouse.held.isEmpty)
+        }
+    }
+
+    /// A button of the mouse ends what fingers are doing, as another finger
+    /// does.
+    @Test(arguments: PointerMode.allCases)
+    func aMouseButtonEndsAFingersDrag(_ mode: PointerMode) {
+        var pointer = Self.pointer(mode)
+        switch mode {
+        case .trackpad:
+            _ = pointer.touchBegan(1, at: point(100, 200), time: 0)
+            _ = pointer.touchEnded(1, time: 0.1)
+            _ = pointer.touchBegan(2, at: point(100, 200), time: 0.2)
+            _ = pointer.touchMoved(2, to: point(150, 200), time: 1)
+        case .touch:
+            _ = pointer.touchBegan(2, at: point(100, 200), time: 0)
+            _ = pointer.timePassed(0.5)
+        }
+        #expect(pointer.held == .primary)
+        expect(pointer.mousePressed([.primary], at: point(400, 300)), sends: [up(.primary), Self.middle, down(.primary)])
+        #expect(pointer.held == nil)
+        // The finger does nothing more, and the mouse drags.
+        expect(pointer.touchMoved(2, to: point(700, 300), time: 2), sends: [])
+        expect(pointer.mouseDragged(to: point(600, 400)), sends: [.place(x: 0.75, y: 0.75)])
+        expect(pointer.touchEnded(2, time: 3), sends: [])
+        expect(pointer.mouseReleased(at: point(600, 400)), sends: [up(.primary)])
+    }
+
+    /// Whatever a mouse and fingers do, in whatever order, no button goes
+    /// down twice or comes up without having gone down, and none is down
+    /// once both are up or have been told to let go.
+    @Test(arguments: PointerMode.allCases)
+    func neverLeavesAButtonDown(_ mode: PointerMode) {
+        var random = SeededGenerator(seed: mode == .trackpad ? 3 : 5)
+        var presses = 0, together = 0
+        for _ in 0..<400 {
+            var pointer = Self.pointer(mode)
+            var fingers: Set<Int> = [], buttons: Set<PointerButton> = [], pressed: Set<PointerButton> = []
+            var isPlaced = false, time = 0.0
+            func check(_ sent: [PointerInput], _ comment: Comment) {
+                for input in sent {
+                    // The Mac takes nothing until it has been told a place.
+                    if case .place = input { isPlaced = true }
+                    #expect(isPlaced, comment)
+                    guard case .button(let button, let isPressed) = input else { continue }
+                    if isPressed {
+                        #expect(pressed.insert(button).inserted, comment)
+                        presses += 1
+                        if pressed.count > 1 { together += 1 }
+                    } else {
+                        #expect(pressed.remove(button) != nil, comment)
+                    }
+                }
+                #expect(pointer.mouse.held.union(pointer.held.map { [$0] } ?? []) == pressed, comment)
+                #expect(pointer.mouse.held.isEmpty || pointer.held == nil, comment)
+                if fingers.isEmpty, buttons.isEmpty { #expect(pressed.isEmpty, comment) }
+            }
+            for step in 0..<80 {
+                time += [0.01, 0.05, 0.2, 0.6].randomElement(using: &random) ?? 0
+                let at = CGPoint(x: .random(in: -50...850, using: &random), y: .random(in: -50...650, using: &random))
+                let button = PointerButton.allCases.randomElement(using: &random) ?? .primary
+                switch Int.random(in: 0..<16, using: &random) {
+                case 0...3 where !buttons.contains(button):
+                    buttons.insert(button)
+                    // A second button may be told of only as the mouse moves.
+                    if buttons.count == 1 || Bool.random(using: &random) {
+                        check(pointer.mousePressed(buttons, at: at), "pressed")
+                    } else {
+                        check(pointer.mouseDragged(to: at, buttons: buttons), "pressed as it moved")
+                    }
+                case 4...6 where buttons.contains(button):
+                    buttons.remove(button)
+                    if buttons.isEmpty {
+                        check(pointer.mouseReleased(at: at), "released")
+                    } else {
+                        check(pointer.mouseDragged(to: at, buttons: buttons), "one released")
+                    }
+                case 7...8:
+                    check(buttons.isEmpty ? pointer.mouseMoved(to: at) : pointer.mouseDragged(to: at), "moved")
+                case 9:
+                    check(pointer.mouseLeft(at: at), "left")
+                case 10 where fingers.count < 3:
+                    fingers.insert(step + 100)
+                    check(pointer.touchBegan(step + 100, at: at, time: time), "finger down")
+                case 11:
+                    if let finger = fingers.sorted().first { check(pointer.touchMoved(finger, to: at, time: time), "finger") }
+                case 12:
+                    if let finger = fingers.sorted().first {
+                        fingers.remove(finger)
+                        check(pointer.touchEnded(finger, time: time), "finger up")
+                    }
+                case 13:
+                    check(pointer.timePassed(time), "time")
+                case 14 where step % 3 == 0:
+                    check(Bool.random(using: &random) ? pointer.letGo()
+                        : pointer.switchMode(to: pointer.mode == .trackpad ? .touch : .trackpad), "let go")
+                    #expect(pressed.isEmpty)
+                case 15 where step % 3 == 0:
+                    buttons = []
+                    check(pointer.mouseCancelled(), "taken away")
+                default:
+                    break
+                }
+            }
+            if !buttons.isEmpty {
+                buttons = []
+                check(pointer.mouseReleased(at: point(400, 300)), "last")
+            }
+            for finger in fingers.sorted() {
+                fingers.remove(finger)
+                check(pointer.touchEnded(finger, time: time + 1), "last finger")
+            }
+            #expect(pressed.isEmpty)
+        }
+        // The made-up mouse did press buttons, some of them together, or
+        // this showed nothing.
+        #expect(presses > 500)
+        #expect(together > 50)
+    }
 }

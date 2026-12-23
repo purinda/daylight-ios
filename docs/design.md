@@ -174,9 +174,16 @@ can't tell two cases apart, they share one message instead of guessing.
 - On iPad a mouse or trackpad works the Mac directly, in the same way in
   both pointer modes. Over the picture, the Mac's pointer goes where the
   mouse is. Past the picture's edge it stops at that edge, and comes back
-  when the mouse does. A finger in Trackpad mode goes on from where the
-  mouse left the pointer. On iPhone, where iOS offers a pointer only
-  through AssistiveTouch, the app does nothing special for a mouse.
+  when the mouse does. The left, right and middle buttons go down and up on
+  the Mac as they do on the mouse, and a drag goes on along the picture's
+  edge until its button comes up. A button that goes down on the black
+  beside the picture does nothing. A finger in Trackpad mode goes on from
+  where the mouse left the pointer. On iPhone, where iOS offers a pointer
+  only through AssistiveTouch, the app does nothing special for a mouse.
+- No mouse button stays down on the Mac. When a sheet opens, the app leaves
+  the front, the pointer mode changes, a finger touches the desktop or the
+  session ends, every button comes up, and the rest of that drag does
+  nothing.
 - The iPad's pointer isn't captured. That needs the app's window made in
   UIKit, which hasn't been approved.
 - A small toolbar holds Keyboard, Pointer mode, Clipboard & Files,

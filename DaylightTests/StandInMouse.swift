@@ -18,3 +18,15 @@ final class StandInHover: UIHoverGestureRecognizer {
 
     override func location(in view: UIView?) -> CGPoint { point }
 }
+
+/// A made-up event that says which of a mouse's buttons are down.
+final class StandInEvent: UIEvent {
+    private let made: UIEvent.ButtonMask
+
+    init(_ buttons: UIEvent.ButtonMask) {
+        made = buttons
+        super.init()
+    }
+
+    override var buttonMask: UIEvent.ButtonMask { made }
+}

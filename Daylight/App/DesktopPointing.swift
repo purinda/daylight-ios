@@ -76,6 +76,29 @@ final class DesktopPointing {
         act { $0.mouseLeft(at: point) }
     }
 
+    /// A button of the mouse went down at `point`. `buttons` are all that
+    /// are now down.
+    func mousePressed(_ buttons: Set<PointerButton>, at point: CGPoint) {
+        act { $0.mousePressed(buttons, at: point) }
+    }
+
+    /// The mouse moved to `point` with a button down, or another went down
+    /// or came up. `buttons` are all that are now down, or nil if they are
+    /// the same as before.
+    func mouseDragged(to point: CGPoint, buttons: Set<PointerButton>? = nil) {
+        act { $0.mouseDragged(to: point, buttons: buttons) }
+    }
+
+    /// The last of the mouse's buttons came up, at `point`.
+    func mouseReleased(at point: CGPoint) {
+        act { $0.mouseReleased(at: point) }
+    }
+
+    /// The system took the mouse away, or the view that it was over went.
+    func mouseCancelled() {
+        act { $0.mouseCancelled() }
+    }
+
     /// Lets go of whatever is held: a sheet has opened or the app has left
     /// the front.
     func letGo() {

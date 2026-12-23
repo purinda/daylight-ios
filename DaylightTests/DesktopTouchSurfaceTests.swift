@@ -85,8 +85,8 @@ struct DesktopTouchSurfaceTests {
         #expect(sent.inputs == [Self.middle, .scroll(right: 0, down: 20)])
     }
 
-    /// A mouse or trackpad joined to the device has a pointer of its own,
-    /// which is not a touch.
+    /// Where a mouse doesn't work the Mac, as on iPhone, its buttons do
+    /// nothing. They aren't fingers.
     @Test func thePointerOfAMouseIsNotAFinger() throws {
         let (window, view, _) = try surface(.touch)
         defer { window.isHidden = true }
@@ -138,6 +138,72 @@ struct DesktopTouchSurfaceTests {
         view.hovered(StandInHover(.ended, at: point(400, 40)))
         #expect(pointing.pointer?.mouse.isFollowed == false)
         #expect(sent.inputs == [.place(x: 0.5, y: 0.25)])
+    }
+
+    @Test func aMousesButtonsWorkTheMacs() throws {
+        let (window, view, _) = try surface(.trackpad, takesMouse: true)
+        defer { window.isHidden = true }
+        let mouse = StandInTouch(.indirectPointer, at: point(200, 100), time: 5)
+        view.touchesBegan([mouse], with: StandInEvent(.secondary))
+        view.touchesMoved([mouse.moved(to: point(400, 200), time: 5.1)], with: StandInEvent([.secondary, .button(3)]))
+        // The event of a touch that ends may still say its button is down.
+        view.touchesEnded([mouse.moved(to: point(400, 200), time: 5.2)], with: StandInEvent(.secondary))
+        #expect(sent.inputs == [.place(x: 0.25, y: 0.25), .button(.secondary, pressed: true), Self.middle,
+                                .button(.middle, pressed: true), .button(.secondary, pressed: false),
+                                .button(.middle, pressed: false)])
+    }
+
+    @Test func aMouseThatDoesNotSayWhichButtonIsDownClicks() throws {
+        let (window, view, _) = try surface(.touch, takesMouse: true)
+        defer { window.isHidden = true }
+        let mouse = StandInTouch(.indirectPointer, at: point(400, 200), time: 5)
+        view.touchesBegan([mouse], with: nil)
+        view.touchesMoved([mouse], with: StandInEvent([]))
+        view.touchesEnded([mouse], with: nil)
+        #expect(sent.inputs == [Self.middle] + Self.click)
+    }
+
+    /// iOS might make a touch for each button. The first that ends leaves
+    /// the other button down.
+    @Test func eachButtonMayHaveATouchOfItsOwn() throws {
+        let (window, view, _) = try surface(.trackpad, takesMouse: true)
+        defer { window.isHidden = true }
+        let left = StandInTouch(.indirectPointer, at: point(400, 200), time: 5)
+        let right = StandInTouch(.indirectPointer, at: point(400, 200), time: 5.1)
+        view.touchesBegan([left], with: StandInEvent(.primary))
+        view.touchesBegan([right], with: StandInEvent([.primary, .secondary]))
+        view.touchesEnded([left], with: StandInEvent(.secondary))
+        #expect(sent.inputs == [Self.middle, .button(.primary, pressed: true), .button(.secondary, pressed: true),
+                                .button(.primary, pressed: false)])
+        view.touchesEnded([right], with: StandInEvent([]))
+        #expect(sent.inputs.last == .button(.secondary, pressed: false))
+        #expect(sent.inputs.count == 5)
+
+        // Both at once.
+        view.touchesBegan([left, right], with: StandInEvent([.primary, .secondary]))
+        view.touchesEnded([left, right], with: nil)
+        #expect(sent.inputs.suffix(2) == [.button(.primary, pressed: false), .button(.secondary, pressed: false)])
+        #expect(sent.inputs.count == 9)
+    }
+
+    /// However the view loses the mouse, the Mac's button comes up once.
+    @Test func aMouseThatIsTakenAwayReleasesWhatItHolds() throws {
+        let losses: [(TouchSurfaceView, StandInTouch) -> Void] = [
+            { view, mouse in view.touchesCancelled([mouse], with: nil) },
+            { view, _ in view.removeFromSuperview() },
+            { view, _ in DesktopTouchSurface.dismantleUIView(view, coordinator: ()) },
+        ]
+        for lose in losses {
+            sent.inputs = []
+            let (window, view, _) = try surface(.trackpad, takesMouse: true)
+            defer { window.isHidden = true }
+            let mouse = StandInTouch(.indirectPointer, at: point(400, 200), time: 5)
+            view.touchesBegan([mouse], with: StandInEvent(.primary))
+            lose(view, mouse)
+            view.touchesMoved([mouse.moved(to: point(200, 100), time: 5.1)], with: StandInEvent(.primary))
+            view.touchesEnded([mouse], with: nil)
+            #expect(sent.inputs == [Self.middle] + Self.click)
+        }
     }
 
     /// A drag under way in Trackpad mode: double-tap, and move.

@@ -14,7 +14,8 @@ import Foundation
 /// It is told of every touch and of the time, and gives back what to send
 /// the Mac, in order. It never leaves a button down: one goes up when its
 /// finger lifts, when another finger joins it, when touches are cancelled
-/// and when it is told to let go.
+/// and when it is told to let go. A finger that comes down ends what the
+/// mouse was doing, and a mouse button what fingers were.
 struct DesktopPointer: Sendable {
     /// How long and how far a touch goes before it means something else.
     struct Limits: Sendable {
@@ -80,7 +81,7 @@ struct DesktopPointer: Sendable {
     private(set) var viewport: DesktopViewport
     /// What the Mac has been told of where its pointer is.
     private(set) var placement = Placement.unknown
-    /// The button that is down on the Mac.
+    /// The button that a finger holds down on the Mac.
     private(set) var held: PointerButton?
     /// The mouse or trackpad joined to this device.
     private(set) var mouse = DesktopMouse()
@@ -120,8 +121,7 @@ struct DesktopPointer: Sendable {
 
     /// A finger came down.
     mutating func touchBegan(_ id: Int, at point: CGPoint, time: TimeInterval) -> [PointerInput] {
-        mouse.letGo()
-        var sent = timePassed(time)
+        var sent = mouse.letGo() + timePassed(time)
         down.insert(id)
         let touch = Touch(id: id, start: point, began: time, last: point, lastTime: time)
         switch gesture {
@@ -264,11 +264,14 @@ struct DesktopPointer: Sendable {
         return release()
     }
 
-    /// Lets go of whatever is held, and takes no more from the fingers that
-    /// are down: a sheet has opened, the app has left the front, or the
-    /// desktop has closed.
+    /// Lets go of whatever is held, and takes no more from the fingers and
+    /// the mouse's buttons that are down: a sheet has opened, the app has
+    /// left the front, or the desktop has closed.
     mutating func letGo() -> [PointerInput] {
-        mouse.letGo()
+        mouse.letGo() + fingersLetGo()
+    }
+
+    private mutating func fingersLetGo() -> [PointerInput] {
         gesture = down.isEmpty ? .none : .spent
         lastTap = nil
         return release()
@@ -286,6 +289,29 @@ struct DesktopPointer: Sendable {
     /// The mouse is no longer over the desktop but at `point`.
     mutating func mouseLeft(at point: CGPoint) -> [PointerInput] {
         sending(mouse.left(at: point, over: viewport))
+    }
+
+    /// A button of the mouse went down at `point`. `buttons` are all that
+    /// are now down.
+    mutating func mousePressed(_ buttons: Set<PointerButton>, at point: CGPoint) -> [PointerInput] {
+        fingersLetGo() + sending(mouse.pressed(buttons, at: point, over: viewport))
+    }
+
+    /// The mouse moved to `point` with a button down, or another went down
+    /// or came up. `buttons` are all that are now down, or nil if they are
+    /// the same as before.
+    mutating func mouseDragged(to point: CGPoint, buttons: Set<PointerButton>? = nil) -> [PointerInput] {
+        sending(mouse.dragged(to: point, buttons: buttons, over: viewport))
+    }
+
+    /// The last of the mouse's buttons came up, at `point`.
+    mutating func mouseReleased(at point: CGPoint) -> [PointerInput] {
+        sending(mouse.released(at: point, over: viewport))
+    }
+
+    /// The system took the mouse away, buttons and all.
+    mutating func mouseCancelled() -> [PointerInput] {
+        mouse.cancelled()
     }
 
     /// What the mouse sends, without telling the Mac again to put its
