@@ -30,6 +30,8 @@ struct DesktopMouse: Sendable {
     private(set) var held: Set<PointerButton> = []
     /// Whether the Mac's pointer is where the mouse is.
     private(set) var isFollowed = false
+    /// Whether a scroll is under way that works the Mac.
+    private var isScrolling = false
 
     // MARK: Moving
 
@@ -88,14 +90,30 @@ struct DesktopMouse: Sendable {
         return sent
     }
 
+    // MARK: Scrolling
+
+    /// The mouse's wheel, or two fingers on the trackpad, began to scroll.
+    mutating func scrollBegan() {
+        isScrolling = true
+    }
+
+    /// The scroll moves what is at `point` by `movement`. It does nothing on
+    /// the black beside the picture, or while a button is down.
+    mutating func scrolled(by movement: CGPoint, at point: CGPoint, over viewport: DesktopViewport) -> [PointerInput] {
+        guard isScrolling, press == .none, movement != .zero, viewport.shows(at: point) else { return [] }
+        isFollowed = true
+        return Self.place(nearest: point, in: viewport) + [.scroll(right: movement.x, down: movement.y)]
+    }
+
     // MARK: Letting go
 
     /// Lets go of what it holds, and does nothing more until its buttons
     /// are up: a finger has come down, a sheet has opened, the app has left
-    /// the front, or the desktop has closed. The Mac's pointer goes its own
-    /// way until the mouse next moves.
+    /// the front, or the desktop has closed. A scroll under way ends too.
+    /// The Mac's pointer goes its own way until the mouse next moves.
     mutating func letGo() -> [PointerInput] {
         if press != .none { press = .spent }
+        isScrolling = false
         isFollowed = false
         return release(held)
     }

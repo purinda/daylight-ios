@@ -94,6 +94,19 @@ final class DesktopPointing {
         act { $0.mouseReleased(at: point) }
     }
 
+    /// The mouse's wheel, or two fingers on its trackpad, began to scroll.
+    func mouseScrollBegan() {
+        act {
+            $0.mouseScrollBegan()
+            return []
+        }
+    }
+
+    /// The mouse's scroll moves what is at `point` by `movement`.
+    func mouseScrolled(by movement: CGPoint, at point: CGPoint) {
+        act { $0.mouseScrolled(by: movement, at: point) }
+    }
+
     /// The system took the mouse away, or the view that it was over went.
     func mouseCancelled() {
         act { $0.mouseCancelled() }

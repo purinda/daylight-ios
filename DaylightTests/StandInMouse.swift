@@ -19,6 +19,29 @@ final class StandInHover: UIHoverGestureRecognizer {
     override func location(in view: UIView?) -> CGPoint { point }
 }
 
+/// A made-up turn of a mouse's wheel, or two fingers' movement on a
+/// trackpad, for the view's tests.
+final class StandInScroll: UIPanGestureRecognizer {
+    private let made: UIGestureRecognizer.State
+    private let movement: CGPoint
+    private let point: CGPoint
+
+    init(_ state: UIGestureRecognizer.State, by movement: CGPoint, at point: CGPoint) {
+        made = state
+        self.movement = movement
+        self.point = point
+        super.init(target: nil, action: nil)
+    }
+
+    override var state: UIGestureRecognizer.State {
+        get { made }
+        set {}
+    }
+
+    override func translation(in view: UIView?) -> CGPoint { movement }
+    override func location(in view: UIView?) -> CGPoint { point }
+}
+
 /// A made-up event that says which of a mouse's buttons are down.
 final class StandInEvent: UIEvent {
     private let made: UIEvent.ButtonMask

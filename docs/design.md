@@ -176,8 +176,10 @@ can't tell two cases apart, they share one message instead of guessing.
   mouse is. Past the picture's edge it stops at that edge, and comes back
   when the mouse does. The left, right and middle buttons go down and up on
   the Mac as they do on the mouse, and a drag goes on along the picture's
-  edge until its button comes up. A button that goes down on the black
-  beside the picture does nothing. A finger in Trackpad mode goes on from
+  edge until its button comes up. A wheel or two fingers on the trackpad
+  scroll what the mouse points at, the way round set in iPad's Settings,
+  and stop when they do. A button that goes down on the black beside the
+  picture does nothing, nor does a scroll there. A finger in Trackpad mode goes on from
   where the mouse left the pointer. On iPhone, where iOS offers a pointer
   only through AssistiveTouch, the app does nothing special for a mouse.
 - No mouse button stays down on the Mac. When a sheet opens, the app leaves

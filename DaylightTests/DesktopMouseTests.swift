@@ -253,6 +253,61 @@ struct DesktopMouseTests {
         expect(pointer.mouseCancelled(), sends: [])
     }
 
+    // MARK: Scrolling
+
+    @Test(arguments: PointerMode.allCases)
+    func aScrollMovesWhatTheMousePointsAt(_ mode: PointerMode) {
+        var pointer = Self.pointer(mode)
+        pointer.mouseScrollBegan()
+        // The Mac takes no scroll before it has been told a place.
+        expect(pointer.mouseScrolled(by: point(0, 12), at: point(200, 200)),
+               sends: [.place(x: 0.25, y: 0.25), .scroll(right: 0, down: 12)])
+        #expect(pointer.mouse.isFollowed)
+        expect(pointer.mouseScrolled(by: point(-3, 4.5), at: point(200, 200)), sends: [.scroll(right: -3, down: 4.5)])
+        expect(pointer.mouseScrolled(by: .zero, at: point(200, 200)), sends: [])
+        // The mouse moves as its wheel turns.
+        expect(pointer.mouseScrolled(by: point(0, -8), at: point(400, 300)),
+               sends: [Self.middle, .scroll(right: 0, down: -8)])
+        // It stops when the fingers do, with nothing to add.
+        #expect(pointer.deadline == nil)
+    }
+
+    @Test(arguments: PointerMode.allCases)
+    func aScrollOnTheBlackDoesNothing(_ mode: PointerMode) {
+        var pointer = Self.pointer(mode)
+        _ = pointer.mouseMoved(to: point(400, 480))
+        _ = pointer.mouseMoved(to: point(400, 560))
+        pointer.mouseScrollBegan()
+        expect(pointer.mouseScrolled(by: point(0, 12), at: point(400, 560)), sends: [])
+        #expect(!pointer.mouse.isFollowed)
+    }
+
+    @Test(arguments: PointerMode.allCases)
+    func aScrollDoesNothingWhileAButtonOrAFingerIsDown(_ mode: PointerMode) {
+        var pointer = Self.pointer(mode)
+        _ = pointer.mousePressed([.primary], at: point(400, 300))
+        pointer.mouseScrollBegan()
+        expect(pointer.mouseScrolled(by: point(0, 12), at: point(400, 300)), sends: [])
+        #expect(pointer.mouse.held == [.primary])
+        _ = pointer.mouseReleased(at: point(400, 300))
+        expect(pointer.mouseScrolled(by: point(0, 12), at: point(400, 300)), sends: [.scroll(right: 0, down: 12)])
+        _ = pointer.touchBegan(1, at: point(200, 200), time: 0)
+        pointer.mouseScrollBegan()
+        expect(pointer.mouseScrolled(by: point(0, 12), at: point(400, 300)), sends: [])
+    }
+
+    /// The same fingers may go on moving once a sheet lies over the desktop.
+    @Test func aScrollThatIsToldToLetGoDoesNothingUntilAnotherBegins() {
+        var pointer = Self.pointer(.trackpad)
+        pointer.mouseScrollBegan()
+        _ = pointer.mouseScrolled(by: point(0, 12), at: point(400, 300))
+        expect(pointer.letGo(), sends: [])
+        expect(pointer.mouseScrolled(by: point(0, 12), at: point(400, 300)), sends: [])
+        #expect(!pointer.mouse.isFollowed)
+        pointer.mouseScrollBegan()
+        expect(pointer.mouseScrolled(by: point(0, 12), at: point(400, 300)), sends: [.scroll(right: 0, down: 12)])
+    }
+
     // MARK: Letting go
 
     private enum End: CaseIterable {
@@ -371,7 +426,7 @@ struct DesktopMouseTests {
                 time += [0.01, 0.05, 0.2, 0.6].randomElement(using: &random) ?? 0
                 let at = CGPoint(x: .random(in: -50...850, using: &random), y: .random(in: -50...650, using: &random))
                 let button = PointerButton.allCases.randomElement(using: &random) ?? .primary
-                switch Int.random(in: 0..<16, using: &random) {
+                switch Int.random(in: 0..<17, using: &random) {
                 case 0...3 where !buttons.contains(button):
                     buttons.insert(button)
                     // A second button may be told of only as the mouse moves.
@@ -410,6 +465,9 @@ struct DesktopMouseTests {
                 case 15 where step % 3 == 0:
                     buttons = []
                     check(pointer.mouseCancelled(), "taken away")
+                case 16:
+                    pointer.mouseScrollBegan()
+                    check(pointer.mouseScrolled(by: CGPoint(x: 0, y: 5), at: at), "scrolled")
                 default:
                     break
                 }

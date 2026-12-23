@@ -309,6 +309,17 @@ struct DesktopPointer: Sendable {
         sending(mouse.released(at: point, over: viewport))
     }
 
+    /// The mouse's wheel, or two fingers on its trackpad, began to scroll.
+    mutating func mouseScrollBegan() {
+        mouse.scrollBegan()
+    }
+
+    /// The mouse's scroll moves what is at `point` by `movement`.
+    mutating func mouseScrolled(by movement: CGPoint, at point: CGPoint) -> [PointerInput] {
+        guard down.isEmpty else { return [] }
+        return sending(mouse.scrolled(by: movement, at: point, over: viewport))
+    }
+
     /// The system took the mouse away, buttons and all.
     mutating func mouseCancelled() -> [PointerInput] {
         mouse.cancelled()

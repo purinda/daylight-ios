@@ -113,6 +113,26 @@ struct DesktopTouchSurfaceTests {
         #expect(hover.allowedTouchTypes == [UITouch.TouchType.indirectPointer.rawValue as NSNumber])
     }
 
+    /// What listens for a mouse mustn't take a finger, or hold one up.
+    @Test func whatListensForAMouseLeavesFingersAlone() throws {
+        let (window, view, _) = try surface(.touch, takesMouse: true)
+        defer { window.isHidden = true }
+        let gestures = view.gestureRecognizers ?? []
+        let finger = UITouch.TouchType.direct.rawValue as NSNumber
+        for gesture in gestures {
+            #expect(!gesture.allowedTouchTypes.contains(finger))
+            #expect(!gesture.cancelsTouchesInView)
+            #expect(!gesture.delaysTouchesBegan)
+        }
+        // A mouse moves and scrolls at once, whatever else is recognised.
+        let hover = try #require(gestures.first { $0 is UIHoverGestureRecognizer })
+        let scroll = try #require(gestures.first { $0 is UIPanGestureRecognizer } as? UIPanGestureRecognizer)
+        #expect(scroll.allowedScrollTypesMask == .all)
+        #expect(view.gestureRecognizer(hover, shouldRecognizeSimultaneouslyWith: scroll))
+        #expect(view.gestureRecognizer(scroll, shouldRecognizeSimultaneouslyWith: hover))
+        #expect(!view.gestureRecognizer(scroll, shouldRecognizeSimultaneouslyWith: UITapGestureRecognizer()))
+    }
+
     @Test func theMacsPointerFollowsAMouseOverTheView() throws {
         let (window, view, pointing) = try surface(.trackpad, takesMouse: true)
         defer { window.isHidden = true }
@@ -184,6 +204,32 @@ struct DesktopTouchSurfaceTests {
         view.touchesEnded([left, right], with: nil)
         #expect(sent.inputs.suffix(2) == [.button(.primary, pressed: false), .button(.secondary, pressed: false)])
         #expect(sent.inputs.count == 9)
+    }
+
+    @Test func aWheelScrollsWhatIsUnderTheMouse() throws {
+        let (window, view, pointing) = try surface(.trackpad, takesMouse: true)
+        defer { window.isHidden = true }
+        // A scroll the view wasn't told the beginning of.
+        view.scrolled(StandInScroll(.changed, by: point(0, 5), at: point(400, 200)))
+        #expect(sent.inputs.isEmpty)
+        view.scrolled(StandInScroll(.began, by: point(0, 10), at: point(400, 200)))
+        view.scrolled(StandInScroll(.changed, by: point(2, -20), at: point(400, 200)))
+        view.scrolled(StandInScroll(.ended, by: point(0, 1), at: point(400, 200)))
+        #expect(sent.inputs == [Self.middle, .scroll(right: 0, down: 10), .scroll(right: 2, down: -20),
+                                .scroll(right: 0, down: 1)])
+        view.scrolled(StandInScroll(.cancelled, by: point(0, 7), at: point(400, 200)))
+        #expect(sent.inputs.count == 4)
+
+        // Over something that lies on the view.
+        let toolbar = UIView(frame: CGRect(x: 200, y: 0, width: 400, height: 60))
+        window.addSubview(toolbar)
+        view.scrolled(StandInScroll(.began, by: point(0, 10), at: point(400, 40)))
+        #expect(sent.inputs.count == 4)
+
+        // A sheet has opened, and the fingers go on.
+        pointing.letGo()
+        view.scrolled(StandInScroll(.changed, by: point(0, 10), at: point(400, 200)))
+        #expect(sent.inputs.count == 4)
     }
 
     /// However the view loses the mouse, the Mac's button comes up once.

@@ -44,6 +44,8 @@ final class TouchSurfaceView: UIView {
     /// The mouse's touches that are down: one while any of its buttons is,
     /// unless iOS makes one for each.
     private var mouseTouches: Set<Int> = []
+    /// What tells of a mouse besides its touches. None on iPhone.
+    private var mouseGestures: [UIGestureRecognizer] = []
 
     init(frame: CGRect = .zero, takesMouse: Bool) {
         self.takesMouse = takesMouse
@@ -119,7 +121,17 @@ final class TouchSurfaceView: UIView {
     private func takeMouse() {
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered))
         hover.allowedTouchTypes = Self.mouse
-        addGestureRecognizer(hover)
+        let scroll = UIPanGestureRecognizer(target: self, action: #selector(scrolled))
+        // A wheel's scrolls and a trackpad's, and no drags of any kind.
+        scroll.allowedScrollTypesMask = .all
+        scroll.allowedTouchTypes = []
+        mouseGestures = [hover, scroll]
+        for gesture in mouseGestures {
+            // The touches are this view's, whatever these make of them.
+            gesture.cancelsTouchesInView = false
+            gesture.delegate = self
+            addGestureRecognizer(gesture)
+        }
     }
 
     /// The mouse moved with no button down, or stopped doing so.
@@ -135,6 +147,22 @@ final class TouchSurfaceView: UIView {
         default:
             break
         }
+    }
+
+    /// The mouse's wheel turned, or two fingers moved on the trackpad. iOS
+    /// tells of both in points, the way round that Settings says.
+    @objc func scrolled(_ scroll: UIPanGestureRecognizer) {
+        let point = scroll.location(in: self), movement = scroll.translation(in: self)
+        scroll.setTranslation(.zero, in: self)
+        switch scroll.state {
+        case .began:
+            pointing?.mouseScrollBegan()
+        case .changed, .ended:
+            break
+        default:
+            return
+        }
+        if isInFront(at: point) { pointing?.mouseScrolled(by: movement, at: point) }
     }
 
     /// The mouse makes a touch when a button goes down, which ends when the
@@ -205,5 +233,14 @@ final class TouchSurfaceView: UIView {
     /// ends.
     private static func id(of touch: UITouch) -> Int {
         ObjectIdentifier(touch).hashValue
+    }
+}
+
+extension TouchSurfaceView: UIGestureRecognizerDelegate {
+    /// A mouse moves and scrolls at the same time. Its gestures go on
+    /// together, and leave every other gesture as it is.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        mouseGestures.contains(gesture) && mouseGestures.contains(other)
     }
 }
