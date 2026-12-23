@@ -559,6 +559,77 @@ struct DesktopTouchSurfaceTests {
         #expect(session.pointerInputs.count == 5)
     }
 
+    enum Interruption: CaseIterable {
+        case sheet, alert, inactive, background, pointerMode
+    }
+
+    /// Two of the mouse's buttons are down when something interrupts, and
+    /// the hand goes on dragging. Both come up on the Mac at once, and the
+    /// rest of the drag does nothing. The mouse works again after that.
+    @Test(arguments: Interruption.allCases, PointerMode.allCases)
+    func whateverInterruptsAMousesDragReleasesItsButtons(_ interruption: Interruption, _ mode: PointerMode)
+        async throws {
+        let phase = StandInPhase()
+        let (window, harness, chrome, session) = try await desktop(on: .iPad, pointerMode: mode, phase: phase)
+        defer { window.isHidden = true }
+        let surface = try await touchSurface(in: window)
+        let mouse = StandInTouch(.indirectPointer, at: point(400, 200), time: 1)
+        let both = StandInEvent([.primary, .secondary])
+        surface.touchesBegan([mouse], with: both)
+        try await until { surface.arrowHidesIn != nil }
+        #expect(session.pointerInputs == [Self.middle, .button(.primary, pressed: true),
+                                          .button(.secondary, pressed: true)])
+
+        switch interruption {
+        case .sheet: chrome.open(.controls)
+        case .alert:
+            harness.account.signInResult = .failure(.failed)
+            await harness.model.signIn()
+        case .inactive: phase.phase = .inactive
+        case .background: phase.phase = .background
+        case .pointerMode: harness.model.switchDesktopPointerMode(to: mode == .touch ? .trackpad : .touch)
+        }
+        try await until { session.pointerInputs.count == 5 }
+        #expect(session.pointerInputs.suffix(2) == [.button(.primary, pressed: false),
+                                                    .button(.secondary, pressed: false)])
+        try await until { surface.arrowHidesIn == nil }
+        surface.touchesMoved([mouse.moved(to: point(200, 100), time: 1.1)], with: both)
+        surface.touchesMoved([mouse.moved(to: point(200, 100), time: 1.2)], with: StandInEvent(.secondary))
+        surface.touchesEnded([mouse.moved(to: point(200, 100), time: 1.3)], with: nil)
+        #expect(session.pointerInputs.count == 5)
+        #expect(surface.arrowHidesIn == nil)
+
+        switch interruption {
+        case .sheet: chrome.sheet = nil
+        case .alert: harness.model.dismissAccountAlert(try #require(harness.model.accountAlert))
+        case .inactive, .background: phase.phase = .active
+        case .pointerMode: break
+        }
+        try await until { window.rootViewController?.presentedViewController == nil }
+        let click = StandInTouch(.indirectPointer, at: point(400, 200), time: 5)
+        surface.touchesBegan([click], with: StandInEvent(.primary))
+        surface.touchesEnded([click], with: nil)
+        #expect(session.pointerInputs.dropFirst(5).filter { $0 != Self.middle } == Self.click)
+    }
+
+    /// The Mac lets go of everything when a session ends, however it does.
+    /// Here, nothing of the drag is kept for the next desktop.
+    @Test func aDesktopThatEndsDuringAMousesDragForgetsIt() async throws {
+        let (window, _, _, session) = try await desktop(on: .iPad)
+        defer { window.isHidden = true }
+        let surface = try await touchSurface(in: window)
+        let pointing = try #require(surface.pointing)
+        let mouse = StandInTouch(.indirectPointer, at: point(400, 200), time: 1)
+        surface.touchesBegan([mouse], with: StandInEvent(.primary))
+        session.end(.endedByHost)
+        try await until { window.touchSurface == nil }
+        #expect(pointing.pointer == nil && pointing.arrowHidesIn == nil)
+        #expect(surface.pointing == nil)
+        surface.touchesMoved([mouse.moved(to: point(200, 100), time: 1.1)], with: StandInEvent(.primary))
+        surface.touchesEnded([mouse], with: nil)
+        #expect(pointing.pointer == nil)
+    }
+
     @Test func aDesktopThatEndsTakesNoMoreTouches() async throws {
         let (window, harness, _, session) = try await desktop()
         defer { window.isHidden = true }
