@@ -168,6 +168,8 @@ final class LoopbackCoordinator {
     private(set) var sessions: [String: Int64] = [:]
     /// The Macs on the account that are hosting.
     var hosts: [(id: UUID, name: String)] = []
+    /// Optional authenticated requests for a cross-process desktop test.
+    var rendezvous: ((LoopbackServer.Request) -> LoopbackServer.Reply)?
     private var nonces: Set<String> = []
     private var faults: [Route: [Fault]] = [:]
     private let gates = Dictionary(uniqueKeysWithValues: Route.allCases.map { ($0, Gate()) })
@@ -240,7 +242,11 @@ final class LoopbackCoordinator {
         let route = Route(method: request.method, target: request.target)
         let token = request.headers["authorization"].flatMap { $0.hasPrefix("Bearer ") ? String($0.dropFirst(7)) : nil }
         requests.append(Request(route: route, target: request.target, token: token, body: request.body))
-        guard let route else { return .init(status: 404) }
+        guard let route else {
+            guard let rendezvous else { return .init(status: 404) }
+            guard token.flatMap({ sessions[$0] }) != nil else { return .init(status: 401) }
+            return rendezvous(request)
+        }
         let fault = faults[route]?.isEmpty == false ? faults[route]?.removeFirst() : nil
         await gate(route).pass()
         switch fault {
@@ -310,7 +316,7 @@ private actor Answers {
     }
 }
 
-private extension LoopbackServer.Reply {
+extension LoopbackServer.Reply {
     static func json(_ fields: [String: Any]) -> Self {
         // The fields are text and whole numbers, which always encode.
         Self(status: 200, headers: ["Content-Type": "application/json"],

@@ -22,13 +22,15 @@ import UIKit
 /// `TEST_RUNNER_DAYLIGHT_OTHER_CLIENT`. Without it, this is skipped.
 ///
 /// The identity, the PIN and the pairing are made here and kept in memory.
-/// Nothing touches the Keychain, a display or another network.
+/// Internet mode uses only a test-scoped Keychain item, deleted on exit,
+/// an isolated account server, and two NATs on loopback.
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
 struct RealHostConnectionTests {
     private struct Meeting: Decodable {
         let id: UUID
         let port, wakePort: UInt16
+        let stunPort: UInt16?
     }
 
     private struct Media: Decodable {
@@ -57,18 +59,39 @@ struct RealHostConnectionTests {
         // This host hears requests to connect on a port of its own.
         let wakePort = meeting.wakePort
         let received = directory.appending(component: "Received", directoryHint: .isDirectory)
-        let dialer = DirectDialer(identity: identity, receivedFolder: received) {
-            connector, address throws(DirectConnectionError) in
-            try await connector.connect(onLocalNetworkAt: address, port: wakePort)
+        let internet = ProcessInfo.processInfo.environment["DAYLIGHT_OTHER_CLIENT_INTERNET"] == "1"
+        let rig = internet ? try await AccountRig.start() : nil
+        defer { rig?.remove() }
+        let account = rig?.launch()
+        let route: ConnectionRoute
+        let dialer: DirectDialer
+        if let rig, let account {
+            let stunPort = try #require(meeting.stunPort)
+            rig.coordinator.rendezvous = rendezvous(meeting.id, in: directory)
+            try await account.signIn()
+            route = .internet(AccountMac(id: MacID(host: meeting.id), name: paired.name, isOnline: true))
+            dialer = DirectDialer(identity: identity, receivedFolder: received, remote: {
+                connector, directory throws(DirectConnectionError) in
+                try await connector.connect(overInternetVia: directory, observing: .loopback(stunPort))
+            }, connect: { _, _ throws(DirectConnectionError) in
+                Issue.record("An internet request tried to use the Mac's LAN address")
+                throw .unreachable
+            })
+        } else {
+            let mac = NearbyMac(id: MacID(host: meeting.id), name: paired.name, hostName: "127.0.0.1", isPaired: true)
+            route = .local(mac)
+            dialer = DirectDialer(identity: identity, receivedFolder: received, connect: {
+                connector, address throws(DirectConnectionError) in
+                try await connector.connect(onLocalNetworkAt: address, port: wakePort)
+            })
         }
-        let service = LiveConnectionService(store: StandInPairings([paired]), dialer: dialer,
+        let service = LiveConnectionService(store: StandInPairings([paired]), dialer: dialer, account: account,
                                             allowsHEVC: HardwareDecoding.supports(.hevc))
-        let mac = NearbyMac(id: MacID(host: meeting.id), name: paired.name, hostName: "127.0.0.1", isPaired: true)
         let ends = Reports<SessionEnd>()
 
         // Returns once the first picture is decoded, so there is one to
         // show at once, at the size asked for.
-        let connected = try await service.connect(.local(mac), picture: PictureSettings(resolution: .hd),
+        let connected = try await service.connect(route, picture: PictureSettings(resolution: .hd),
                                                   ended: ends.report)
         let session = try #require(connected as? LiveDesktopSession)
         let media = try await value(of: "media.json", in: directory, as: Media.self) { $0.desktops == 1 }
@@ -140,6 +163,30 @@ struct RealHostConnectionTests {
         #expect(after.count == pointed.count + 1)
         await mainActorCatchesUp()
         #expect(ends.count == 0)
+    }
+
+    /// A directory that passes only the opaque signed invitation and answer
+    /// to the Mac fixture. No media, input or shared items take this path.
+    private func rendezvous(_ mac: UUID, in folder: URL) -> (LoopbackServer.Request) -> LoopbackServer.Reply {
+        let path = "/v1/hosts/\(mac.uuidString.lowercased())/requests"
+        let receipt = UUID().uuidString.lowercased()
+        let invitation = folder.appending(component: "invitation")
+        let acceptance = folder.appending(component: "acceptance")
+        return { request in
+            switch (request.method, request.target) {
+            case ("POST", path):
+                guard let json = try? JSONDecoder().decode([String: Data].self, from: request.body),
+                      let payload = json["request"], payload.count == 356,
+                      (try? payload.write(to: invitation, options: .atomic)) != nil else { return .init(status: 400) }
+                var reply = LoopbackServer.Reply.json(["id": receipt, "expires_in": 30])
+                reply.status = 202
+                return reply
+            case ("GET", path + "/\(receipt)/answer?wait=3"):
+                guard let payload = try? Data(contentsOf: acceptance) else { return .init(status: 204) }
+                return .json(["answer": payload.base64EncodedString()])
+            default: return .init(status: 404)
+            }
+        }
     }
 
     /// Both ends use private pasteboards and synthetic files. Only completion

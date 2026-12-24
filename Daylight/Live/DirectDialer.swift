@@ -1,5 +1,6 @@
 import CoreGraphics
 import CoreVideo
+import DaylightAccount
 import DaylightDirect
 import DaylightIdentity
 import DaylightInput
@@ -19,20 +20,27 @@ struct DirectDialer: DesktopDialing {
     /// Opens the connection to a Mac at an address on this network.
     typealias Connecting = @Sendable (DirectConnector, IPv4Address) async throws(DirectConnectionError) -> DirectLink
 
+    typealias RemoteConnecting = @Sendable (DirectConnector, DirectoryClient) async throws(DirectConnectionError) -> DirectLink
+
     private let identity: DeviceIdentity
     private let receivedFolder: URL
     private let connect: Connecting
+    private let remote: RemoteConnecting
 
     /// Connects as this device, with the identity it paired with. Only
-    /// tests give `connect`, to reach a host that listens on a port of its
-    /// own.
+    /// tests substitute the host's LAN port or the address of a loopback
+    /// STUN server. Both routes still require the paired Mac to authenticate.
     init(identity: DeviceIdentity, receivedFolder: URL = ReceivedFolder.url,
+         remote: @escaping RemoteConnecting = { connector, directory throws(DirectConnectionError) in
+             try await connector.connect(overInternetVia: directory)
+         },
          connect: @escaping Connecting = { connector, address throws(DirectConnectionError) in
              try await connector.connect(onLocalNetworkAt: address)
          }) {
         self.identity = identity
         self.receivedFolder = receivedFolder
         self.connect = connect
+        self.remote = remote
     }
 
     func open(_ request: LaunchRequest, on host: PairedHost, via endpoint: DesktopEndpoint,
@@ -49,7 +57,7 @@ struct DirectDialer: DesktopDialing {
             case .local(let address):
                 link = try await connect(connector, address)
             case .internet(let directory):
-                link = try await connector.connect(overInternetVia: directory)
+                link = try await remote(connector, directory)
             }
         } catch {
             throw .connection(error)

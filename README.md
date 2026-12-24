@@ -23,9 +23,19 @@ Touches on the picture drive the Mac's pointer in both pointer modes, as
 Touch Controls describes them, except that a pinch doesn't zoom in
 Trackpad mode yet.
 
-Not built yet: connecting to a Mac on the account over the internet, pinch
-to zoom in Trackpad mode, a mouse or trackpad joined to the device, sound,
-and sharing. A desktop says that sharing can't be reached.
+Away from home, sign in on both ends after local pairing. Daylight uses the
+account directory and STUN to reach an online Mac over IPv4 UDP. Some
+routers and mobile networks block this. No stream passes through the
+directory. An unsuccessful attempt leaves the pairing available for retry.
+
+The Mac owner controls four sharing directions per device. New text copied
+on the Mac goes to the iPhone or iPad clipboard on that device only. Use
+the system paste button to send text to the Mac. Choose Send a File to
+upload. Incoming files appear in Files under Daylight → Received only
+after verification. A failed sharing stream leaves the desktop connected.
+
+Outstanding work includes pinch to zoom in Trackpad mode, a mouse or
+trackpad joined to the device, sound and real-world mobile network checks.
 
 In a build that names Daylight's account service (see Building), the app
 also signs in with Apple, lists the Macs on the account and deletes the
@@ -49,7 +59,7 @@ project edits. The app runs on iOS and iPadOS 18 or later, but only iOS
 
 ```
 xcodebuild test -project Daylight.xcodeproj -scheme Daylight \
-  -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO
 ```
 
 Signing in needs the address of Daylight's account service, which this
@@ -80,24 +90,45 @@ light and dark and at a large text size, for comparing with the canvas:
 ```
 TEST_RUNNER_DAYLIGHT_RENDER_DIR=/path/to/folder xcodebuild test \
   -project Daylight.xcodeproj -scheme Daylight \
-  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO \
   -only-testing:DaylightTests/ScreenRenders
 ```
 
-One test opens a desktop of the Mac's own host code, which hosts a made-up
-desktop on 127.0.0.1 from the Mac app's repository. It is skipped unless
-both sides are given the same empty folder to meet in:
+### Test against the Mac host
+
+Use the sibling Daylight checkout with its host dependencies prepared.
+Run the two modes in sequence on the existing simulator. The script
+creates a fresh folder under `build` and removes only the synthetic test
+fixtures. The desktop is generated noise. The test uses private
+pasteboards, synthetic input and an isolated account with a temporary
+test Keychain item. It never injects input into the real desktop.
+
+```
+(cd ../daylight && swift test --scratch-path .build/daylight-host-swift --filter OtherClientTests)
+./scripts/test-host.sh lan
+./scripts/test-host.sh internet
+```
+
+Both modes pair by PIN, open a desktop, draw its video, send input, exchange
+Unicode text and files in both directions, verify the bytes, and disconnect.
+Internet mode also runs account sign-in against a test server, a signed
+invitation and answer, loopback STUN, and two simulated routers that
+translate ports and require outbound traffic before a packet can enter.
+It cannot establish whether a particular carrier or home network works.
+
+For a manual LAN test without sharing, give both processes the same empty
+folder using an absolute path without `..` or symlinks.
 
 ```
 # In ../daylight, once its tests are built:
 DAYLIGHT_OTHER_CLIENT=/path/to/empty/folder xcrun xctest \
   -XCTest DaylightHostingTests.OtherClientTests \
-  .build/debug/DaylightHostingTests.xctest
+  .build/daylight-host-swift/debug/DaylightHostingTests.xctest
 
 # Here, while that runs:
 TEST_RUNNER_DAYLIGHT_OTHER_CLIENT=/path/to/empty/folder xcodebuild test \
   -project Daylight.xcodeproj -scheme Daylight \
-  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO \
   -only-testing:DaylightTests/RealHostConnectionTests
 ```
 
