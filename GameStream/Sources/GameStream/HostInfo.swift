@@ -16,6 +16,9 @@ public struct HostInfo: Equatable, Sendable {
     /// Mac with Daylight 1.3.0 or older says so only to its paired devices,
     /// so it can't be told from another GameStream host.
     public let isDaylight: Bool
+    /// Whether the host says it accepts the device that asked. It means
+    /// something only over TLS, where the device says who it is.
+    let acceptsDevice: Bool
 
     /// Reads a host's reply to `/serverinfo`.
     public init(serverInfo data: Data) throws(HostReplyError) {
@@ -33,6 +36,7 @@ public struct HostInfo: Equatable, Sendable {
         protocolVersion = version
         runningApp = app == 0 ? nil : app
         isDaylight = fields["DaylightHostVersion"] != nil
+        acceptsDevice = fields["PairStatus"] == "1"
     }
 
     /// Four numbers, the first at least 7: the oldest this client speaks.
