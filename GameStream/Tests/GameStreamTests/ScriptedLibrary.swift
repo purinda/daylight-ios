@@ -26,6 +26,7 @@ final class ScriptedLibrary: @unchecked Sendable {
     private var interrupts = 0
     private var listener = CONNECTION_LISTENER_CALLBACKS()
     private var renderer = DECODER_RENDERER_CALLBACKS()
+    private var audio = AUDIO_RENDERER_CALLBACKS()
     private var isStarting = false
     private var log: [String] = []
     private var asked = STREAM_CONFIGURATION()
@@ -41,11 +42,14 @@ final class ScriptedLibrary: @unchecked Sendable {
     }
 
     var history: [String] { condition.withLock { log } }
+    /// What the client does with sound, if anything.
+    var sound: AUDIO_RENDERER_CALLBACKS { condition.withLock { audio } }
     var configuration: STREAM_CONFIGURATION { condition.withLock { asked } }
 
     var driver: CoreDriver {
-        CoreDriver(start: { _, configuration, listener, renderer, _ in
-            self.start(configuration!.pointee, listener!.pointee, renderer!.pointee)
+        CoreDriver(start: { _, configuration, listener, renderer, audio in
+            self.condition.withLock { self.audio = audio!.pointee }
+            return self.start(configuration!.pointee, listener!.pointee, renderer!.pointee)
         }, interrupt: {
             self.condition.withLock {
                 self.interrupts += 1

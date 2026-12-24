@@ -37,6 +37,7 @@ final class CoreConnection: @unchecked Sendable {
 
     private let driver: CoreDriver
     private let video: VideoDecoder
+    private let sound: StreamSound?
     private let ended: @Sendable (Int32) -> Void
     private var phase = Phase.idle
     private var isCancelled = false
@@ -47,10 +48,11 @@ final class CoreConnection: @unchecked Sendable {
 
     /// Calls `ended` at most once, with the library's code, if the
     /// connection ends other than by `stop`. That can be before `start` has
-    /// returned.
-    init(driver: CoreDriver, video: VideoDecoder, ended: @escaping @Sendable (Int32) -> Void) {
+    /// returned. Without `sound` nothing is done with the computer's.
+    init(driver: CoreDriver, video: VideoDecoder, sound: StreamSound?, ended: @escaping @Sendable (Int32) -> Void) {
         self.driver = driver
         self.video = video
+        self.sound = sound
         self.ended = ended
     }
 
@@ -87,6 +89,15 @@ final class CoreConnection: @unchecked Sendable {
         renderer.submitDecodeUnit = { CoreConnection.take($0) }
         var audio = AUDIO_RENDERER_CALLBACKS()
         LiInitializeAudioCallbacks(&audio)
+        if sound != nil {
+            // Sound that can't play never keeps the desktop from opening.
+            audio.`init` = { _, configuration, _, _ in
+                if let configuration { CoreConnection.sound?.setUp(configuration.pointee) }
+                return 0
+            }
+            audio.decodeAndPlaySample = { CoreConnection.sound?.take($0, length: $1) }
+            audio.cleanup = { CoreConnection.sound?.cleanUp() }
+        }
 
         var configuration = Self.configuration(launch, hevc: hevc)
         var server = SERVER_INFORMATION()
@@ -179,6 +190,9 @@ final class CoreConnection: @unchecked Sendable {
         guard let data = unit.flatMap({ copyPicture($0.pointee) }) else { return DR_NEED_IDR }
         return video.take(data, codec: codec) ? DR_OK : DR_NEED_IDR
     }
+
+    /// The library uses it only while it has a connection.
+    private static var sound: StreamSound? { lock.withLock { active?.sound } }
 
     private static func terminated(_ code: Int32, atSecondEntry second: Bool) {
         let ended = lock.withLock { () -> (@Sendable (Int32) -> Void)? in

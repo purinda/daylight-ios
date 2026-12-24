@@ -15,7 +15,8 @@ let package = Package(
     ],
     targets: [
         .binaryTarget(name: "GameStreamCore", path: "build/GameStreamCore.xcframework"),
-        .target(name: "CGameStream", dependencies: ["GameStreamCore"]),
+        .target(name: "CGameStream", dependencies: ["GameStreamCore"],
+                linkerSettings: [.linkedFramework("AudioToolbox")]),
         .target(name: "GameStream", dependencies: ["CGameStream", "GameStreamCore"]),
         .testTarget(name: "GameStreamTests", dependencies: ["GameStream", "GameStreamCore"]),
     ]

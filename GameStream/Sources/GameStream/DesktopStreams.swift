@@ -50,11 +50,14 @@ public final class DesktopStream: Sendable {
     /// The size of its pictures, in pixels.
     public let pictureSize: CGSize
     public let pictures: StreamPictures
+    /// Its sound, if any was asked for.
+    public let sound: StreamSound?
     private let life: DesktopLife
 
     fileprivate init(size: CGSize, life: DesktopLife) {
         pictureSize = size
         pictures = life.pictures
+        sound = life.sound
         self.life = life
     }
 
@@ -86,6 +89,7 @@ private final class DesktopLife: Sendable {
     }
 
     let pictures = StreamPictures()
+    let sound: StreamSound?
     private let client: GameStreamClient
     private let computer: PairedComputer
     private let request: DesktopRequest
@@ -103,8 +107,9 @@ private final class DesktopLife: Sendable {
         self.request = request
         let (events, sendEvent) = AsyncStream<Event>.makeStream()
         (self.events, self.sendEvent) = (events, sendEvent)
+        sound = request.playsSound ? StreamSound() : nil
         video = VideoDecoder(pictures: pictures) { sendEvent.yield(.picture($0)) }
-        core = CoreConnection(driver: driver, video: video) { sendEvent.yield(.ended($0)) }
+        core = CoreConnection(driver: driver, video: video, sound: sound) { sendEvent.yield(.ended($0)) }
         state = OSAllocatedUnfairLock(initialState: State(ended: ended))
     }
 
@@ -150,6 +155,8 @@ private final class DesktopLife: Sendable {
         do throws(DesktopError) {
             try await start(launch)
             wasSeen = await untilEnded()
+            // Now, since the library can take a while to stop.
+            sound?.end()
             await withCheckedContinuation { done in
                 Self.worker.async { [core] in
                     core.stop()
@@ -161,6 +168,7 @@ private final class DesktopLife: Sendable {
         }
         // The library's threads have ended, so nobody else uses it.
         video.shutDown()
+        sound?.end()
         // Don't leave a desktop running there that nobody saw.
         if launch.isFresh, !wasSeen { await client.quitDesktop(launch, on: computer) }
     }

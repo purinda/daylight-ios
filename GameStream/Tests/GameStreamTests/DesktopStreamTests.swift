@@ -8,8 +8,10 @@ import Testing
 /// everything that uses it runs in turn.
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct DesktopStreamTests {
-    private static let request = DesktopRequest(width: 1920, height: 1080, frameRate: 60, kilobits: 20_000,
-                                                allowsHEVC: true, playsSound: true)
+    private static func request(playsSound: Bool) -> DesktopRequest {
+        DesktopRequest(width: 1920, height: 1080, frameRate: 60, kilobits: 20_000,
+                       allowsHEVC: true, playsSound: playsSound)
+    }
 
     /// A paired host, the library, and how each desktop ended.
     private final class Fixture: Sendable {
@@ -36,8 +38,8 @@ struct DesktopStreamTests {
             host.history.dropFirst(before).filter { ["TLS /launch", "TLS /resume", "TLS /cancel"].contains($0) }
         }
 
-        func open(began: @escaping @Sendable () -> Void = {}) async throws(DesktopError) -> DesktopStream {
-            try await streams.open(computer, request, began: began) { [endings] end in endings.withLock { $0.append(end) } }
+        func open(playsSound: Bool = true, began: @escaping @Sendable () -> Void = {}) async throws(DesktopError) -> DesktopStream {
+            try await streams.open(computer, request(playsSound: playsSound), began: began) { [endings] end in endings.withLock { $0.append(end) } }
         }
     }
 
@@ -195,6 +197,28 @@ struct DesktopStreamTests {
         await DesktopStreams.untilIdle()
         #expect(fixture.ended == [.byHost])
         withExtendedLifetime(stream) {}
+    }
+
+    @Test func takesSoundOnlyIfItWasAskedFor() async throws {
+        let library = ScriptedLibrary(.connects, pictures: try Self.pictures())
+        let fixture = try await Fixture(library)
+        let silent = try await fixture.open(playsSound: false)
+        #expect(silent.sound == nil && library.sound.decodeAndPlaySample == nil)
+        silent.stop()
+
+        let stream = try await fixture.open()
+        let sound = try #require(stream.sound)
+        var configuration = SoundTests.stereo
+        #expect(library.sound.`init`(0, &configuration, nil, 0) == 0)
+        sound.open()
+        // Opus fills in for packets that never came.
+        for _ in 0..<4 { library.sound.decodeAndPlaySample(nil, 0) }
+        #expect(sound.read(480).count == 480)
+        stream.stop()
+        await DesktopStreams.untilIdle()
+        #expect(!sound.start(), "It has ended")
+        library.sound.decodeAndPlaySample(nil, 0)
+        library.sound.cleanup()
     }
 
     // The library itself, as far as it goes without a real host.
