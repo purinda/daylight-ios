@@ -34,13 +34,25 @@ enum Feature: String {
     case quality = "04-picture"
 }
 
+enum Display: String, CaseIterable {
+    case phone = "iPhone"
+    case medium = "iPhone-medium"
+    case pad = "iPad"
+}
+
 struct Page {
-    let pad: Bool
+    let display: Display
     let feature: Feature
+    var pad: Bool { display == .pad }
     var device: String { pad ? "iPad" : "iPhone" }
-    // Both layouts use three output pixels per design unit.
+    // The source captures use three pixels per design unit. Typeset both
+    // iPhone sizes from the same source without resampling a finished JPEG.
     var width: CGFloat { pad ? 688 : 440 }
-    var height: CGFloat { pad ? 2752 / 3.0 : 956 }
+    var scale: CGFloat { display == .medium ? 1206 / width : 3 }
+    var height: CGFloat { display == .medium ? 2622 / scale : sourceSize.height / 3 }
+    var sourceSize: NSSize {
+        pad ? NSSize(width: 2064, height: 2752) : NSSize(width: 1320, height: 2868)
+    }
     var night: Bool { feature == .desktop || feature == .quality }
     var ink: NSColor { colour(night ? 0xfffaf1 : 0x0d3044) }
     var accent: NSColor { colour(night ? 0xffc98d : 0x116876) }
@@ -100,7 +112,7 @@ struct Page {
         let folder = root.appending(path: pad ? "Images-pad" : "Images-phone")
         let shot = image(folder.appending(path: name + ".png"))
         let landscape = !pad && (name.hasPrefix("desktop") || name.hasPrefix("touchControls"))
-        let expected = NSSize(width: width * 3, height: (height * 3).rounded())
+        let expected = sourceSize
         let actual = landscape ? NSSize(width: shot.size.height, height: shot.size.width) : shot.size
         guard actual == expected else {
             print("\(device) capture size mismatch for \(name). Expected \(expected) in portrait, got \(actual)")
@@ -220,14 +232,14 @@ struct Page {
 
     func render() throws {
         let folder = root.appending(path: concepts ? "MarketingConcepts" : "AppStoreScreenshots")
-            .appending(path: device)
+            .appending(path: display.rawValue)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: feature.rawValue + ".jpg")
-        let context = CGContext(data: nil, width: Int(width * 3), height: Int((height * 3).rounded()),
+        let context = CGContext(data: nil, width: Int((width * scale).rounded()), height: Int((height * scale).rounded()),
                                 bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-        context.translateBy(x: 0, y: height * 3)
-        context.scaleBy(x: 3, y: -3)
+        context.translateBy(x: 0, y: height * scale)
+        context.scaleBy(x: scale, y: -scale)
         context.interpolationQuality = .high
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
@@ -243,8 +255,8 @@ struct Page {
 
 // Never include unshipped features in the current build's upload directory.
 let pages: [Feature] = concepts ? [.desktop, .files] : [.desktop, .gestures, .pairing, .quality]
-for pad in [false, true] {
+for display in Display.allCases {
     for feature in pages {
-        try autoreleasepool { try Page(pad: pad, feature: feature).render() }
+        try autoreleasepool { try Page(display: display, feature: feature).render() }
     }
 }

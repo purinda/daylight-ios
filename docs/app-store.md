@@ -89,10 +89,18 @@ done
 swift scripts/store-screens.swift "$out"
 ```
 
-Each device has its own layout in `AppStoreScreenshots/iPhone` or
-`AppStoreScreenshots/iPad` under the output directory. Upload the four
-JPEGs in numerical order. The script expects 1320 × 2868 on iPhone
-(landscape for the desktop) and 2064 × 2752 on iPad. Review the crops
+The script expects 1320 × 2868 on iPhone (landscape for the desktop)
+and 2064 × 2752 on iPad. It typesets the medium iPhone panels separately
+from the same captures. In Media Manager for this version, use the
+following folders under `AppStoreScreenshots` in numerical file order.
+
+| Display | Folder | Output | Listing |
+| --- | --- | --- | --- |
+| iPhone with Dynamic Island, medium | `iPhone-medium` | 1206 × 2622 | Required |
+| iPad, 13-inch | `iPad` | 2064 × 2752 | Required |
+| iPhone with Dynamic Island, large | `iPhone` | 1320 × 2868 | Optional |
+
+Check the marked sizes in Media Manager on each release. Review the crops
 after any change to the app, the simulator OS or the typography. Confirm
 the features still match the selected release build, especially the
 toolbar and the resolution choices. See Apple's [screenshot sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
