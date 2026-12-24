@@ -147,20 +147,26 @@ extension AppModel {
         let macs = try DeviceIdentityStore(storage: DeviceKeychainStorage())
         let sunshine = try SunshineStore(storage: DeviceKeychainStorage(service: SunshineStore.appService))
         let store = DevicePairings(macs: macs, sunshine: sunshine)
+        let gameStream = GameStreamClient(deviceName: DeviceKind.current.nameInSunshine)
         let checks = HostChecks(macs: PairedHostCheck(identity: macs.identity),
-                                sunshine: GameStreamClient(deviceName: DeviceKind.current.nameInSunshine),
+                                sunshine: gameStream,
                                 pairings: sunshine)
         let discovery = LiveDiscoveryService(checks: checks, store: store)
+        let preferences = StoredPreferences(.standard)
         return AppModel(identity: macs.identity, store: store, discovery: discovery,
-                        preferences: StoredPreferences(.standard),
+                        preferences: preferences,
                         networkPaths: SystemNetworkPaths(),
                         account: accountService(builtInto: Bundle.main.infoDictionary),
-                        dialer: DirectDialer(identity: macs.identity))
+                        dialer: DirectDialer(identity: macs.identity),
+                        sunshine: SunshineConnectionService(
+                            store: sunshine, desktops: SunshineDesktops(streams: DesktopStreams(client: gameStream)),
+                            playsSound: { preferences.playsSound }))
     }
 
     /// The app on the computers `discovery` finds and the pairings `store`
     /// keeps, those with Macs made as `identity`.
-    /// It opens their desktops with `dialer`, whether or not it has an
+    /// It opens the desktops of Macs with `dialer`, and those of computers
+    /// running Sunshine with `sunshine`, whether or not it has an
     /// account: a Mac on this network needs none.
     ///
     /// Unless it's given an account, signing in fails too, so no account
@@ -168,12 +174,13 @@ extension AppModel {
     convenience init(identity: DeviceIdentity, store: any PairingStore, discovery: LiveDiscoveryService,
                      preferences: any Preferences,
                      networkPaths: any NetworkPathMonitoring, account: any AccountService = noAccount(),
-                     dialer: any DesktopDialing) {
+                     dialer: any DesktopDialing, sunshine: any ConnectionService) {
         self.init(device: .current, discovery: discovery,
                   pairing: LivePairingService(identity: identity, device: .current, store: store, discovery: discovery),
                   account: account,
-                  connections: LiveConnectionService(store: store, dialer: dialer,
-                                                     account: account as? LiveAccountService),
+                  connections: ComputerConnections(
+                      macs: LiveConnectionService(store: store, dialer: dialer, account: account as? LiveAccountService),
+                      sunshine: sunshine, store: store),
                   preferences: preferences, clipboard: SystemClipboard(), networkPaths: networkPaths)
     }
 

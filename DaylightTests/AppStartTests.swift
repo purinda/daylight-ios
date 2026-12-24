@@ -414,6 +414,8 @@ private struct ThisDevice {
     let browser = StandInBrowser()
     /// Opens desktops in place of the kit, so that nothing is connected to.
     let dialer = StandInDialer()
+    /// Opens those of computers running Sunshine.
+    let sunshine = FakeConnectionService()
     let discovery: LiveDiscoveryService
     let model: AppModel
 
@@ -423,6 +425,6 @@ private struct ThisDevice {
         discovery = LiveDiscoveryService(checks: checks, store: store, browser: browser,
                                          paths: StandInPaths())
         model = AppModel(identity: macs.identity, store: store, discovery: discovery, preferences: FakePreferences(),
-                         networkPaths: FakeNetworkPaths(), dialer: dialer)
+                         networkPaths: FakeNetworkPaths(), dialer: dialer, sunshine: sunshine)
     }
 }
