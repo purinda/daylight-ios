@@ -20,11 +20,12 @@ struct BundleTests {
         #expect(account["NSPrivacyCollectedDataTypePurposes"] as? [String]
                 == ["NSPrivacyCollectedDataTypePurposeAppFunctionality"])
         let accesses = try #require(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
-        for (category, reason) in [("UserDefaults", "CA92.1"), ("SystemBootTime", "35F9.1")] {
+        for (category, reasons) in [("UserDefaults", ["CA92.1"]), ("SystemBootTime", ["35F9.1"]),
+                                    ("FileTimestamp", ["C617.1", "3B52.1"])] {
             let access = try #require(accesses.first {
                 $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategory" + category
             })
-            #expect(access["NSPrivacyAccessedAPITypeReasons"] as? [String] == [reason])
+            #expect(access["NSPrivacyAccessedAPITypeReasons"] as? [String] == reasons)
         }
     }
 

@@ -59,6 +59,14 @@ final class StandInDesktop: OpenDesktop {
 
     let pictureSize: CGSize
     let takesInput: Bool
+    @MainActor private(set) var sharing: StandInChannel?
+    @MainActor func openSharing(_ update: @escaping @MainActor @Sendable (SharingUpdate) -> Void) -> any SharingChannel {
+        let channel = StandInChannel(update: update)
+        sharing = channel
+        update(.unreachable)
+        return channel
+    }
+
     let shown = StandInPictures()
     var pictures: any DesktopPictures { shown }
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -280,4 +288,26 @@ struct ConnectionRig {
     func connectAndKeep() async throws {
         kept.all.append(try await connect())
     }
+}
+
+/// The channel remains unavailable until the test supplies a grant.
+final class StandInChannel: SharingChannel {
+    enum Action: Sendable, Equatable {
+        case text(String), file(URL), cancel(Int), retry, stop
+    }
+
+    let update: @MainActor @Sendable (SharingUpdate) -> Void
+    private let recorded = OSAllocatedUnfairLock(initialState: [Action]())
+    var actions: [Action] { recorded.withLock { $0 } }
+
+    init(update: @escaping @MainActor @Sendable (SharingUpdate) -> Void) { self.update = update }
+
+    func sendText(_ text: String) { recorded.withLock { $0.append(.text(text)) } }
+    func sendFile(at url: URL) { recorded.withLock { $0.append(.file(url)) } }
+    func cancel(_ id: Int) { recorded.withLock { $0.append(.cancel(id)) } }
+    func retry() {
+        recorded.withLock { $0.append(.retry) }
+        Task { @MainActor in update(.unreachable) }
+    }
+    func stop() { recorded.withLock { $0.append(.stop) } }
 }

@@ -30,14 +30,14 @@ extension LaunchRequest {
     /// asks. HEVC is allowed only if `allowsHEVC`, which is for a device
     /// that decodes it in hardware.
     ///
-    /// It asks for no sound, so the Mac keeps playing its own, and for no
-    /// sharing, until the app has both.
+    /// The Mac keeps playing its own sound and grants only the clipboard
+    /// and file directions its owner allows for this device.
     ///
     /// Nil if the bitrate isn't one the Mac takes.
     init?(_ picture: PictureSettings, allowsHEVC: Bool) {
         guard picture.bitrate.isValid else { return nil }
         self.init(width: picture.resolution.width, height: picture.resolution.height,
                   frameRate: PictureSettings.frameRate, allowsHEVC: allowsHEVC, audio: false,
-                  startBitrate: picture.kilobits, maximumBitrate: picture.kilobits, sharing: [])
+                  startBitrate: picture.kilobits, maximumBitrate: picture.kilobits, sharing: .all)
     }
 }

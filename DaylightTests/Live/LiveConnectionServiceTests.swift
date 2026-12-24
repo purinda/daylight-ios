@@ -35,7 +35,7 @@ struct LiveConnectionServiceTests {
         let request = try #require(rig.dialer.calls.first?.request)
         #expect(request.width == 2560 && request.height == 1440 && request.frameRate == 60)
         #expect(request.startBitrate == 47_000 && request.maximumBitrate == 47_000)
-        #expect(!request.allowsHEVC && !request.audio && request.sharing.isEmpty)
+        #expect(!request.allowsHEVC && !request.audio && request.sharing == .all)
     }
 
     @Test func aMacThatHasntProvedThatItsPairedIsntFound() async throws {
@@ -307,9 +307,7 @@ struct LiveConnectionServiceTests {
         #expect(session.pictures === desktop.shown)
     }
 
-    /// Sharing isn't built yet. The sheet says that it couldn't be reached,
-    /// never that the Mac turned it off.
-    @Test func sharingCantBeReachedYet() async throws {
+    @Test func unreachableSharingCanRetryWithoutSendingInput() async throws {
         let rig = Rig()
         let session = try await rig.connect()
         let updates = Reports<SharingUpdate>()

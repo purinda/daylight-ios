@@ -132,10 +132,6 @@ private final class Endings {
 }
 
 /// A desktop that `LiveConnectionService` opened.
-///
-/// Sharing isn't built yet, so it can't be reached: the desktop says so
-/// when asked, and each time it's tried again. It never says that the Mac
-/// turned sharing off, which nobody knows.
 @MainActor
 final class LiveDesktopSession: DesktopSession {
     /// The size of the pictures the Mac sends, in pixels.
@@ -151,7 +147,7 @@ final class LiveDesktopSession: DesktopSession {
     /// Nil once the desktop has ended.
     private var desktop: (any OpenDesktop)?
     private var ended: (@MainActor (SessionEnd) -> Void)?
-    private var sharing: (@MainActor (SharingUpdate) -> Void)?
+    private var sharing: (any SharingChannel)?
     private var pointer: PointerMessages
 
     /// The session of `desktop`, which has shown its first picture.
@@ -166,6 +162,7 @@ final class LiveDesktopSession: DesktopSession {
 
     /// A desktop nobody holds any more is ended, as if disconnected.
     deinit {
+        sharing?.stop()
         desktop?.stop()
     }
 
@@ -189,28 +186,28 @@ final class LiveDesktopSession: DesktopSession {
     }
 
     func startSharing(_ update: @escaping @MainActor (SharingUpdate) -> Void) {
-        guard desktop != nil else { return }
-        sharing = update
-        update(.unreachable)
+        guard let desktop, sharing == nil else { return }
+        sharing = desktop.openSharing { [weak self] event in
+            guard self?.desktop != nil else { return }
+            update(event)
+        }
     }
 
-    func retrySharing() {
-        sharing?(.unreachable)
-    }
-
-    // Nothing is shared while sharing can't be reached.
-    func pasteToMac(_ text: String) {}
-    func sendFile(at url: URL) {}
-    func cancelTransfer(_ id: FileTransfer.ID) {}
+    func retrySharing() { sharing?.retry() }
+    func pasteToMac(_ text: String) { sharing?.sendText(text) }
+    func sendFile(at url: URL) { sharing?.sendFile(at: url) }
+    func cancelTransfer(_ id: FileTransfer.ID) { sharing?.cancel(id) }
 
     func disconnect() {
-        desktop?.stop()
+        let open = desktop
         close()
+        open?.stop()
     }
 
     private func close() {
         desktop = nil
         ended = nil
+        sharing?.stop()
         sharing = nil
     }
 }

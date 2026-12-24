@@ -56,7 +56,9 @@ struct RealHostConnectionTests {
 
         // This host hears requests to connect on a port of its own.
         let wakePort = meeting.wakePort
-        let dialer = DirectDialer(identity: identity) { connector, address throws(DirectConnectionError) in
+        let received = directory.appending(component: "Received", directoryHint: .isDirectory)
+        let dialer = DirectDialer(identity: identity, receivedFolder: received) {
+            connector, address throws(DirectConnectionError) in
             try await connector.connect(onLocalNetworkAt: address, port: wakePort)
         }
         let service = LiveConnectionService(store: StandInPairings([paired]), dialer: dialer,
@@ -122,6 +124,10 @@ struct RealHostConnectionTests {
             "7 0 0 0 0 30 0 0", "8 0 0 0 -120 0 0 0"
         ])
 
+        if ProcessInfo.processInfo.environment["DAYLIGHT_OTHER_CLIENT_SHARING"] == "1" {
+            try await share(session, in: directory, received: received)
+        }
+
         // The desktop closes, and its picture leaves the screen.
         screen.rootView = AnyView(DesktopBackdrop(desktop: DesktopDisplay(session), isOpen: false,
                                                   macName: paired.name).ignoresSafeArea())
@@ -134,6 +140,33 @@ struct RealHostConnectionTests {
         #expect(after.count == pointed.count + 1)
         await mainActorCatchesUp()
         #expect(ends.count == 0)
+    }
+
+    /// Both ends use private pasteboards and synthetic files. Only completion
+    /// markers use the meeting directory as a side channel.
+    private func share(_ session: LiveDesktopSession, in directory: URL, received: URL) async throws {
+        let name = UIPasteboard.Name("app.daylight.tests.\(UUID().uuidString)")
+        let pasteboard = try #require(UIPasteboard(name: name, create: true))
+        defer { UIPasteboard.remove(withName: name) }
+        let sharing = DesktopSharing(session: session, clipboard: SystemClipboard(pasteboard))
+        try await until { sharing.status != .checking }
+        try #require(sharing.permissions == .all)
+        sharing.pasteToMac("Hello from iOS 🌏")
+        let source = directory.appending(component: "From-iOS.bin")
+        try Data(repeating: 0x5a, count: 262_145).write(to: source, options: .withoutOverwriting)
+        sharing.sendFile(at: source)
+        try await until { FileManager.default.fileExists(atPath: directory.appending(component: "sharing-received").path) }
+        try await until { FileManager.default.fileExists(atPath: directory.appending(component: "sharing-sent").path) }
+        try await until { sharing.transfers.filter { $0.state == .done }.count == 2 }
+        #expect(pasteboard.string == "Hello from Mac ☀️")
+        let outgoing = try #require(sharing.transfers.first { $0.direction == .sending })
+        let incoming = try #require(sharing.transfers.first { $0.direction == .receiving })
+        #expect(outgoing.name == "From-iOS.bin" && outgoing.savedAt == nil)
+        #expect(outgoing.id != incoming.id && incoming.name == "From-Mac.bin")
+        let saved = try #require(incoming.savedAt)
+        #expect(saved.path == received.appending(component: "From-Mac.bin").path)
+        #expect(try Data(contentsOf: saved) == Data(repeating: 0xc3, count: 262_147))
+        #expect(sharing.status == .allowed(.all))
     }
 
     /// The size of the picture that the display layer in `view` shows, if

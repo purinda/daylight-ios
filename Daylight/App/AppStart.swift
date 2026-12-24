@@ -154,8 +154,6 @@ extension AppModel {
     /// It opens their desktops with `dialer`, whether or not it has an
     /// account: a Mac on this network needs none.
     ///
-    /// Sharing is a stand-in until the kit's replaces it, and never passes
-    /// for the real thing: a desktop says that sharing can't be reached.
     /// Unless it's given an account, signing in fails too, so no account
     /// shows.
     convenience init(store: DeviceIdentityStore, discovery: LiveDiscoveryService, preferences: any Preferences,
@@ -166,7 +164,7 @@ extension AppModel {
                   account: account,
                   connections: LiveConnectionService(store: store, dialer: dialer,
                                                      account: account as? LiveAccountService),
-                  preferences: preferences, clipboard: FakeClipboard(), networkPaths: networkPaths)
+                  preferences: preferences, clipboard: SystemClipboard(), networkPaths: networkPaths)
     }
 
     /// The account at the service that `info`, the app's Info.plist, names,

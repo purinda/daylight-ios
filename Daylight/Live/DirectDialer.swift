@@ -5,6 +5,8 @@ import DaylightIdentity
 import DaylightInput
 import DaylightMedia
 import DaylightPairing
+import DaylightSharing
+import Foundation
 import Network
 
 /// Opens a paired Mac's desktop over the network: a direct connection that
@@ -18,16 +20,18 @@ struct DirectDialer: DesktopDialing {
     typealias Connecting = @Sendable (DirectConnector, IPv4Address) async throws(DirectConnectionError) -> DirectLink
 
     private let identity: DeviceIdentity
+    private let receivedFolder: URL
     private let connect: Connecting
 
     /// Connects as this device, with the identity it paired with. Only
     /// tests give `connect`, to reach a host that listens on a port of its
     /// own.
-    init(identity: DeviceIdentity,
+    init(identity: DeviceIdentity, receivedFolder: URL = ReceivedFolder.url,
          connect: @escaping Connecting = { connector, address throws(DirectConnectionError) in
              try await connector.connect(onLocalNetworkAt: address)
          }) {
         self.identity = identity
+        self.receivedFolder = receivedFolder
         self.connect = connect
     }
 
@@ -53,7 +57,7 @@ struct DirectDialer: DesktopDialing {
         do {
             let session = try await DirectSession.launch(request, over: link)
             let media = try await DesktopMedia.play(session, ended: ended)
-            return PlayingDesktop(session: session, pictures: PlayingPictures(media))
+            return PlayingDesktop(session: session, pictures: PlayingPictures(media), receivedFolder: receivedFolder)
         } catch {
             throw .launch(error)
         }
@@ -64,6 +68,12 @@ struct DirectDialer: DesktopDialing {
 private struct PlayingDesktop: OpenDesktop {
     let session: DirectSession
     let pictures: any DesktopPictures
+    let receivedFolder: URL
+
+    @MainActor
+    func openSharing(_ update: @escaping @MainActor @Sendable (SharingUpdate) -> Void) -> any SharingChannel {
+        DesktopFileSharing(session: session, receivedFolder: receivedFolder) { update(SharingUpdate($0)) }
+    }
 
     /// The size the Mac said it sends, which is the size asked for unless
     /// the Mac chose another.

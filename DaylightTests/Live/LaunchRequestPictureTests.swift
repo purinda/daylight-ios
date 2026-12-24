@@ -32,11 +32,9 @@ struct LaunchRequestPictureTests {
         #expect(request.allowsHEVC == allowsHEVC)
     }
 
-    /// The Mac keeps playing its own sound, and sharing isn't offered,
-    /// until the app has both.
-    @Test func asksForNoSoundAndNoSharing() throws {
+    @Test func asksForSharingInBothDirectionsAndLeavesSoundOnTheMac() throws {
         let request = try #require(LaunchRequest(PictureSettings(), allowsHEVC: true))
-        #expect(!request.audio && request.sharing.isEmpty)
+        #expect(!request.audio && request.sharing == .all)
     }
 
     @Test func automaticStaysWithinWhatManualAllows() {

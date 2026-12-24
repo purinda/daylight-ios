@@ -19,6 +19,9 @@ protocol OpenDesktop: Sendable {
     @discardableResult
     func send(_ input: [InputMessage]) -> Bool
 
+    @MainActor
+    func openSharing(_ update: @escaping @MainActor @Sendable (SharingUpdate) -> Void) -> any SharingChannel
+
     /// Ends the desktop. The Mac hears of it, and nothing is reported
     /// after this.
     func stop()

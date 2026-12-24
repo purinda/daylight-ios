@@ -14,6 +14,7 @@
 		D1A000000000000000000055 /* DaylightWire in Frameworks */ = {isa = PBXBuildFile; productRef = D1A000000000000000000045 /* DaylightWire */; };
 		D1A000000000000000000056 /* DaylightDirect in Frameworks */ = {isa = PBXBuildFile; productRef = D1A000000000000000000046 /* DaylightDirect */; };
 		D1A000000000000000000057 /* DaylightMedia in Frameworks */ = {isa = PBXBuildFile; productRef = D1A000000000000000000047 /* DaylightMedia */; };
+		D1A000000000000000000058 /* DaylightSharing in Frameworks */ = {isa = PBXBuildFile; productRef = D1A000000000000000000048 /* DaylightSharing */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -69,6 +70,7 @@
 				D1A000000000000000000055 /* DaylightWire in Frameworks */,
 				D1A000000000000000000056 /* DaylightDirect in Frameworks */,
 				D1A000000000000000000057 /* DaylightMedia in Frameworks */,
+				D1A000000000000000000058 /* DaylightSharing in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -127,6 +129,7 @@
 				D1A000000000000000000045 /* DaylightWire */,
 				D1A000000000000000000046 /* DaylightDirect */,
 				D1A000000000000000000047 /* DaylightMedia */,
+				D1A000000000000000000048 /* DaylightSharing */,
 			);
 			productName = Daylight;
 			productReference = D1A000000000000000000006 /* Daylight.app */;
@@ -151,6 +154,7 @@
 				D1A000000000000000000075 /* PBXTargetDependency */,
 				D1A000000000000000000076 /* PBXTargetDependency */,
 				D1A000000000000000000077 /* PBXTargetDependency */,
+				D1A000000000000000000078 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				D1A000000000000000000005 /* DaylightTests */,
@@ -271,6 +275,10 @@
 		D1A000000000000000000077 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			productRef = D1A000000000000000000067 /* DaylightMedia */;
+		};
+		D1A000000000000000000078 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			productRef = D1A000000000000000000068 /* DaylightSharing */;
 		};
 /* End PBXTargetDependency section */
 
@@ -564,6 +572,10 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = DaylightMedia;
 		};
+		D1A000000000000000000048 /* DaylightSharing */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DaylightSharing;
+		};
 		D1A000000000000000000061 /* DaylightPairing */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = DaylightPairing;
@@ -591,6 +603,10 @@
 		D1A000000000000000000067 /* DaylightMedia */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = DaylightMedia;
+		};
+		D1A000000000000000000068 /* DaylightSharing */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DaylightSharing;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
