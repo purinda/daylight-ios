@@ -4,8 +4,9 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-guard CommandLine.arguments.count == 2 else {
-    print("Usage: swift scripts/store-screens.swift <folder with Images-phone and Images-pad>")
+let concepts = CommandLine.arguments.count == 3 && CommandLine.arguments.last == "--concepts"
+guard CommandLine.arguments.count == 2 || concepts else {
+    print("Usage: swift scripts/store-screens.swift <capture directory> [--concepts]")
     exit(64)
 }
 let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
@@ -25,9 +26,10 @@ func colour(_ hex: Int) -> NSColor {
             blue: CGFloat(hex & 255) / 255, alpha: 1)
 }
 
-enum Feature: String, CaseIterable {
+enum Feature: String {
     case desktop = "01-desktop"
     case gestures = "02-controls"
+    case files = "02-files"
     case pairing = "03-pairing"
     case quality = "04-picture"
 }
@@ -104,6 +106,10 @@ struct Page {
             print("\(device) capture size mismatch for \(name). Expected \(expected) in portrait, got \(actual)")
             exit(65)
         }
+        detail(shot, y: y, span: span, radius: radius, crop: crop, bezel: bezel)
+    }
+
+    func detail(_ shot: NSImage, y: CGFloat, span: CGFloat, radius: CGFloat, crop: NSRect, bezel: CGFloat = 0) {
         let src = NSRect(x: shot.size.width * crop.minX, y: shot.size.height * (1 - crop.maxY),
                          width: shot.size.width * crop.width, height: shot.size.height * crop.height)
         let box = NSRect(x: (width - span) / 2, y: y, width: span, height: span * src.height / src.width)
@@ -144,7 +150,11 @@ struct Page {
         background()
         switch feature {
         case .desktop:
-            heading("Your Mac", "on your \(device).", "Control your desktop over Wi-Fi", "from the next room.")
+            if concepts {
+                heading("Your Mac", "on your \(device).", "Control your desktop from the", "next room or across the globe.")
+            } else {
+                heading("Your Mac", "on your \(device).", "Control your desktop over Wi-Fi", "from the next room.")
+            }
             if pad {
                 screen("desktop-light", y: 378, span: 546, radius: 25, bezel: 11)
             } else {
@@ -153,6 +163,21 @@ struct Page {
                 screen("desktop-light", y: 683, span: 389, radius: 23,
                        crop: NSRect(x: 0.072, y: 0, width: 0.856, height: 0.765), bezel: 6)
             }
+        case .files:
+            heading("Share files", "both ways.", "Send a spreadsheet to your Mac.", "Get a screenshot back.")
+            let desktop = pad ? NSRect(x: 0.139, y: 0, width: 0.722, height: 0.34)
+                              : NSRect(x: 0.225, y: 0, width: 0.55, height: 0.76)
+            screen("desktop-light", y: pad ? 376 : 344, span: pad ? 536 : 375,
+                   radius: 25, crop: desktop, bezel: 6)
+            // Both devices use the same Files card. Isolate it from the
+            // iPhone-specific sheet header and the neighbouring Clipboard.
+            let sharing = image(root.appending(path: "Screens/sharing-light.png"))
+            guard sharing.size == NSSize(width: 2622, height: 1206) else {
+                print("The Files detail needs a landscape iPhone 18 Pro capture")
+                exit(65)
+            }
+            detail(sharing, y: pad ? 555 : 532, span: pad ? 365 : 334, radius: 20,
+                   crop: NSRect(x: 0.51, y: 0.352, width: 0.279, height: 0.534))
         case .gestures:
             heading("Two ways", "to click.", "Tap where you want to click or", "use your screen as a trackpad.")
             let desktop = pad ? NSRect(x: 0.119, y: 0, width: 0.762, height: 0.42)
@@ -194,7 +219,8 @@ struct Page {
     }
 
     func render() throws {
-        let folder = root.appending(path: "AppStoreScreenshots/\(device)")
+        let folder = root.appending(path: concepts ? "MarketingConcepts" : "AppStoreScreenshots")
+            .appending(path: device)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: feature.rawValue + ".jpg")
         let context = CGContext(data: nil, width: Int(width * 3), height: Int((height * 3).rounded()),
@@ -215,8 +241,10 @@ struct Page {
     }
 }
 
+// Never include unshipped features in the current build's upload directory.
+let pages: [Feature] = concepts ? [.desktop, .files] : [.desktop, .gestures, .pairing, .quality]
 for pad in [false, true] {
-    for feature in Feature.allCases {
+    for feature in pages {
         try autoreleasepool { try Page(pad: pad, feature: feature).render() }
     }
 }

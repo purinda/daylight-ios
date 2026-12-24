@@ -98,6 +98,30 @@ the features still match the selected release build, especially the
 toolbar and the resolution choices. See Apple's [screenshot sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
 and [metadata guidelines](https://developer.apple.com/app-store/review/guidelines/#accurate-metadata).
 
+### Internet and file sharing concepts
+
+The local mockups replace the first two panels with the wider reach of
+internet streaming and a two-way file transfer. Build 1 supports neither
+feature. Keep these panels out of App Store Connect until both work on
+real devices and the screenshots match the shipping UI.
+
+After the regular captures, run the `sharing` demo on the existing iPhone
+18 Pro. Both layouts show an enlarged detail of its shared Files card over
+the corresponding device's desktop. The example files are fictional.
+
+```sh
+mkdir -p "$out/Screens"
+TEST_RUNNER_DAYLIGHT_RENDER_DIR="$out/Screens" \
+TEST_RUNNER_DAYLIGHT_RENDER_SCENARIOS=sharing \
+xcodebuild test -project Daylight.xcodeproj -scheme Daylight \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
+  -parallel-testing-enabled NO -only-testing:DaylightTests/ScreenRenders
+swift scripts/store-screens.swift "$out" --concepts
+```
+
+Only the two new panels per device go in `MarketingConcepts`. The pairing
+and picture panels stay the same.
+
 ## Website drafts
 
 The [support page](store-pages/support.md) and [privacy policy](store-pages/privacy.md)
