@@ -52,7 +52,7 @@ struct PointerMessages {
 
     /// Adds `amount` to `kept`, and returns the whole points in it, at most
     /// what one message holds. Keeps the part of a point that is left.
-    private static func whole(_ kept: inout Double, adding amount: Double) -> Int16 {
+    static func whole(_ kept: inout Double, adding amount: Double) -> Int16 {
         let sum = kept + amount
         let whole = sum.rounded(.towardZero)
         guard let points = Int16(exactly: whole) else {
