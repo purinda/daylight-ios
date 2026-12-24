@@ -281,9 +281,7 @@ group. Verify the group, labels and actions on a device using VoiceOver.
 
 The [privacy policy](https://daylight-rd.app/privacy/) and the
 [support page](https://daylight-rd.app/support/) are maintained in the
-website's own repository. Settings links to both. The local
-drafts of the [policy](store-pages/privacy.md) and the
-[support page](store-pages/support.md) are historical.
+website's own repository, and only there. Settings links to both.
 
 Build 1 links to the older policy on nerdstorm.com.au, which is being
 removed, so submit a newer build. The store record was saved with the
