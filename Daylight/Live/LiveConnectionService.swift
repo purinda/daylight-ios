@@ -96,7 +96,10 @@ final class LiveConnectionService: ConnectionService {
             return (host, .local(address))
         case .internet(let mac):
             guard mac.isOnline else { throw .notOnline }
-            guard let host = paired(mac.id), let directory = account?.connectionDirectory() else { throw .noPath }
+            // Discovery combines both stores. A Sunshine UUID can match an
+            // account entry, but only a Daylight pairing can sign for it.
+            guard let host = paired(mac.id), store.kind(of: host.hostID) == .mac,
+                  let directory = account?.connectionDirectory() else { throw .noPath }
             return (host, .internet(directory))
         }
     }

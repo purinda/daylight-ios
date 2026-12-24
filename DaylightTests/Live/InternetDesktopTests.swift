@@ -30,6 +30,17 @@ struct InternetDesktopTests {
         #expect(rig.dialer.calls.count == 1)
     }
 
+    @Test func anAccountListingCannotUseASunshinePairingWithTheSameID() async throws {
+        let account = try await AccountRig.start()
+        defer { account.remove() }
+        let service = account.launch()
+        try await service.signIn()
+        let rig = Rig(account: service)
+        rig.pairings.sunshine.insert(Rig.studioID)
+        await #expect(throws: ConnectionFailure.noPath) { _ = try await rig.connect(route) }
+        #expect(rig.dialer.calls.isEmpty)
+    }
+
     @Test func expiryOfflineAndMissingPairingStopBeforeDialing() async throws {
         let account = try await AccountRig.start()
         defer { account.remove() }

@@ -57,6 +57,7 @@ struct LiveAccountDeletionTests {
         // The person has confirmed, and the deletion is remembered as
         // unconfirmed from before it's sent.
         #expect(confirmations.count == 1 && service.hasUnconfirmedDeletion)
+        #expect(service.connectionDirectory() == nil)
         #expect(try rig.vault.unconfirmedDeletion(of: session) != nil)
         #expect(rig.launch().hasUnconfirmedDeletion)
         rig.coordinator.gate(.delete).letGo()

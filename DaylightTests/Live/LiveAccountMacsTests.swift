@@ -262,6 +262,29 @@ struct LiveAccountMacsTests {
         #expect(rig.coordinator.requests(on: .hosts).count == 1 && service.isSignedIn)
     }
 
+    @Test func aRefusedConnectionExpiresOnlyTheAccountThatRequestedIt() async throws {
+        let (rig, service) = try await signedIn()
+        defer { rig.remove() }
+        let old = try #require(service.connectionDirectory())
+        service.watchMacs(reports.report)
+        #expect(try await reports.next() == .macs([studioMac]))
+        try await rig.pauses.untilAListWaits()
+        rig.coordinator.endSessions()
+        await #expect(throws: AccountError.httpStatus(401)) { _ = try await old.hosts() }
+        #expect(try await reports.next() == .expired)
+
+        try await service.signIn()
+        let next = Reports<AccountMacsUpdate>()
+        service.watchMacs(next.report)
+        #expect(try await next.next() == .macs([studioMac]))
+        try await rig.pauses.untilAListWaits()
+        // A late response about the first token cannot end the new login.
+        await #expect(throws: AccountError.httpStatus(401)) { _ = try await old.hosts() }
+        await mainActorCatchesUp()
+        #expect(next.count == 1)
+        #expect(try await service.connectionDirectory()?.hosts().count == 1)
+    }
+
     @Test func withoutASessionTheListSaysThatItHasEnded() async throws {
         let rig = try await AccountRig.start()
         defer { rig.remove() }
