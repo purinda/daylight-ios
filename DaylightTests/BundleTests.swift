@@ -6,6 +6,35 @@ import UIKit
 /// declarations the design requires (A14), the Received folder in Files
 /// (A11), the icon, the artwork and the Mac app's named colours (D5).
 struct BundleTests {
+    @Test func declaresPrivacyPracticesAndRequiredAPIUses() throws {
+        let url = try #require(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+        let manifest = try #require(plist as? [String: Any])
+        #expect(manifest["NSPrivacyTracking"] as? Bool == false)
+        let collected = try #require(manifest["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
+        let account = try #require(collected.first {
+            $0["NSPrivacyCollectedDataType"] as? String == "NSPrivacyCollectedDataTypeUserID"
+        })
+        #expect(account["NSPrivacyCollectedDataTypeLinked"] as? Bool == true)
+        #expect(account["NSPrivacyCollectedDataTypeTracking"] as? Bool == false)
+        #expect(account["NSPrivacyCollectedDataTypePurposes"] as? [String]
+                == ["NSPrivacyCollectedDataTypePurposeAppFunctionality"])
+        let accesses = try #require(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        for (category, reason) in [("UserDefaults", "CA92.1"), ("SystemBootTime", "35F9.1")] {
+            let access = try #require(accesses.first {
+                $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategory" + category
+            })
+            #expect(access["NSPrivacyAccessedAPITypeReasons"] as? [String] == [reason])
+        }
+    }
+
+    @Test func includesTheMediaLibraryLicence() throws {
+        let url = try #require(Bundle.main.url(forResource: "Nanors-LICENSE", withExtension: "txt"))
+        let notice = try String(contentsOf: url, encoding: .utf8)
+        #expect(notice.contains("Copyright (c) 2021 Joseph Calderon"))
+        #expect(notice.contains("Permission is hereby granted"))
+    }
+
     @Test func identifiesAsDaylightForIPhoneAndIPad() {
         let bundle = Bundle.main
         #expect(bundle.bundleIdentifier == "org.nerdstorm.daylight.ios")
