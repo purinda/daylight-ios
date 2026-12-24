@@ -68,7 +68,7 @@ struct LiveConnectionServiceTests {
         #expect(rig.dialer.calls.isEmpty)
     }
 
-    @Test func aMacOnTheAccountHasNoWayThereYet() async throws {
+    @Test func aSignedOutDeviceNeverAttemptsInternetRendezvous() async throws {
         let rig = Rig()
         let onAccount = AccountMac(id: Rig.studio.id, name: "Studio Mac", isOnline: true)
         await #expect(throws: ConnectionFailure.noPath) { _ = try await rig.connect(.internet(onAccount)) }

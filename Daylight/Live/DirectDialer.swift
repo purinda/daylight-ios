@@ -31,7 +31,7 @@ struct DirectDialer: DesktopDialing {
         self.connect = connect
     }
 
-    func open(_ request: LaunchRequest, on host: PairedHost, at address: IPv4Address,
+    func open(_ request: LaunchRequest, on host: PairedHost, via endpoint: DesktopEndpoint,
               ended: @escaping @Sendable (EndReason) -> Void) async throws(DialFailure) -> any OpenDesktop {
         let connector: DirectConnector
         do {
@@ -41,7 +41,12 @@ struct DirectDialer: DesktopDialing {
         }
         let link: DirectLink
         do {
-            link = try await connect(connector, address)
+            switch endpoint {
+            case .local(let address):
+                link = try await connect(connector, address)
+            case .internet(let directory):
+                link = try await connector.connect(overInternetVia: directory)
+            }
         } catch {
             throw .connection(error)
         }

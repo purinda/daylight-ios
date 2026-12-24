@@ -91,7 +91,7 @@ final class StandInDialer: DesktopDialing {
     struct Call: Equatable {
         let request: LaunchRequest
         let host: PairedHost
-        let address: IPv4Address
+        let address: IPv4Address?
     }
 
     /// How an attempt ends.
@@ -119,8 +119,12 @@ final class StandInDialer: DesktopDialing {
     private var arrival: Promise<Void>?
     private var held: Promise<Void>?
 
-    func open(_ request: LaunchRequest, on host: PairedHost, at address: IPv4Address,
+    func open(_ request: LaunchRequest, on host: PairedHost, via endpoint: DesktopEndpoint,
               ended: @escaping @Sendable (EndReason) -> Void) async throws(DialFailure) -> any OpenDesktop {
+        let address: IPv4Address? = switch endpoint {
+        case .local(let ip): ip
+        case .internet: nil
+        }
         calls.append(Call(request: request, host: host, address: address))
         self.ended = ended
         if holds {
@@ -254,9 +258,9 @@ struct ConnectionRig {
     let kept = KeptSessions()
     let service: LiveConnectionService
 
-    init(pairings: [PairedHost] = [pairedStudio], allowsHEVC: Bool = true) {
+    init(pairings: [PairedHost] = [pairedStudio], account: LiveAccountService? = nil, allowsHEVC: Bool = true) {
         self.pairings = StandInPairings(pairings)
-        service = LiveConnectionService(store: self.pairings, dialer: dialer, allowsHEVC: allowsHEVC,
+        service = LiveConnectionService(store: self.pairings, dialer: dialer, account: account, allowsHEVC: allowsHEVC,
                                         pause: { [deadline] in try await deadline.pause($0) })
     }
 

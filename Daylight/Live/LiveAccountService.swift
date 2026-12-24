@@ -49,6 +49,21 @@ final class LiveAccountService: AccountService {
         }
     }
 
+    /// Resolve this at tap time. A restored pairing can outlive its account.
+    func connectionDirectory() -> DirectoryClient? {
+        guard let session, !hasUnconfirmedDeletion else { return nil }
+        guard !session.hasExpired(at: now()) else {
+            macs?.expired()
+            return nil
+        }
+        return DirectoryClient(session: session, onUnauthorized: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.session == session else { return }
+                self.macs?.expired()
+            }
+        })
+    }
+
     var isSignedIn: Bool { session != nil }
 
     // MARK: Signing in and out

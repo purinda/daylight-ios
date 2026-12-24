@@ -163,7 +163,9 @@ extension AppModel {
                      dialer: any DesktopDialing) {
         self.init(device: .current, discovery: discovery,
                   pairing: LivePairingService(identity: store.identity, store: store, discovery: discovery),
-                  account: account, connections: LiveConnectionService(store: store, dialer: dialer),
+                  account: account,
+                  connections: LiveConnectionService(store: store, dialer: dialer,
+                                                     account: account as? LiveAccountService),
                   preferences: preferences, clipboard: FakeClipboard(), networkPaths: networkPaths)
     }
 

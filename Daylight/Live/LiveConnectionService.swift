@@ -4,24 +4,15 @@ import DaylightPairing
 import Foundation
 import Network
 
-/// Opens desktops of paired Macs on this network, as `ConnectionService`
-/// says, over DaylightDirect's direct connection. It needs no account.
-///
-/// A Mac is reached at the address it last proved itself from, which
-/// discovery's check keeps with its pairing. What the Mac says its name or
-/// address is, is never used: only a Mac that holds the pairing's
-/// certificate can answer.
-///
-/// The whole attempt takes 12 seconds at most. Cancelling it, or running
-/// out of time, gives up at whichever step it has reached, and leaves
-/// nothing connected.
-///
-/// Macs on the account, over the internet, aren't reached yet.
+/// Opens a paired desktop over LAN, or via a signed-in account when the
+/// Mac is away. Neither the account nor an advertised address is a pairing.
 @MainActor
 final class LiveConnectionService: ConnectionService {
-    /// The longest an attempt may take, as in the Mac client.
+    /// Allow time for rendezvous, hole punching and the first decoded picture.
+    static let internetDeadline: Duration = .seconds(35)
     static let deadline: Duration = .seconds(12)
 
+    private let account: LiveAccountService?
     private let store: any PairedHostStore
     private let dialer: any DesktopDialing
     private let allowsHEVC: Bool
@@ -31,10 +22,11 @@ final class LiveConnectionService: ConnectionService {
     /// `allowsHEVC` says whether a Mac may send HEVC, which is for a device
     /// that decodes it in hardware, as it says of itself unless a test says
     /// otherwise. Tests supply `pause`, the wait that the deadline is.
-    init(store: any PairedHostStore, dialer: any DesktopDialing,
+    init(store: any PairedHostStore, dialer: any DesktopDialing, account: LiveAccountService? = nil,
          allowsHEVC: Bool = HardwareDecoding.supports(.hevc),
          pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.store = store
+        self.account = account
         self.dialer = dialer
         self.allowsHEVC = allowsHEVC
         self.pause = pause
@@ -42,13 +34,13 @@ final class LiveConnectionService: ConnectionService {
 
     func connect(_ route: ConnectionRoute, picture: PictureSettings,
                  ended: @escaping @MainActor (SessionEnd) -> Void) async throws -> any DesktopSession {
-        let (host, address) = try place(of: route)
+        let (host, endpoint) = try place(of: route)
         guard let request = LaunchRequest(picture, allowsHEVC: allowsHEVC) else { throw ConnectionFailure.unsupported }
         let endings = Endings()
         let deadline = Deadline()
         let dialing = Task { [dialer] () async -> Result<any OpenDesktop, DialFailure> in
             do throws(DialFailure) {
-                return .success(try await dialer.open(request, on: host, at: address) { reason in
+                return .success(try await dialer.open(request, on: host, via: endpoint) { reason in
                     Task { @MainActor in endings.desktopEnded(reason) }
                 })
             } catch {
@@ -56,7 +48,7 @@ final class LiveConnectionService: ConnectionService {
             }
         }
         let timer = Task { [pause] in
-            do { try await pause(Self.deadline) } catch { return }
+            do { try await pause(endpoint.isRemote ? Self.internetDeadline : Self.deadline) } catch { return }
             deadline.hasPassed = true
             dialing.cancel()
         }
@@ -81,6 +73,11 @@ final class LiveConnectionService: ConnectionService {
         case .failure(let failure):
             try Task.checkCancellation()
             switch ConnectionOutcome(failure) {
+            // An internet failure should never tell someone to join the Mac's Wi-Fi.
+            case .failed(.notFound) where endpoint.isRemote:
+                if case .connection(.unreachable) = failure { throw ConnectionFailure.noPath }
+                throw ConnectionFailure.notOnline
+            case .failed(.noAnswer) where endpoint.isRemote: throw ConnectionFailure.notOnline
             case .failed(let failure): throw failure
             case .localNetworkDenied: throw LocalNetworkDenied()
             case .cancelled:
@@ -91,15 +88,22 @@ final class LiveConnectionService: ConnectionService {
         }
     }
 
-    /// The pairing of the Mac that `route` leads to, and the address it
-    /// last proved itself from.
-    private func place(of route: ConnectionRoute) throws(ConnectionFailure) -> (PairedHost, IPv4Address) {
-        // Nothing reaches a Mac over the internet yet.
-        guard case .local(let mac) = route else { throw .noPath }
-        guard mac.isPaired, let id = mac.id.hostID,
-              let host = store.pairedHosts.first(where: { $0.hostID == id }),
-              let address = host.address.lastIPv4.flatMap(IPv4Address.init) else { throw .notFound }
-        return (host, address)
+    private func place(of route: ConnectionRoute) throws(ConnectionFailure) -> (PairedHost, DesktopEndpoint) {
+        switch route {
+        case .local(let mac):
+            guard mac.isPaired, let host = paired(mac.id),
+                  let address = host.address.lastIPv4.flatMap(IPv4Address.init) else { throw .notFound }
+            return (host, .local(address))
+        case .internet(let mac):
+            guard mac.isOnline else { throw .notOnline }
+            guard let host = paired(mac.id), let directory = account?.connectionDirectory() else { throw .noPath }
+            return (host, .internet(directory))
+        }
+    }
+
+    private func paired(_ mac: MacID) -> PairedHost? {
+        guard let id = mac.hostID else { return nil }
+        return store.pairedHosts.first { $0.hostID == id }
     }
 }
 

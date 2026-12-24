@@ -56,6 +56,12 @@ final class AccountMacsList {
         asking = nil
     }
 
+    /// A request to open a desktop also detects a revoked session.
+    func expired() {
+        stop()
+        _ = report(.expired)
+    }
+
     /// Reports `found` if it's news. False once the session has ended, and
     /// with it the asking.
     private func report(_ found: AccountMacsUpdate) -> Bool {
