@@ -7,7 +7,8 @@ Status on 22 December 2026:
   connections and sharing are still stand-ins.
 - Section 6 says where each change outside this repository stands.
 - Sunshine and other GameStream computers are in scope (D6), and use
-  Moonlight's library (D7). Their screens are still to be approved.
+  Moonlight's library (D7). Purinda approved their screens on 24 December
+  2026.
 - The app's source will be public under GPL-3.0 by its release (D7).
 
 The screens and a clickable prototype are in the design canvas linked
@@ -97,8 +98,9 @@ Exact wording is in the canvas. "Studio Mac" stands for the Mac's name.
    that it needs Local Network access and offers Open Settings.
 3. Macs on the same network that are hosting appear under On This
    Network, each on a card with the Alpine Dawn artwork. One that is not
-   paired shows "Not paired" and a Pair button.
-4. If none is found, No Macs Found says what to check and offers Try
+   paired shows "Not paired" and a Pair button. Computers running
+   Sunshine (D6) appear among them, on the same cards.
+4. If none is found, Nothing Found says what to check and offers Try
    Again and Enter Address.
 
 ### 4.2 Pair once on the same network
@@ -139,10 +141,29 @@ pairing with no alert.
 | Mac couldn't be verified | Couldn't pair with Studio Mac | Studio Mac couldn't be verified. Pair only on a network you trust, such as your home Wi-Fi. |
 | Mac is pairing with another device | Couldn't pair with Studio Mac | Studio Mac is already pairing with another device. Try again in a moment. |
 | This device couldn't finish | Couldn't pair with Studio Mac | This iPhone couldn't finish pairing. Try again. |
-| Nothing answers at an entered address | No Mac Found at 192.168.1.20 | Check the address, and that Daylight is open on the Mac with Host This Mac turned on. |
+| Nothing answers at an entered address | Nothing Found at 192.168.1.20 | Check the address. On a Mac, Daylight must be open with Host This Mac turned on. On another computer, Sunshine must be running. |
 
 `DaylightPairing` reports each case as its own error. Where the protocol
 can't tell two cases apart, they share one message instead of guessing.
+
+A computer running Sunshine is paired with the other way round: its owner
+signs in to Sunshine's own web page, on the port after the one for
+requests, and enters the PIN there. Pair's steps say so, with the page's
+address. Sunshine keeps a request for 5 minutes. It lists this device as
+"Daylight on iPhone" or "Daylight on iPad" where it lists those asking.
+
+| Reason | Message for a computer running Sunshine |
+|---|---|
+| PIN expired | The PIN expired before it was entered in Sunshine. Try again for a new PIN. |
+| Wrong PIN entered in Sunshine | The PIN entered in Sunshine didn't match. Try again for a new PIN. |
+| Computer stopped answering | Check that Sunshine is running on Linux PC and that it's on the same Wi-Fi as this iPhone, then try again. |
+| It's a Mac whose Daylight is older than this app can tell from Sunshine | Update Daylight on Linux PC and this iPhone, then try again. |
+
+The rest are the same as a Mac's. Each pairing with a computer running
+Sunshine has a key of its own, and they are kept in a Keychain record
+apart from this device's identity. A computer that gives a paired Mac's ID
+is always treated as that Mac, so it can't be paired with as anything
+else.
 
 ### 4.3 Connect
 

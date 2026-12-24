@@ -57,8 +57,9 @@ final class FakePairingService: PairingService {
         if cannotMakePIN { throw PairingFailure.failed }
         let pin = pins[min(pinsUsed, pins.count - 1)]
         pinsUsed += 1
-        // The Mac withdraws a request after 90 seconds.
-        return PairingRequest(mac: mac, pin: pin, expires: now().addingTimeInterval(90))
+        // A Mac withdraws a request after 90 seconds, and Sunshine after 5
+        // minutes.
+        return PairingRequest(mac: mac, pin: pin, expires: now().addingTimeInterval(mac.kind == .mac ? 90 : 300))
     }
 
     func pair(_ request: PairingRequest) async throws -> PairedMac {
@@ -76,7 +77,7 @@ final class FakePairingService: PairingService {
         case .wait:
             try await suspendUntilCancelled()
         }
-        let paired = PairedMac(id: mac.id, name: mac.name)
+        let paired = PairedMac(id: mac.id, name: mac.name, kind: mac.kind)
         save(paired)
         removedThisDevice.remove(mac.id)
         return paired

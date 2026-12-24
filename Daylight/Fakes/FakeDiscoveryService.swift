@@ -66,7 +66,7 @@ final class FakeDiscoveryService: DiscoveryService {
     var unverified: [UnverifiedMac] {
         guard case .found(let macs) = current else { return [] }
         return macs.map(checked).filter(claimsAPairedMac)
-            .map { UnverifiedMac(id: $0.id, name: $0.name, hostName: $0.hostName) }
+            .map { UnverifiedMac(id: $0.id, name: $0.name, hostName: $0.hostName, kind: $0.kind, port: $0.port) }
     }
 
     func stop() {

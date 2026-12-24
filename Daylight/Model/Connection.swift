@@ -45,7 +45,7 @@ struct ConnectionAlert: Equatable, Sendable {
         let device = device.rawValue
         switch reason {
         case .failed(.notFound):
-            return String(localized: "Check that \(name) is still hosting and on the same Wi‑Fi as this \(device), then try again.")
+            return Self.checkOnTheNetwork(name, mac.kind, self.device)
         case .failed(.noAnswer):
             return String(localized: "\(name) is on this network, but it didn’t answer. On \(name), open Paired Devices and check Allow Connections for this \(device), then make sure Daylight is up to date.")
         case .failed(.notOnline), .ended(.hostStopped):
@@ -64,6 +64,17 @@ struct ConnectionAlert: Equatable, Sendable {
             return String(localized: "\(name) ended the session.")
         case .ended(.background):
             return String(localized: "Daylight disconnected from \(name) while it was in the background.")
+        }
+    }
+
+    /// What to check when nothing answers on this network, while connecting
+    /// or pairing.
+    static func checkOnTheNetwork(_ name: String, _ kind: ComputerKind, _ device: DeviceKind) -> String {
+        switch kind {
+        case .mac:
+            String(localized: "Check that \(name) is still hosting and on the same Wi‑Fi as this \(device.rawValue), then try again.")
+        case .sunshine:
+            String(localized: "Check that Sunshine is running on \(name) and that it’s on the same Wi‑Fi as this \(device.rawValue), then try again.")
         }
     }
 

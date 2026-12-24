@@ -104,6 +104,31 @@ struct ScenarioTests {
         #expect(await ready(.addressNotFound).addressAlert == AddressAlert(address: "192.168.1.20"))
     }
 
+    @Test func sunshineBoards() async {
+        let linux = SampleMacs.linux
+        let card = { (status: MacCard.Status) in MacCard(id: linux.id, name: "Linux PC", status: status, kind: .sunshine) }
+        let found = await ready(.sunshineFound).macs
+        #expect(found.network == .macs([card(.notPaired(hostName: "linux-pc.local")),
+                                        .studio(.notPaired(hostName: "studio.local"))]))
+        #expect(await ready(.pairSunshine).pairingStep == .start(linux))
+        let again = await ready(.pairSunshineAgain)
+        #expect(again.pairingStep == .start(linux) && again.isPairingAgain(with: linux))
+        #expect(again.macs.network == .macs([card(.notVerified(isOnlineOnAccount: false))]))
+        guard case .pin(let request) = await ready(.pairSunshinePIN).pairingStep else {
+            Issue.record("Expected the PIN")
+            return
+        }
+        #expect(request.mac == linux)
+        #expect(await ready(.pairSunshineFailed).pairingAlert?.failure == .wrongPIN)
+        #expect(await ready(.pairSunshineDone).pairingStep == .paired(linux))
+
+        // Settings lists it with the Macs, as what it is.
+        let settings = await ready(.settingsSunshine).pairedMacs
+        #expect(settings.map(\.kind) == [.sunshine, .mac, .mac])
+        #expect(await ready(.forgetSunshine).pairedMac(linux.id)
+            == MacSummary(id: linux.id, name: "Linux PC", hostName: "linux-pc.local", kind: .sunshine))
+    }
+
     @Test func connectionBoards() async {
         #expect(await ready(.connecting).connection == .connecting(.studio))
 

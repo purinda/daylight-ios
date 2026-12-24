@@ -13,7 +13,7 @@ struct EnterAddressView: View {
         Page {
             NavigationRow(title: Text("Enter Address"), cancel: onCancel)
         } content: {
-            Text("If your Mac isn’t listed, enter its address. You’ll pair with it next.")
+            Text("If your Mac or Sunshine computer isn’t listed, enter its address. You’ll pair with it next.")
                 .daylightFont(.body)
                 .foregroundStyle(Color(.text))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -32,7 +32,7 @@ struct EnterAddressView: View {
                 .focused($isTyping)
                 .disabled(isLookingUp)
                 .padding(.horizontal, 16)
-            Text("On the Mac, Daylight shows its address under Host This Mac.")
+            Text("On a Mac, Daylight shows its address under Host This Mac.")
                 .daylightFont(.footnote)
                 .foregroundStyle(Color(.detail))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,7 +58,7 @@ struct EnterAddressView: View {
         }
         // Shows the address being looked up, as the model has it. Typing
         // is this screen's only job, so the field is focused when it opens,
-        // as iOS focuses such fields, and again after OK on No Mac Found.
+        // as iOS focuses such fields, and again after OK on Nothing Found.
         .onChange(of: lookup, initial: true) { _, lookup in
             switch lookup {
             case .lookingUp(let looked), .noAnswer(let looked): address = looked
@@ -111,4 +111,4 @@ private struct AddressField: View {
 }
 
 #Preview("Enter Address") { RootView(model: Scenario.enterAddress.makeModel(), navigation: Scenario.enterAddress.makeNavigation()) }
-#Preview("No Mac at the address") { RootView(model: Scenario.addressNotFound.makeModel(), navigation: Scenario.addressNotFound.makeNavigation()) }
+#Preview("Nothing at the address") { RootView(model: Scenario.addressNotFound.makeModel(), navigation: Scenario.addressNotFound.makeNavigation()) }

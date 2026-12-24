@@ -24,6 +24,11 @@ struct PairStartView: View {
             .padding(.horizontal, 20)
             .padding(.top, 18)
             .accessibilityElement(children: .combine)
+            if mac.kind == .sunshine {
+                // Daylight 1.3.0 and older can't be told from Sunshine until
+                // it's paired.
+                Footnote(Text("If \(mac.name) is a Mac with Daylight, update Daylight on it first."), top: 12)
+            }
         }
     }
 }

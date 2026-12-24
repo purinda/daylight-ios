@@ -81,11 +81,18 @@ struct PairingAlert: Equatable, Sendable {
         case .declined:
             return String(localized: "\(name) declined the request.")
         case .expired:
-            return String(localized: "The PIN expired before \(name) confirmed it. Try again for a new PIN.")
+            return switch mac.kind {
+            case .mac: String(localized: "The PIN expired before \(name) confirmed it. Try again for a new PIN.")
+            case .sunshine:
+                String(localized: "The PIN expired before it was entered in Sunshine. Try again for a new PIN.")
+            }
         case .wrongPIN:
-            return String(localized: "The PIN entered on \(name) didn’t match. Try again for a new PIN.")
+            return switch mac.kind {
+            case .mac: String(localized: "The PIN entered on \(name) didn’t match. Try again for a new PIN.")
+            case .sunshine: String(localized: "The PIN entered in Sunshine didn’t match. Try again for a new PIN.")
+            }
         case .notAnswering:
-            return String(localized: "Check that \(name) is still hosting and on the same Wi‑Fi as this \(device.rawValue), then try again.")
+            return ConnectionAlert.checkOnTheNetwork(name, mac.kind, device)
         case .unverified:
             return String(localized: "\(name) couldn’t be verified. Pair only on a network you trust, such as your home Wi‑Fi.")
         case .busy:
@@ -116,9 +123,9 @@ struct ForgetAlert: Equatable, Sendable {
 struct AddressAlert: Equatable, Sendable {
     let address: String
 
-    var title: String { String(localized: "No Mac Found at \(address)") }
+    var title: String { String(localized: "Nothing Found at \(address)") }
 
     var message: String {
-        String(localized: "Check the address, and that Daylight is open on the Mac with Host This Mac turned on.")
+        String(localized: "Check the address. On a Mac, Daylight must be open with Host This Mac turned on. On another computer, Sunshine must be running.")
     }
 }

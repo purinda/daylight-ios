@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Pair's PIN, which the Mac's owner enters on the Mac, until it expires
-/// (PairPIN). Behind the alert when pairing fails, it stops counting down
+/// Pair's PIN, which the Mac's owner enters on the Mac, or in Sunshine's web
+/// page, until it expires (PairPIN). Behind the alert when pairing fails, it stops counting down
 /// at the failure (PairFailed).
 struct PairPINView: View {
     let request: PairingRequest
@@ -18,7 +18,7 @@ struct PairPINView: View {
             NavigationRow(title: Text("Pair"), cancel: onCancel)
         } content: {
             VStack(spacing: 20) {
-                Text("Enter this PIN on \(name)")
+                title
                     .daylightFont(.title)
                     .foregroundStyle(Color(.text))
                     .accessibilityAddTraits(.isHeader)
@@ -29,7 +29,7 @@ struct PairPINView: View {
                 Text("Expires in \(countdown)")
                     .daylightFont(.subheadline)
                     .foregroundStyle(Color(.detail))
-                Text("\(name) asks “Pair \(nameOnMacs)?”, its name for this \(device.rawValue). Enter the PIN there, then choose Pair & Allow.")
+                whereToEnterIt
                     .daylightFont(.body)
                     .foregroundStyle(Color(.text))
                 HStack(spacing: 10) {
@@ -45,12 +45,39 @@ struct PairPINView: View {
             .padding(.horizontal, 24)
             .padding(.top, 48)
         } actions: {
-            Text("If \(name) names a different device, choose Decline. If it doesn’t ask, check that Daylight is open on it with Host This Mac turned on, then try again.")
+            whatToCheck
                 .daylightFont(.footnote)
                 .foregroundStyle(Color(.detail))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 32)
                 .padding(.bottom, 6)
+        }
+    }
+
+    private var title: Text {
+        switch request.mac.kind {
+        case .mac: Text("Enter this PIN on \(request.mac.name)")
+        case .sunshine: Text("Enter this PIN in Sunshine")
+        }
+    }
+
+    private var whereToEnterIt: Text {
+        let name = request.mac.name
+        return switch request.mac.kind {
+        case .mac:
+            Text("\(name) asks “Pair \(nameOnMacs)?”, its name for this \(device.rawValue). Enter the PIN there, then choose Pair & Allow.")
+        case .sunshine:
+            Text("In Sunshine’s web page for \(name), choose PIN. Pick “\(device.nameInSunshine)” if it lists devices, enter the PIN and a name for this \(device.rawValue), then choose Send.")
+        }
+    }
+
+    private var whatToCheck: Text {
+        let name = request.mac.name
+        return switch request.mac.kind {
+        case .mac:
+            Text("If \(name) names a different device, choose Decline. If it doesn’t ask, check that Daylight is open on it with Host This Mac turned on, then try again.")
+        case .sunshine:
+            Text("The page is \(Text(verbatim: request.mac.sunshinePage).fontWeight(.semibold)). Your browser may warn about its certificate, because Sunshine makes its own.")
         }
     }
 

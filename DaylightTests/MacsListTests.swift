@@ -293,7 +293,7 @@ struct MacsListTests {
     @Test func suggestsEnterAddressUntilAMacOnThisNetworkIsPaired() {
         #expect(list(nearby: Nearby(macs: [studio, air])).suggestsEnterAddress)
         #expect(!list(nearby: Nearby(macs: [studio, air]), pairs: [pairedStudio]).suggestsEnterAddress)
-        // No Macs Found has its own Enter Address.
+        // Nothing Found has its own Enter Address.
         #expect(!list(nearby: searched).suggestsEnterAddress)
         #expect(!list().suggestsEnterAddress)
     }

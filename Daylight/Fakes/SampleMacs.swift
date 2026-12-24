@@ -7,6 +7,11 @@ enum SampleMacs {
     static let studio = NearbyMac(id: studioID, name: "Studio Mac", hostName: "studio.local")
     static let air = NearbyMac(id: airID, name: "MacBook Air", hostName: "macbook-air.local")
 
+    /// A computer that isn't a Mac, running Sunshine.
+    static let linuxID = MacID("sample-linux-pc")
+    static let linux = NearbyMac(id: linuxID, name: "Linux PC", hostName: "linux-pc.local", kind: .sunshine)
+    static let pairedLinux = PairedMac(id: linuxID, name: "Linux PC", kind: .sunshine)
+
     /// The address Enter Address shows, from a private range.
     static let address = "192.168.1.20"
     /// Studio Mac as it answers at `address`, with Show on Local Network

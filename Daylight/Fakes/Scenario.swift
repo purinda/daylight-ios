@@ -49,6 +49,22 @@ enum Scenario: String, CaseIterable, Sendable {
     case pairFailed
     /// Studio Mac is paired (Paired).
     case pairDone
+    /// Studio Mac and a computer running Sunshine found, neither paired.
+    case sunshineFound
+    /// Pair's first step with the computer running Sunshine.
+    case pairSunshine
+    /// The same when it no longer accepts this device.
+    case pairSunshineAgain
+    /// Its PIN.
+    case pairSunshinePIN
+    /// The PIN entered in Sunshine didn't match.
+    case pairSunshineFailed
+    /// The computer running Sunshine is paired.
+    case pairSunshineDone
+    /// Settings with both Macs and the computer running Sunshine paired.
+    case settingsSunshine
+    /// Forget's confirmation for the computer running Sunshine.
+    case forgetSunshine
     /// Enter Address (EnterAddress).
     case enterAddress
     /// Nothing answered at the address.
@@ -157,7 +173,8 @@ enum Scenario: String, CaseIterable, Sendable {
         case .demo, .firstRun, .looking, .macFound, .paired, .signedIn, .away, .expired, .accountUnavailable,
              .notVerified, .notVerifiedOnline, .notVerifiedNotOnline, .notVerifiedAccountUnavailable, .noMacs,
              .localNetworkOff, .localNetworkOffSignedIn, .pairStart, .pairAgain, .pairAgainOnAccount, .pairPIN,
-             .pairFailed, .pairDone, .enterAddress, .addressNotFound, .connecting, .connectError, .connectNoAnswer,
+             .pairFailed, .pairDone, .sunshineFound, .pairSunshine, .pairSunshineAgain, .pairSunshinePIN,
+             .pairSunshineFailed, .pairSunshineDone, .enterAddress, .addressNotFound, .connecting, .connectError, .connectNoAnswer,
              .sessionEnded, .signInAgainFailed, .accountDeleted:
             return AppNavigation()
         case .desktop:
@@ -177,7 +194,7 @@ enum Scenario: String, CaseIterable, Sendable {
             return AppNavigation(desktop: DesktopChrome(sheet: .sharing, sleep: { _ in try await suspendUntilCancelled() }))
         case .settings, .settingsSignedIn, .settingsDeleting, .signInFailed, .deleteFailed,
              .deleteWithDifferentAccount, .deleteUnconfirmed, .settingsUnconfirmed, .accountStillThere,
-             .deleteNotSignedIn:
+             .deleteNotSignedIn, .settingsSunshine:
             return AppNavigation(showsSettings: true)
         case .deleteAccount:
             return AppNavigation(showsSettings: true, settingsConfirmation: .deleteAccount)
@@ -190,6 +207,9 @@ enum Scenario: String, CaseIterable, Sendable {
         case .forgetMac:
             return AppNavigation(showsSettings: true, settingsPath: [.mac(studio)],
                                  settingsConfirmation: .forget(studio))
+        case .forgetSunshine:
+            return AppNavigation(showsSettings: true, settingsPath: [.mac(SampleMacs.linuxID)],
+                                 settingsConfirmation: .forget(SampleMacs.linuxID))
         }
     }
 
@@ -321,6 +341,7 @@ enum Scenario: String, CaseIterable, Sendable {
 
     private var setup: Setup {
         let studio = SampleMacs.studio
+        let linux = SampleMacs.linux
         switch self {
         case .demo:
             return Setup(macsAtAddresses: [SampleMacs.address: SampleMacs.studioAtAddress],
@@ -425,6 +446,34 @@ enum Scenario: String, CaseIterable, Sendable {
                 model.continuePairing()
                 return waits ? nil : model.pairingTask
             })
+        case .sunshineFound:
+            return Setup(nearby: .found([studio, linux]), search: Self.stillForADay)
+        case .settingsSunshine, .forgetSunshine:
+            return Setup(nearby: .found([studio, linux]), pairs: Self.bothPaired + [SampleMacs.pairedLinux])
+        case .pairSunshine:
+            return Setup(nearby: .found([studio, linux]), search: Self.stillForADay, start: { model, _ in
+                model.startPairing(linux.id)
+                return nil
+            })
+        case .pairSunshineAgain:
+            return Setup(nearby: .found([linux]), pairs: [SampleMacs.pairedLinux],
+                         removedThisDevice: [linux.id], start: { model, _ in
+                             model.pairAgain(linux.id)
+                             return nil
+                         })
+        case .pairSunshinePIN, .pairSunshineFailed, .pairSunshineDone:
+            let outcome: FakePairingService.Outcome = switch self {
+            case .pairSunshinePIN: .wait
+            case .pairSunshineFailed: .fail(.wrongPIN)
+            default: .accept
+            }
+            let waits = self == .pairSunshinePIN
+            return Setup(nearby: .found([studio, linux]), pairing: outcome, search: Self.stillForADay,
+                         start: { model, _ in
+                             model.startPairing(linux.id)
+                             model.continuePairing()
+                             return waits ? nil : model.pairingTask
+                         })
         case .enterAddress, .addressNotFound:
             let lookUp = self == .addressNotFound
             return Setup(nearby: .found([]), search: Self.stillForADay, start: { model, _ in

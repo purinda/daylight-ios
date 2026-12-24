@@ -19,9 +19,16 @@ struct PairAgainView: View {
                 Text("This computer says it’s \(mac.name), but it couldn’t be verified with this \(device.rawValue)’s pairing.")
                     .daylightFont(.body)
                     .foregroundStyle(Color(.text))
-                Text("That can happen if this \(device.rawValue) was removed from Paired Devices on \(mac.name), or if this is a different computer. Pair again only if you know it’s \(mac.name).")
-                    .daylightFont(.subheadline)
-                    .foregroundStyle(Color(.detail))
+                Group {
+                    switch mac.kind {
+                    case .mac:
+                        Text("That can happen if this \(device.rawValue) was removed from Paired Devices on \(mac.name), or if this is a different computer. Pair again only if you know it’s \(mac.name).")
+                    case .sunshine:
+                        Text("That can happen if this \(device.rawValue) was removed in Sunshine on \(mac.name), or if this is a different computer. Pair again only if you know it’s \(mac.name).")
+                    }
+                }
+                .daylightFont(.subheadline)
+                .foregroundStyle(Color(.detail))
             }
         } ending: {
             Footnote(Text("This \(device.rawValue) keeps its current pairing until the new one is finished."), top: 12)

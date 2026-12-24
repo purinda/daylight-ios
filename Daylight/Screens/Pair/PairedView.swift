@@ -31,10 +31,17 @@ struct PairedView: View {
                 Text("Connect whenever this \(device.rawValue) is on the same Wi‑Fi as \(mac.name).")
                     .daylightFont(.body)
                     .foregroundStyle(Color(.text))
-                Text("If \(mac.name) chose Pair Only, allow connections for this \(device.rawValue) in Paired Devices on the Mac first.")
-                    .daylightFont(.subheadline)
-                    .foregroundStyle(Color(.detail))
-                if suggestsSignIn {
+                Group {
+                    switch mac.kind {
+                    case .mac:
+                        Text("If \(mac.name) chose Pair Only, allow connections for this \(device.rawValue) in Paired Devices on the Mac first.")
+                    case .sunshine:
+                        Text("Clipboard & Files and connecting over the internet work only with Daylight on a Mac.")
+                    }
+                }
+                .daylightFont(.subheadline)
+                .foregroundStyle(Color(.detail))
+                if suggestsSignIn, mac.kind == .mac {
                     Text("To connect from anywhere, sign in with Apple in [Daylight Settings](daylight:settings).")
                         .daylightFont(.subheadline)
                         .foregroundStyle(Color(.detail))

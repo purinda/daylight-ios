@@ -322,8 +322,34 @@ struct PairingAlertTests {
         Row(failure: .unverified,
             message: "Studio Mac couldn’t be verified. Pair only on a network you trust, such as your home Wi‑Fi."),
         Row(failure: .busy, message: "Studio Mac is already pairing with another device. Try again in a moment."),
+        Row(failure: .outdated, message: "Update Daylight on Studio Mac and this iPhone, then try again."),
         Row(failure: .failed, message: "This iPhone couldn’t finish pairing. Try again."),
     ]
+
+    /// Those with other words for a computer running Sunshine.
+    static let sunshineRows: [Row] = [
+        Row(failure: .expired,
+            message: "The PIN expired before it was entered in Sunshine. Try again for a new PIN."),
+        Row(failure: .wrongPIN, message: "The PIN entered in Sunshine didn’t match. Try again for a new PIN."),
+        Row(failure: .notAnswering,
+            message: "Check that Sunshine is running on Linux PC and that it’s on the same Wi‑Fi as this iPhone, "
+                + "then try again."),
+        Row(failure: .busy, message: "Linux PC is already pairing with another device. Try again in a moment."),
+        Row(failure: .outdated, message: "Update Daylight on Linux PC and this iPhone, then try again."),
+    ]
+
+    @Test(arguments: sunshineRows)
+    func saysWhatToDoInSunshine(_ row: Row) {
+        let alert = PairingAlert(mac: SampleMacs.linux, failure: row.failure, device: .iPhone)
+        #expect(alert.title == "Couldn’t pair with Linux PC")
+        #expect(alert.message == row.message)
+    }
+
+    @Test func namesSunshinesPageAndThisDeviceThere() {
+        #expect(SampleMacs.linux.sunshinePage == "https://linux-pc.local:47990")
+        #expect(DeviceKind.iPhone.nameInSunshine == "Daylight on iPhone")
+        #expect(DeviceKind.iPad.nameInSunshine == "Daylight on iPad")
+    }
 
     @Test(arguments: rows)
     func saysWhatTheDesignSays(_ row: Row) {
@@ -341,7 +367,8 @@ struct PairingAlertTests {
 
     @Test func namesTheAddressWhereNothingAnswered() {
         let alert = AddressAlert(address: "192.168.1.20")
-        #expect(alert.title == "No Mac Found at 192.168.1.20")
-        #expect(alert.message == "Check the address, and that Daylight is open on the Mac with Host This Mac turned on.")
+        #expect(alert.title == "Nothing Found at 192.168.1.20")
+        #expect(alert.message == "Check the address. On a Mac, Daylight must be open with Host This Mac turned on. "
+            + "On another computer, Sunshine must be running.")
     }
 }

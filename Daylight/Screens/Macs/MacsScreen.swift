@@ -59,7 +59,7 @@ struct MacsScreen: View {
                 EmptyView()
             }
             if macs.suggestsEnterAddress {
-                Footnote(Text("Macs appear here while Daylight on the Mac has Host This Mac turned on."))
+                Footnote(Text("Macs appear here while Daylight on the Mac has Host This Mac turned on. Other computers appear while Sunshine is running on them."))
                 Button("Enter Address…") { model.enterAddress() }
                     .buttonStyle(.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,7 +68,7 @@ struct MacsScreen: View {
             }
         case .noneFound:
             if macs.isEmpty {
-                NoMacsFoundCard(device: model.device, tryAgain: { model.lookAgain() },
+                NothingFoundCard(device: model.device, tryAgain: { model.lookAgain() },
                                 enterAddress: { model.enterAddress() })
                     .padding(.horizontal, 16)
                 if macs.suggestsSignIn {
@@ -139,10 +139,12 @@ struct MacsScreen: View {
     @ViewBuilder
     private func otherPaired(_ macs: MacsList) -> some View {
         if !macs.otherPaired.isEmpty {
-            SectionHeader(title: "Other paired Macs")
+            // Only Macs connect over the internet.
+            let connectAnywhere = macs.otherPaired.filter { $0.kind == .mac }
+            SectionHeader(title: connectAnywhere == macs.otherPaired ? "Other paired Macs" : "Other paired computers")
             cardStack(macs.otherPaired, in: macs)
-            if macs.suggestsSignIn {
-                if let only = macs.otherPaired.first, macs.otherPaired.count == 1 {
+            if macs.suggestsSignIn, let only = connectAnywhere.first {
+                if connectAnywhere.count == 1 {
                     Footnote(Text("To connect to \(only.name) from anywhere, sign in with Apple in [Daylight Settings](daylight:settings)."))
                 } else {
                     Footnote(Text("To connect to these Macs from anywhere, sign in with Apple in [Daylight Settings](daylight:settings)."))

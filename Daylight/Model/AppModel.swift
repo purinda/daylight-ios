@@ -216,7 +216,7 @@ final class AppModel {
 
     // MARK: Looking on this network
 
-    /// Try Again on No Macs Found: looks again for the whole search time.
+    /// Try Again on Nothing Found: looks again for the whole search time.
     func lookAgain() {
         guard showsMacs else { return }
         stopLooking()
@@ -570,13 +570,13 @@ final class AppModel {
         lookUp(address)
     }
 
-    /// OK on No Mac Found at an address: back to editing it.
+    /// OK on Nothing Found at an address: back to editing it.
     func dismissAddressAlert() {
         guard case .address(.noAnswer) = pairingStep else { return }
         pairingStep = .address(.editing)
     }
 
-    /// Try Again on No Mac Found at an address: looks it up again.
+    /// Try Again on Nothing Found at an address: looks it up again.
     func retryAddress() {
         guard case .address(.noAnswer(let address)) = pairingStep else { return }
         lookUp(address)
@@ -945,9 +945,11 @@ final class AppModel {
     }
 
     private func summary(of id: MacID) -> MacSummary? {
-        if let mac = pairedNearbyMac(id) { return MacSummary(id: id, name: mac.name, hostName: mac.hostName) }
+        if let mac = pairedNearbyMac(id) {
+            return MacSummary(id: id, name: mac.name, hostName: mac.hostName, kind: mac.kind)
+        }
         if let mac = accountMac(id) { return MacSummary(id: id, name: mac.name) }
-        if let mac = pairs.first(where: { $0.id == id }) { return MacSummary(id: id, name: mac.name) }
+        if let mac = pairs.first(where: { $0.id == id }) { return MacSummary(id: id, name: mac.name, kind: mac.kind) }
         return nil
     }
 

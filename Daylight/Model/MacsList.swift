@@ -36,6 +36,7 @@ struct MacCard: Identifiable, Equatable, Sendable {
     let id: MacID
     let name: String
     let status: Status
+    var kind = ComputerKind.mac
 }
 
 /// What Macs shows, worked out from what the app knows. The screen's rules
@@ -95,14 +96,14 @@ struct MacsList: Equatable, Sendable {
     /// network nor on the account. Empty hides it.
     var otherPaired: [MacCard]
     /// Whether Macs suggests signing in to connect from anywhere, under
-    /// Other Paired Macs and on No Macs Found.
+    /// Other Paired Macs and on Nothing Found.
     var suggestsSignIn: Bool
 
     /// Whether Macs shows only "Looking for Macs on this network…", full
     /// screen.
     var isLookingOnly: Bool { network == .looking && showsNothingElse }
 
-    /// Whether Macs shows the full No Macs Found card, with Try Again and
+    /// Whether Macs shows the full Nothing Found card, with Try Again and
     /// Enter Address. Otherwise an empty On This Network section says
     /// "No Macs found on this network." in one line.
     var isEmpty: Bool { network == .noneFound && showsNothingElse }
@@ -158,7 +159,8 @@ struct MacsList: Equatable, Sendable {
         let unverified = pairs
             .filter { claimed.contains($0.id) }
             .map { MacCard(id: $0.id, name: onAccount[$0.id]?.name ?? $0.name,
-                           status: .notVerified(isOnlineOnAccount: onAccount[$0.id]?.isOnline ?? false)) }
+                           status: .notVerified(isOnlineOnAccount: onAccount[$0.id]?.isOnline ?? false),
+                           kind: $0.kind) }
             .sorted { Self.precedes(($0.name, $0.id), ($1.name, $1.id)) }
         if let first = unverified.first, unverified.contains(where: { onAccount[$0.id] != nil }) {
             unverifiedNote = unverified.count == 1 ? .one(name: first.name) : .several
@@ -171,7 +173,7 @@ struct MacsList: Equatable, Sendable {
                 .sorted { Self.precedes(($0.name, $0.id), ($1.name, $1.id)) }
                 .map { mac in
                     MacCard(id: mac.id, name: mac.name,
-                            status: isPaired(mac) ? .online : .notPaired(hostName: mac.hostName))
+                            status: isPaired(mac) ? .online : .notPaired(hostName: mac.hostName), kind: mac.kind)
                 } + unverified)
         } else {
             network = nearby.searchedLongEnough ? .noneFound : .looking
@@ -220,7 +222,7 @@ struct MacsList: Equatable, Sendable {
         otherPaired = !knowsWhereTheyAre ? [] : pairs
             .filter { !nearbyIDs.contains($0.id) && !claimed.contains($0.id) && !accountIDs.contains($0.id) }
             .sorted { Self.precedes(($0.name, $0.id), ($1.name, $1.id)) }
-            .map { MacCard(id: $0.id, name: $0.name, status: .notOnThisNetwork) }
+            .map { MacCard(id: $0.id, name: $0.name, status: .notOnThisNetwork, kind: $0.kind) }
 
         suggestsSignIn = status == .signedOut
     }

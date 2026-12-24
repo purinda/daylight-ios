@@ -44,18 +44,18 @@ struct LookingRow: View {
     }
 }
 
-/// No Macs Found, with what to check, Try Again and Enter Address
+/// Nothing Found, with what to check, Try Again and Enter Address
 /// (MacsEmpty).
-struct NoMacsFoundCard: View {
+struct NothingFoundCard: View {
     let device: DeviceKind
     let tryAgain: () -> Void
     let enterAddress: () -> Void
 
     var body: some View {
-        MessageCard(title: Text("No Macs Found")) {
+        MessageCard(title: Text("Nothing Found")) {
             SearchingDisplayIcon()
         } message: {
-            Text("Make sure your Mac is on the same Wi‑Fi as this \(device.rawValue), with Daylight open and Host This Mac turned on.")
+            Text("Make sure your Mac is on the same Wi‑Fi as this \(device.rawValue), with Daylight open and Host This Mac turned on. For another computer, check that Sunshine is running.")
         } actions: {
             Button("Try Again", action: tryAgain)
                 .buttonStyle(.pill(padding: 28))
@@ -106,7 +106,7 @@ struct LocalNetworkOff: View {
     }
 }
 
-/// The canvas's display with a magnifying glass, for No Macs Found. No
+/// The canvas's display with a magnifying glass, for Nothing Found. No
 /// system symbol draws it.
 struct SearchingDisplayIcon: View {
     @ScaledMetric(relativeTo: .title3) private var size: CGFloat = 44

@@ -58,7 +58,12 @@ struct SettingsScreen: View {
             Button("Cancel", role: .cancel) {}
             Button("Forget", role: .destructive) { forget(mac.id) }
         } message: { mac in
-            Text("Remove \(mac.name), its pairing and picture settings from this \(model.device.rawValue)? Paired Devices on \(mac.name) will stay unchanged.")
+            switch mac.kind {
+            case .mac:
+                Text("Remove \(mac.name), its pairing and picture settings from this \(model.device.rawValue)? Paired Devices on \(mac.name) will stay unchanged.")
+            case .sunshine:
+                Text("Remove \(mac.name), its pairing and picture settings from this \(model.device.rawValue)? The device list in Sunshine will stay unchanged.")
+            }
         }
         .alert(model.forgetAlert?.title ?? "",
                isPresented: Binding(get: { model.forgetAlert != nil }, set: { _ in }),
@@ -143,8 +148,10 @@ struct SettingsScreen: View {
     private var pairedMacs: some View {
         let macs = model.pairedMacs
         if !macs.isEmpty {
-            SettingsSection(title: "Paired Macs",
-                            footer: Text("Choose a Mac to change its picture settings or forget it.")) {
+            let onlyMacs = macs.allSatisfy { $0.kind == .mac }
+            SettingsSection(title: onlyMacs ? "Paired Macs" : "Paired computers",
+                            footer: Text(onlyMacs ? "Choose a Mac to change its picture settings or forget it."
+                                : "Choose a computer to change its picture settings or forget it.")) {
                 ForEach(Array(macs.enumerated()), id: \.element.id) { index, mac in
                     if index > 0 {
                         RowDivider()
