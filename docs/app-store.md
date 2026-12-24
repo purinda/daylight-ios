@@ -98,6 +98,22 @@ the features still match the selected release build, especially the
 toolbar and the resolution choices. See Apple's [screenshot sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
 and [metadata guidelines](https://developer.apple.com/app-store/review/guidelines/#accurate-metadata).
 
+## Website drafts
+
+The [support page](store-pages/support.md) and [privacy policy](store-pages/privacy.md)
+are unpublished drafts for Nerdstorm review. Before using them in the store,
+
+- Confirm that the support inbox is monitored. Link the tested Mac download
+  from the support page. Test both pages without a login on iPhone and iPad.
+- Check the deployed account service, HTTPS gateway and any third-party
+  processors against the policy. Document who handles personal information,
+  their safeguards, retention periods for logs and support mail, and how
+  to request erasure. Check the [privacy answers](https://developer.apple.com/app-store/app-privacy-details/)
+  against the final policy and the exact binary.
+- Add accessible links to privacy and support in Daylight after design
+  approval. See [Apple's review guidelines](https://developer.apple.com/app-store/review/guidelines/),
+  sections 1.5 and 5.1.1. Use the published HTTPS URLs in the store record.
+
 ## Release checks
 
 - The Mac host must support the local direct connection introduced after
