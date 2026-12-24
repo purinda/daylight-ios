@@ -41,8 +41,9 @@ upload. Incoming files appear in Files under Daylight → Received only
 after verification. A failed sharing stream leaves the desktop connected.
 
 Outstanding work includes sound and real-world mobile network checks. The
-iPad mouse and trackpad support has been tested only in the simulator, and
-pinch to zoom in Trackpad mode only against stand-ins, as no released Mac
+iPad mouse and trackpad support has been tested only in the simulator.
+Pinch to zoom in Trackpad mode has been tested there with the Mac app's own
+host code and a made-up desktop, but not with a real Mac. No released Mac
 app says where its pointer is yet.
 
 In a build that names Daylight's account service (see Building), the app

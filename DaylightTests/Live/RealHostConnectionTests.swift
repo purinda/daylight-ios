@@ -119,6 +119,13 @@ struct RealHostConnectionTests {
         #expect(drawn.shade(at: CGPoint(x: frame.midX, y: frame.maxY + 4)) == .black)
         try Screenshot.png(of: window).write(to: directory.appendingPathComponent("picture.png"))
 
+        // The Mac says where its pointer is as soon as it's asked. The
+        // made-up desktop's is in the middle until something moves it.
+        let places = OSAllocatedUnfairLock(initialState: [ReportedPointer]())
+        session.pictures?.followPointer { place in places.withLock { $0.append(place) } }
+        try await until { !places.withLock(\.isEmpty) }
+        #expect(Self.isNear(places.withLock(\.last), x: 640, y: 360), "\(places.withLock(\.self))")
+
         session.send(.text("Héllo, 你好"))
         session.send(.key(.character("c"), .command))
         session.send(.key(.returnKey, []))
@@ -147,6 +154,13 @@ struct RealHostConnectionTests {
             "7 0 0 0 0 30 0 0", "8 0 0 0 -120 0 0 0"
         ])
 
+        // Its pointer went where it was sent, and it said so.
+        try await until { Self.isNear(places.withLock(\.last), x: 645, y: 353) }
+        let drags = try await pinchAndDrag(session, isAt: CGPoint(x: 645, y: 353), in: directory,
+                                           after: pointed.count)
+        // Whoever asked first heard nothing more once another did.
+        #expect(Self.isNear(places.withLock(\.last), x: 645, y: 353))
+
         if ProcessInfo.processInfo.environment["DAYLIGHT_OTHER_CLIENT_SHARING"] == "1" {
             try await share(session, in: directory, received: received)
         }
@@ -160,9 +174,61 @@ struct RealHostConnectionTests {
         // The Mac hears that the desktop ended, and lets go of what was held.
         session.disconnect()
         let after = try await lines(of: "input", in: directory) { $0.last == "release" }
-        #expect(after.count == pointed.count + 1)
+        #expect(after.count == pointed.count + drags + 1)
         await mainActorCatchesUp()
         #expect(ends.count == 0)
+    }
+
+    /// In Trackpad mode a pinch zooms in on the Mac's pointer, at `place`
+    /// in the picture's pixels, and the view then follows it as a finger
+    /// moves it. Gives how many more lines of input the host wrote.
+    private func pinchAndDrag(_ session: LiveDesktopSession, isAt place: CGPoint, in directory: URL,
+                              after written: Int) async throws -> Int {
+        // The picture fills its space, a point for each of its pixels.
+        let pointing = DesktopPointing()
+        pointing.send = { session.send($0) }
+        pointing.show(picture: session.pictureSize, in: session.pictureSize, mode: .trackpad)
+        // The Mac is asked again, and answers at once though nothing moved.
+        pointing.follow(session.pictures)
+        try await until { pointing.reported != nil }
+        #expect(Self.isNear(pointing.reported, x: place.x, y: place.y), "\(String(describing: pointing.reported))")
+
+        pointing.touchesBegan([(1, CGPoint(x: 200, y: 200)), (2, CGPoint(x: 300, y: 200))], time: 0)
+        pointing.touchesMoved([1: CGPoint(x: 190, y: 200), 2: CGPoint(x: 310, y: 200)], time: 0.1)
+        pointing.touchesMoved([1: CGPoint(x: 130, y: 200), 2: CGPoint(x: 370, y: 200)], time: 0.2)
+        pointing.touchesEnded([1, 2], time: 0.3)
+        let pinched = try #require(pointing.pointer?.viewport)
+        #expect(abs(pinched.zoom - 2) < 1e-9)
+        guard case .shown(let start)? = pointing.reported else { throw NeverHappened() }
+        let stayed = try #require(pinched.point(of: start))
+        #expect(abs(stayed.x - place.x) <= 1 && abs(stayed.y - place.y) <= 1)
+
+        // A slow finger moves the Mac's pointer from the middle, where the
+        // first touch puts it, 500 points to the right.
+        pointing.touchesBegan([(3, CGPoint(x: 100, y: 100))], time: 1)
+        pointing.touchesMoved([3: CGPoint(x: 111, y: 100)], time: 1.5)
+        pointing.touchesMoved([3: CGPoint(x: 611, y: 100)], time: 11.5)
+        pointing.touchesEnded([3], time: 12)
+        try await until { Self.isNear(pointing.reported, x: 1140, y: 360) }
+        guard case .shown(let end)? = pointing.reported else { throw NeverHappened() }
+        let followed = try #require(pointing.pointer?.viewport)
+        // It would be past the space's edge had the view stayed.
+        #expect(try #require(pinched.point(of: end)).x > session.pictureSize.width)
+        #expect(abs(try #require(followed.point(of: end)).x - (session.pictureSize.width - 64)) < 0.001)
+        #expect(pointing.magnification == followed.magnification)
+
+        let input = try await lines(of: "input", in: directory) { $0.count >= written + 2 }
+        #expect(Array(input.dropFirst(written)) == ["3 0 0 0 640 360 1279 719", "4 0 0 0 500 0 0 0"])
+        pointing.close()
+        #expect(pointing.reported == nil)
+        return 2
+    }
+
+    /// Whether the pointer is within a pixel of `x` and `y` in the picture,
+    /// which is 1280 by 720.
+    private static func isNear(_ pointer: ReportedPointer?, x: Double, y: Double) -> Bool {
+        guard case .shown(let place)? = pointer else { return false }
+        return abs(place.x * 1280 - x) <= 1 && abs(place.y * 720 - y) <= 1
     }
 
     /// A directory that passes only the opaque signed invitation and answer
