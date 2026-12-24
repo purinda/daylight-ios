@@ -229,6 +229,13 @@ form. The [dedicated support page](store-pages/support.md) remains a draft.
   before answering for a replacement build. Check third-party notices,
   source distribution requirements and the policy's scope as well.
   Check the deployed service and its providers against the privacy disclosure.
+- From `8352e54` on, the app links moonlight-common-c. Its app store
+  exception needs this app's source, and the kit's, to be public under
+  GPL-3.0 (design D7), and the app to show third-party licences. Neither
+  is done, so don't release a build made from there until both are.
+- From `8352e54` on, the app also lists and pairs with computers running
+  Sunshine, but can't open their desktops yet. Don't submit a build until
+  that works or Sunshine is left out of it.
 - Test the exact release build with its production account origin. Each
   uploaded revision needs a new build number. Keep automatic release off
   until the Mac download and support pages are available.
