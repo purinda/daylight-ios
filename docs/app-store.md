@@ -18,8 +18,8 @@ Review the wording against the final feature set before submission.
 | First build | 1, processed and attached with manual release |
 | Price | US$1.99 with automatic local prices, including A$2.99 |
 | Availability | 175 storefronts on release |
-| Privacy URL | [Daylight Privacy Policy](https://nerdstorm.com.au/daylight/privacy) |
-| Support URL | [Nerdstorm Technical Support](https://nerdstorm.com.au/#contact) |
+| Privacy URL | [Daylight Privacy Policy](https://daylight-rd.app/privacy/) |
+| Support URL | [Daylight Support](https://daylight-rd.app/support/) |
 | Keywords | remote,desktop,computer,screen,trackpad,keyboard,mouse,control,local,network |
 | Copyright | 2026 Nerdstorm Pty Ltd |
 
@@ -117,7 +117,7 @@ Daylight is open source under the GPL-3.0 licence.
 | Clipboard and files | A test between a real device and a real Mac, in all four directions. |
 | Sunshine | A test with a real Sunshine computer. Until then, leave its section out, and hold the release, since the app itself offers it. |
 | The Mac app | A public version newer than 1.3.0. Version 1.3.0 can't serve this app, and isn't notarised, so macOS may warn people who open it. |
-| daylight-rd.app | The website being live, with that download on it. |
+| daylight-rd.app | That newer version being its download. The site itself is live. |
 | Open source | This app's source and the kit's being public under GPL-3.0 (design D7). |
 
 ## Review notes for the full feature set
@@ -255,8 +255,8 @@ The version remains in **Prepare for Submission**. The draft status follows.
 
 - **App Information** needs the publisher's content rights declaration and
   age rating questionnaire.
-- **App Privacy** has the live policy URL saved. An admin still needs to
-  publish the disclosure. The draft lists User ID for App Functionality, linked to
+- **App Privacy** was saved with the older policy URL, which has to change
+  to the one above. An admin still needs to publish the disclosure. The draft lists User ID for App Functionality, linked to
   identity, with no tracking. Verify that against the deployed services.
 - **Pricing and Availability** has the US base price and automatic local
   equivalents saved. All 175 storefronts showed Available on App Release.
@@ -279,10 +279,15 @@ group. Verify the group, labels and actions on a device using VoiceOver.
 
 ## Website and privacy
 
-The [published privacy policy](https://nerdstorm.com.au/daylight/privacy)
-is maintained in Nerdstorm/website. The local [policy draft](store-pages/privacy.md)
-is historical. Settings links to the published policy and existing support
-form. The [dedicated support page](store-pages/support.md) remains a draft.
+The [privacy policy](https://daylight-rd.app/privacy/) and the
+[support page](https://daylight-rd.app/support/) are maintained in the
+website's own repository. Settings links to both. The local
+drafts of the [policy](store-pages/privacy.md) and the
+[support page](store-pages/support.md) are historical.
+
+Build 1 links to the older policy on nerdstorm.com.au, which is being
+removed, so submit a newer build. The store record was saved with the
+older addresses too. Change them there before submitting.
 
 - Confirm that the support inbox is monitored. Link the tested Mac download
   from the support page. Test both pages without a login on iPhone and iPad.

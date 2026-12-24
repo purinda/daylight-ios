@@ -1,8 +1,8 @@
 import SwiftUI
 
 enum DaylightWebsite {
-    static let privacy = URL(string: "https://nerdstorm.com.au/daylight/privacy")!
-    static let support = URL(string: "https://nerdstorm.com.au/#contact")!
+    static let privacy = URL(string: "https://daylight-rd.app/privacy/")!
+    static let support = URL(string: "https://daylight-rd.app/support/")!
     static let sourceCode = URL(string: "https://github.com/purinda/daylight-ios")!
 }
 

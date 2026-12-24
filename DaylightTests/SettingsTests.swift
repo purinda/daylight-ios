@@ -7,8 +7,8 @@ import Testing
 @MainActor
 struct SettingsTests {
     @Test func websiteLinksNeedNoAccountOrDeviceInformation() {
-        #expect(DaylightWebsite.privacy.absoluteString == "https://nerdstorm.com.au/daylight/privacy")
-        #expect(DaylightWebsite.support.absoluteString == "https://nerdstorm.com.au/#contact")
+        #expect(DaylightWebsite.privacy.absoluteString == "https://daylight-rd.app/privacy/")
+        #expect(DaylightWebsite.support.absoluteString == "https://daylight-rd.app/support/")
         #expect(DaylightWebsite.sourceCode.absoluteString == "https://github.com/purinda/daylight-ios")
     }
 
