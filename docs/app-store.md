@@ -50,47 +50,133 @@ creating an account.
 Requires iOS or iPadOS 18 or later and a compatible version of Daylight
 running on an Apple silicon Mac. The Mac must be awake and hosting.
 
-### Proposed description for the replacement build
+### Proposed listing for the full feature set
 
-Control your Mac from the next room or across the globe. Pair once on
-the same Wi-Fi network. You can work locally without an account. For
-internet access, sign in with Apple on both devices using the same account.
+This replaces the draft above once every claim in it is true of the build
+being submitted. Purinda hasn't approved the wording yet. The table after
+it says what each claim still needs.
 
-Move the pointer like a trackpad or tap where you want to click. Scroll with
-two fingers and bring up the keyboard to type. Open Clipboard & Files to
-paste text to the Mac or send a document. When the Mac allows it, new text
-copied there appears on this device and incoming files appear in Files
-under Daylight → Received.
+| Field | Proposed | Why |
+| --- | --- | --- |
+| Subtitle | Your Mac on iPhone and iPad | "Over Wi-Fi" would leave out internet connections. |
+| Keywords | computer,screen,trackpad,keyboard,mouse,control,clipboard,files,network,internet,stream,sound | Leaves out the words in the app's name, which are searched anyway. Apple doesn't allow other apps' names here, so not Sunshine. |
 
-You'll need a compatible version of Daylight running on an awake Apple
-silicon Mac with hosting turned on. The Mac owner chooses which devices
-can connect, control the desktop and share files or text. Internet
-connections need networks that allow direct UDP traffic between devices.
+Promotional text:
 
-## Review notes to finish before submission
+```text
+Open your Mac’s desktop on your iPhone or iPad. Pair once on the same network, then connect there without an account, or over the internet with Sign in with Apple.
+```
 
-Provide a working download link for the tested Mac host and a contact
-for App Review. Test the following steps on the distribution build.
+Description:
 
-1. On an Apple silicon Mac, open Daylight and select Host This Mac.
-   Choose Start Hosting. Allow screen recording and keyboard and mouse
-   control in macOS. Return to Daylight and start hosting again if prompted.
-2. Join the same local network on the iPhone or iPad. Open Daylight,
-   tap Continue and grant Local Network access. No account is needed.
-3. Choose the Mac and continue to the PIN. Enter the PIN on the Mac and
-   choose Pair & Allow. Open the desktop from the iPhone or iPad.
-4. Move the pointer, scroll, open the keyboard and type in a blank
-   TextEdit document. Disconnect, then reconnect without another PIN.
-5. For the replacement build, copy new text on the Mac and paste it in
-   Notes on the device. Use the system paste button in Clipboard & Files
-   to send text back. Send a file in each direction. Check Downloads →
-   Daylight on the Mac and Daylight → Received in Files.
-6. Sign in with Apple on both devices using the same account. Leave the
-   Mac hosting, disconnect the session, then switch the iPhone to cellular.
-   Open the already paired Mac from the account list. Repeat steps 4 and
-   5, then disconnect. No PIN should be needed.
-7. Use a dedicated review account for deletion testing. Deleting the
-   account ends its sessions on every device.
+```text
+Daylight opens your Mac’s desktop on your iPhone or iPad. Check a long-running task, edit a document or pick up where you left off, from another room or another network.
+
+PAIR ONCE
+On the same network, choose your Mac in Daylight and enter a four-digit PIN on the Mac. Next time, tap Connect. You don’t need an account on your own network.
+
+CONNECT OVER THE INTERNET
+Sign in with Apple in Daylight on both devices, using the same Apple Account. When you’re on another network, a paired Mac that’s hosting appears under On your account.
+
+TOUCH, TYPE AND ZOOM
+• Slide one finger to move the pointer as you would on a trackpad, or switch to Touch and tap where you want to click.
+• Scroll with two fingers, and pinch to zoom in.
+• Type with the on-screen keyboard, which adds Esc, Tab, arrow and function keys and the Mac’s modifier keys. You can also use a hardware keyboard.
+• On iPad, use a mouse or trackpad.
+
+SEE AND HEAR YOUR MAC
+Choose a resolution from 720p to 4K for each Mac. Its sound plays in stereo on your iPhone or iPad, and you can turn that off in Settings.
+
+SHARE TEXT AND FILES
+Copy text on your Mac and paste it on your iPhone or iPad, or send text back. Send files of up to 8 GB either way. Files from the Mac are saved in the Files app, under Daylight → Received.
+
+THE MAC’S OWNER DECIDES
+Each paired device has its own permissions on the Mac to connect, control the desktop and share text or files. The owner can turn them off or forget the device at any time.
+
+DIRECT AND ENCRYPTED
+The picture, sound, your input, your clipboard and your files travel straight between your device and your Mac over an encrypted connection. They never pass through our servers. Daylight has no advertising or tracking.
+
+COMPUTERS RUNNING SUNSHINE
+Daylight also opens the desktop of a computer running Sunshine on the same network, with sound. Internet connections and Clipboard & Files work only with a Mac. Sunshine is a separate project, and Daylight isn’t affiliated with it.
+
+WHAT YOU NEED
+• An iPhone or iPad with iOS or iPadOS 18 or later.
+• An Apple silicon Mac with macOS 14 or later, running the current version of Daylight for Mac from daylight-rd.app. Leave the Mac awake with Daylight hosting.
+• For internet connections, networks that let your devices connect directly over UDP. Some mobile, office and hotel networks don’t.
+
+Daylight is open source under the GPL-3.0 licence.
+```
+
+| Claim | What it needs first |
+| --- | --- |
+| Internet connections | A test from a real device on another network, with Sign in with Apple and the deployed account service. |
+| Pinch to zoom | A released Mac app that says where its pointer is, and a test with a real Mac. Without that Mac app, a pinch in Trackpad mode does nothing. |
+| Mouse and trackpad on iPad | A test on a real iPad. |
+| A Mac's sound | The app playing it. Until then, leave "and hear" out of the heading, the sentence about sound, "sound" from the keywords, and "sound" from what travels straight between the devices. |
+| 4K | A test on a real device. |
+| Clipboard and files | A test between a real device and a real Mac, in all four directions. |
+| Sunshine | A test with a real Sunshine computer. Until then, leave its section out, and hold the release, since the app itself offers it. |
+| The Mac app | A public version newer than 1.3.0. Version 1.3.0 can't serve this app, and isn't notarised, so macOS may warn people who open it. |
+| daylight-rd.app | The website being live, with that download on it. |
+| Open source | This app's source and the kit's being public under GPL-3.0 (design D7). |
+
+## Review notes for the full feature set
+
+Paste this into Notes under App Review Information, with the three parts in
+square brackets filled in. Notes can hold 4,000 bytes. Leave **Sign-in
+required** off, since the app works without an account and its only sign-in
+is Sign in with Apple. Contact details go in App Store Connect, never here.
+
+```text
+Daylight is a remote desktop client. It shows the whole desktop of a computer that its owner has paired with the app, as a generic mirror of that computer. It isn't a client for particular software or a cloud service. It has no store and no in-app purchases.
+
+YOU NEED
+- An Apple silicon Mac with macOS 14 or later, running Daylight for Mac [version]: [download link]
+- An iPhone or iPad on the same network as the Mac
+Steps 1 to 5 need no account. A recording of all the steps on real devices: [recording link]
+
+1. SET UP THE MAC
+Open Daylight, choose Host This Mac, then Start Hosting. Allow screen recording, and keyboard and mouse control. If macOS asks you to reopen Daylight, do that and start hosting again.
+
+2. PAIR
+On the iPhone or iPad, open Daylight, tap Continue and allow Local Network access, which it uses to find the Mac. Tap Pair beside the Mac, then Continue. Check that the request on the Mac names the device shown on the iPhone or iPad. Within 90 seconds, enter the four-digit PIN on the Mac and choose Pair & Allow. Tap Connect Now.
+
+3. CONTROL THE DESKTOP
+Slide one finger to move the pointer and tap to click. Drag with two fingers to scroll. Pinch to zoom. Tap Keyboard to type in a blank TextEdit document. Controls in the toolbar lists every gesture. Sound from the Mac plays on the iPhone or iPad.
+
+4. SHARE TEXT AND FILES
+On the Mac, check in Host This Mac > Paired Devices that the device may share text and files. Copy new text on the Mac, then paste it in Notes on the device. To send text back, copy it, tap Clipboard & Files in Daylight and use the system paste button. Send a File saves a file in Downloads > Daylight on the Mac. Files sent from the Mac are saved in the Files app, under Daylight > Received.
+
+5. RECONNECT
+Tap Disconnect, then Connect. No PIN is needed.
+
+6. CONNECT OVER THE INTERNET (OPTIONAL)
+Sign in with Apple in Daylight on the Mac and in Settings on the iPhone, with the same Apple Account. There's no other user name or password. Leave the Mac hosting and turn off Wi-Fi on the iPhone. The Mac appears under On your account. Tap Connect. The devices connect directly over UDP, so this step fails on a network that blocks it.
+
+7. DELETE THE ACCOUNT
+In Settings, tap Delete Account and confirm with Apple. This ends the account's sessions on every device. Pairings stay, so the Mac still works on the same network.
+
+COMPUTERS RUNNING SUNSHINE
+The app also opens the desktop of a computer running Sunshine, separate open-source software, on the same network. The recording shows this.
+
+LICENCES
+Settings > Licences lists the open-source software in the app and links to its source code.
+```
+
+Apple's guideline 4.2.7 holds clients that mirror "specific software or
+services" to a local network. The first paragraph of the notes says why
+Daylight isn't one of those, because it also connects over the internet.
+
+Before pasting it, follow every step on the distribution build, with the
+Mac app a reviewer will download:
+
+- Confirm step 4 against that Mac app, including what a newly paired
+  device may share before anyone changes it, and how to send it a file.
+- Make the recording on real devices, with sample files and a desktop that
+  shows nothing private. Include the internet step from another network
+  and a Sunshine computer, which a reviewer may not be able to set up.
+- Keep the account service and the Mac download available during review.
+- Use a separate Apple Account to test deletion.
 
 ## App Store screenshots
 
