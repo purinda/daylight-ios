@@ -23,6 +23,8 @@ extension LiveDiscoveryService {
     struct Sighting: Equatable, Sendable {
         let place: Place
         let result: CheckedHost
+        /// What it runs. A host that isn't paired only says so.
+        let kind: ComputerKind
 
         var id: MacID {
             switch result {
@@ -39,16 +41,16 @@ extension LiveDiscoveryService {
         var mac: NearbyMac {
             switch result {
             case .paired(let host):
-                NearbyMac(id: id, name: host.name, hostName: place.host, isPaired: true)
+                NearbyMac(id: id, name: host.name, hostName: place.host, isPaired: true, kind: kind, port: place.port)
             case .unpaired(let claim):
-                NearbyMac(id: id, name: claim.name, hostName: place.host)
+                NearbyMac(id: id, name: claim.name, hostName: place.host, kind: kind, port: place.port)
             }
         }
 
         /// The computer as discovery reports it if it claims a paired Mac's
         /// ID without proving it.
         var unverified: UnverifiedMac {
-            UnverifiedMac(id: id, name: mac.name, hostName: place.host)
+            UnverifiedMac(id: id, name: mac.name, hostName: place.host, kind: kind, port: place.port)
         }
 
         /// Each Mac once, however it was found: where it proved its pairing,

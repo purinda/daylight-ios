@@ -1,5 +1,7 @@
+import DaylightIdentity
 import DaylightPairing
 import Foundation
+import GameStream
 import Observation
 import os
 
@@ -142,25 +144,33 @@ extension AppModel {
     /// the service this build names. Throws `DeviceIdentityError` if the
     /// pairings can't be read.
     static func onThisDevice() throws -> AppModel {
-        let store = try DeviceIdentityStore(storage: DeviceKeychainStorage())
-        let discovery = LiveDiscoveryService(checks: PairedHostCheck(identity: store.identity), store: store)
-        return AppModel(store: store, discovery: discovery, preferences: StoredPreferences(.standard),
+        let macs = try DeviceIdentityStore(storage: DeviceKeychainStorage())
+        let sunshine = try SunshineStore(storage: DeviceKeychainStorage(service: SunshineStore.appService))
+        let store = DevicePairings(macs: macs, sunshine: sunshine)
+        let checks = HostChecks(macs: PairedHostCheck(identity: macs.identity),
+                                sunshine: GameStreamClient(deviceName: DeviceKind.current.nameInSunshine),
+                                pairings: sunshine)
+        let discovery = LiveDiscoveryService(checks: checks, store: store)
+        return AppModel(identity: macs.identity, store: store, discovery: discovery,
+                        preferences: StoredPreferences(.standard),
                         networkPaths: SystemNetworkPaths(),
                         account: accountService(builtInto: Bundle.main.infoDictionary),
-                        dialer: DirectDialer(identity: store.identity))
+                        dialer: DirectDialer(identity: macs.identity))
     }
 
-    /// The app on the Macs `discovery` finds and the pairings `store` keeps.
+    /// The app on the computers `discovery` finds and the pairings `store`
+    /// keeps, those with Macs made as `identity`.
     /// It opens their desktops with `dialer`, whether or not it has an
     /// account: a Mac on this network needs none.
     ///
     /// Unless it's given an account, signing in fails too, so no account
     /// shows.
-    convenience init(store: DeviceIdentityStore, discovery: LiveDiscoveryService, preferences: any Preferences,
+    convenience init(identity: DeviceIdentity, store: any PairingStore, discovery: LiveDiscoveryService,
+                     preferences: any Preferences,
                      networkPaths: any NetworkPathMonitoring, account: any AccountService = noAccount(),
                      dialer: any DesktopDialing) {
         self.init(device: .current, discovery: discovery,
-                  pairing: LivePairingService(identity: store.identity, store: store, discovery: discovery),
+                  pairing: LivePairingService(identity: identity, device: .current, store: store, discovery: discovery),
                   account: account,
                   connections: LiveConnectionService(store: store, dialer: dialer,
                                                      account: account as? LiveAccountService),

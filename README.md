@@ -52,7 +52,15 @@ an alert.
 
 ## Building
 
-Open `Daylight.xcodeproj` in Xcode 16 or later. Its folders are
+Build the streaming library for Sunshine computers first, once, and again
+when `GameStream/prepare-core.sh` changes. It needs CMake (see
+[GameStream/README.md](GameStream/README.md)):
+
+```
+./GameStream/prepare-core.sh
+```
+
+Then open `Daylight.xcodeproj` in Xcode 16 or later. Its folders are
 synchronized, so files added to `Daylight/` or `DaylightTests/` need no
 project edits. The app runs on iOS and iPadOS 18 or later, but only iOS
 27.3 has been tested. To build and test from the command line:

@@ -1,6 +1,7 @@
 import DaylightIdentity
 import DaylightPairing
 import Foundation
+import GameStream
 import Testing
 @testable import Daylight
 
@@ -211,9 +212,69 @@ struct LivePairingServiceTests {
     @Test func namesThisDeviceAsMacsShowIt() throws {
         let identity = try DeviceIdentity.generate()
         let pairings = StandInPairings([])
-        let service = LivePairingService(identity: identity, store: pairings,
+        let service = LivePairingService(identity: identity, device: .iPhone, store: pairings,
                                          discovery: StandInPairingDiscovery(pairings))
         #expect(service.nameOnMacs == identity.nameOnMac)
+    }
+
+    // MARK: Sunshine
+
+    private let linux = NearbyMac(id: MacID(host: PairedComputer.linuxID), name: "Linux PC", hostName: "linux-pc.local",
+                                  kind: .sunshine, port: 48989)
+
+    @Test func pairsWithASunshineComputerAsSunshineAndKeepsThePairing() async throws {
+        let live = LivePairing(pairings: [pairedStudio])
+        await live.sunshine.proves(.success(.linux))
+        let request = try live.service.begin(with: linux)
+        // Sunshine keeps a request for 5 minutes.
+        #expect(request.expires == live.clock.now.addingTimeInterval(300))
+        let paired = try await live.service.pair(request)
+
+        #expect(paired == PairedMac(id: linux.id, name: "Linux PC", kind: .sunshine))
+        #expect(live.service.pairedMacs == [PairedMac(id: studio.id, name: "Studio Mac"), paired])
+        let pin = request.pin.digits.map(String.init).joined()
+        #expect(await live.sunshine.requests == [.init(id: PairedComputer.linuxID, host: "linux-pc.local", port: 48989,
+                                                       pin: pin)])
+        #expect(await live.client.requests.isEmpty)
+        #expect(live.discovery.made == [PairedHost(.linux)])
+    }
+
+    @Test func pairsWithASunshineComputerWhereDiscoveryFoundIt() async throws {
+        let live = LivePairing()
+        live.discovery.places[linux.id] = ("192.168.1.30", 47989)
+        await live.sunshine.proves(.success(.linux))
+        _ = try await live.service.pair(try live.service.begin(with: linux))
+        let sent = try #require(await live.sunshine.requests.first)
+        #expect(sent.host == "192.168.1.30" && sent.port == 47989)
+    }
+
+    @Test(arguments: [
+        (GameStreamError.unreachable, PairingFailure.notAnswering), (.timedOut, .notAnswering),
+        (.wrongPIN, .wrongPIN), (.pinExpired, .expired), (.busy, .busy), (.declined, .declined),
+        (.unverified, .unverified), (.notPaired, .unverified), (.daylightMac, .outdated),
+        (.invalidReply, .failed), (.refused(400), .failed), (.failed, .failed),
+    ])
+    func saysWhyPairingWithSunshineDidNotFinish(_ error: GameStreamError, _ failure: PairingFailure) async throws {
+        let live = LivePairing()
+        await live.sunshine.proves(.failure(error))
+        await #expect(throws: failure) { try await live.service.pair(live.service.begin(with: linux)) }
+        #expect(live.service.pairedMacs.isEmpty && live.discovery.made.isEmpty)
+    }
+
+    @Test func saysWhenLocalNetworkIsOffOrPairingWithSunshineIsCancelled() async throws {
+        let live = LivePairing()
+        await live.sunshine.proves(.failure(.localNetworkDenied))
+        await #expect(throws: LocalNetworkDenied.self) { try await live.service.pair(live.service.begin(with: linux)) }
+        await live.sunshine.proves(.failure(.cancelled))
+        await #expect(throws: CancellationError.self) { try await live.service.pair(live.service.begin(with: linux)) }
+    }
+
+    @Test func aSunshinePairingThatCannotBeKeptFails() async throws {
+        let live = LivePairing()
+        live.pairings.refusesToSave = true
+        await live.sunshine.proves(.success(.linux))
+        await #expect(throws: PairingFailure.failed) { try await live.service.pair(live.service.begin(with: linux)) }
+        #expect(live.discovery.made.isEmpty)
     }
 
     // MARK: With discovery
@@ -232,15 +293,15 @@ struct LivePairingServiceTests {
                               hostID: LiveDiscovery.studio.id, name: "Studio Mac",
                               address: HostAddress(host: "studio.local", port: 47990, lastIPv4: "192.168.1.20"))
         await client.pair(as: made)
-        let service = LivePairingService(client: client, store: found.pairings, discovery: found.service,
+        let service = LivePairingService(client: client, sunshine: StandInSunshine(), store: found.pairings, discovery: found.service,
                                          nameOnMacs: "Device 1A2B3C4D")
         _ = try await service.pair(try service.begin(with: studio))
 
         let sent = try #require(await client.requests.first)
         #expect(sent.host == "studio.local" && sent.port == 47990)
         #expect(found.reports.all == [
-            .found([NearbyMac(id: studio.id, name: "Studio Mac", hostName: "studio.local")]),
-            .found([NearbyMac(id: studio.id, name: "Studio Mac", hostName: "studio.local", isPaired: true)]),
+            .found([NearbyMac(id: studio.id, name: "Studio Mac", hostName: "studio.local", port: 47990)]),
+            .found([NearbyMac(id: studio.id, name: "Studio Mac", hostName: "studio.local", isPaired: true, port: 47990)]),
         ])
         found.service.stop()
     }

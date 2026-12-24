@@ -1,5 +1,6 @@
 import DaylightPairing
 import Foundation
+import GameStream
 import os
 @testable import Daylight
 
@@ -50,6 +51,7 @@ actor StandInChecks: HostChecking {
         /// keeps with the pairing. Nil leaves the pairing's address as it
         /// was.
         var lastIPv4: String?
+        var kind = ComputerKind.mac
     }
 
     /// What a test waits for.
@@ -155,21 +157,18 @@ actor StandInChecks: HostChecking {
                           address: address ?? host.address)
     }
 
-    func check(among hosts: [PairedHost], at discovered: DiscoveredHost) async throws(HostCheckError) -> CheckedHost {
-        try await check(among: hosts, host: discovered.host, port: discovered.port)
-    }
-
     func check(among hosts: [PairedHost], host name: String, port: UInt16) async throws(HostCheckError)
-        -> CheckedHost {
+        -> CheckedComputer {
         defer { underWay -= 1 }
         try await reach(name)
         guard let answer = answering[name] else { throw .notFound }
         guard answer.proves, let pairing = hosts.last(where: { $0.hostID == answer.id }) else {
-            return .unpaired(HostClaim(id: answer.id, name: answer.name))
+            return CheckedComputer(host: .unpaired(HostClaim(id: answer.id, name: answer.name)), kind: answer.kind)
         }
-        return .paired(PairedHost(certificate: pairing.certificate, pairID: pairing.pairID, hostID: answer.id,
-                                  name: answer.name,
-                                  address: HostAddress(host: name, port: port, lastIPv4: answer.lastIPv4)))
+        let found = PairedHost(certificate: pairing.certificate, pairID: pairing.pairID, hostID: answer.id,
+                               name: answer.name,
+                               address: HostAddress(host: name, port: port, lastIPv4: answer.lastIPv4))
+        return CheckedComputer(host: .paired(found), kind: answer.kind)
     }
 
     /// Records a check that goes to `name`, holds it there while `name` is
@@ -229,12 +228,15 @@ actor StandInChecks: HostChecking {
 
 /// This device's pairings, kept in memory for the live services' tests.
 @MainActor
-final class StandInPairings: PairedHostStore {
+final class StandInPairings: PairingStore {
     /// Why the store couldn't save or remove a pairing, as when the Keychain
     /// refuses.
     struct Refused: Error {}
 
     var pairedHosts: [PairedHost]
+    /// The host IDs of the pairings with computers running Sunshine. The
+    /// others are with Macs.
+    var sunshine: Set<UUID> = []
     /// Each pairing saved, in order.
     private(set) var saved: [PairedHost] = []
     /// The host ID of each pairing removed, in order.
@@ -248,6 +250,15 @@ final class StandInPairings: PairedHostStore {
         self.pairedHosts = pairedHosts
     }
 
+    func kind(of id: UUID) -> ComputerKind {
+        sunshine.contains(id) ? .sunshine : .mac
+    }
+
+    func save(_ computer: PairedComputer) throws {
+        try save(PairedHost(computer))
+        sunshine.insert(computer.id)
+    }
+
     func save(_ host: PairedHost) throws {
         guard !refusesToSave else { throw Refused() }
         saved.append(host)
@@ -259,6 +270,7 @@ final class StandInPairings: PairedHostStore {
         guard !refusesToRemove else { throw Refused() }
         removed.append(id)
         pairedHosts.removeAll { $0.hostID == id }
+        sunshine.remove(id)
     }
 }
 

@@ -1,6 +1,7 @@
 import DaylightIdentity
 import DaylightPairing
 import Foundation
+import GameStream
 
 /// Pairing with a Mac, as DaylightPairing's `PairingClient` does over the
 /// network. Tests use a stand-in.
@@ -11,6 +12,16 @@ protocol HostPairing: Sendable {
 }
 
 extension PairingClient: HostPairing {}
+
+/// Pairing with a computer running Sunshine, as GameStream's
+/// `GameStreamClient` does over the network. Tests use a stand-in.
+protocol SunshinePairing: Sendable {
+    /// Pairs with the computer with ID `id`, at a host name or IPv4 address,
+    /// on its pairing port. See `GameStreamClient.pair(with:host:port:pin:)`.
+    func pair(with id: UUID, host: String, port: UInt16, pin: String) async throws(GameStreamError) -> PairedComputer
+}
+
+extension GameStreamClient: SunshinePairing {}
 
 /// What pairing asks discovery, and tells it. `LiveDiscoveryService`
 /// answers.
@@ -32,8 +43,9 @@ protocol PairingDiscovery: AnyObject {
 
 extension LiveDiscoveryService: PairingDiscovery {}
 
-/// Pairs this device with Macs with DaylightPairing, as `PairingService`
-/// says, and keeps its pairings in the store discovery checks Macs against.
+/// Pairs this device with Macs with DaylightPairing, and with computers
+/// running Sunshine with GameStream, as `PairingService` says, and keeps its
+/// pairings in the store discovery checks computers against.
 ///
 /// A request goes where discovery found the Mac, and pairs only with that
 /// Mac: if another host answers there, its owner isn't asked, and pairing
@@ -45,26 +57,32 @@ final class LivePairingService: PairingService {
     let nameOnMacs: String
 
     private let client: any HostPairing
-    private let store: any PairedHostStore
+    private let sunshine: any SunshinePairing
+    private let store: any PairingStore
     private let discovery: any PairingDiscovery
     private let pins: @MainActor () throws(PairingError) -> PairingPIN
     private let now: @MainActor () -> Date
     /// The requests made and not sent yet, each with the PIN it shows.
     private var unsent: [(request: PairingRequest, pin: PairingPIN)] = []
 
-    /// Pairs as `identity`, the identity of the pairings `store` keeps.
-    convenience init(identity: DeviceIdentity, store: any PairedHostStore, discovery: any PairingDiscovery) {
-        self.init(client: PairingClient(identity: identity), store: store, discovery: discovery,
+    /// Pairs with Macs as `identity`, the identity of the pairings with them
+    /// that `store` keeps, and with computers running Sunshine as `device`.
+    convenience init(identity: DeviceIdentity, device: DeviceKind, store: any PairingStore,
+                     discovery: any PairingDiscovery) {
+        self.init(client: PairingClient(identity: identity),
+                  sunshine: GameStreamClient(deviceName: device.nameInSunshine), store: store, discovery: discovery,
                   nameOnMacs: identity.nameOnMac)
     }
 
-    /// Pairs with `client`, showing PINs from `pins`.
-    init(client: any HostPairing, store: any PairedHostStore, discovery: any PairingDiscovery, nameOnMacs: String,
+    /// Pairs with `client` and `sunshine`, showing PINs from `pins`.
+    init(client: any HostPairing, sunshine: any SunshinePairing, store: any PairingStore,
+         discovery: any PairingDiscovery, nameOnMacs: String,
          pins: @escaping @MainActor () throws(PairingError) -> PairingPIN = { () throws(PairingError) in
              try PairingPIN.random()
          },
          now: @escaping @MainActor () -> Date = { Date() }) {
         self.client = client
+        self.sunshine = sunshine
         self.store = store
         self.discovery = discovery
         self.nameOnMacs = nameOnMacs
@@ -73,7 +91,7 @@ final class LivePairingService: PairingService {
     }
 
     var pairedMacs: [PairedMac] {
-        store.pairedHosts.map { PairedMac(id: MacID(host: $0.hostID), name: $0.name) }
+        store.pairedHosts.map { PairedMac(id: MacID(host: $0.hostID), name: $0.name, kind: store.kind(of: $0.hostID)) }
     }
 
     func begin(with mac: NearbyMac) throws -> PairingRequest {
@@ -82,8 +100,12 @@ final class LivePairingService: PairingService {
         let now = now()
         // A request that expired unsent can never be sent.
         unsent.removeAll { $0.request.expires <= now }
+        let window = switch mac.kind {
+        case .mac: PairingClient.approvalWindow
+        case .sunshine: GameStreamClient.pinTime
+        }
         let request = PairingRequest(mac: mac, pin: PIN(pin.digits.compactMap(\.wholeNumberValue)),
-                                     expires: now.addingTimeInterval(PairingClient.approvalWindow.timeInterval))
+                                     expires: now.addingTimeInterval(window.timeInterval))
         unsent.append((request, pin))
         return request
     }
@@ -96,18 +118,30 @@ final class LivePairingService: PairingService {
         guard now() < request.expires else { throw PairingFailure.expired }
         let mac = request.mac
         guard let id = mac.id.hostID else { throw PairingFailure.notAnswering }
-        let place = discovery.place(of: mac) ?? (host: mac.hostName, port: PairingClient.port)
+        let place = discovery.place(of: mac) ?? (host: mac.hostName, port: mac.port)
+        // Once the computer has saved the pairing, this device keeps it
+        // too, even if the task was cancelled meanwhile, so the two agree.
         let host: PairedHost
-        do throws(PairingError) {
-            host = try await client.pair(with: id, host: place.host, port: place.port, pin: pin)
-        } catch {
-            throw Self.failure(error)
+        switch mac.kind {
+        case .mac:
+            do throws(PairingError) {
+                host = try await client.pair(with: id, host: place.host, port: place.port, pin: pin)
+            } catch {
+                throw Self.failure(error)
+            }
+            do { try store.save(host) } catch { throw PairingFailure.failed }
+        case .sunshine:
+            let computer: PairedComputer
+            do throws(GameStreamError) {
+                computer = try await sunshine.pair(with: id, host: place.host, port: place.port, pin: pin.digits)
+            } catch {
+                throw Self.failure(error)
+            }
+            do { try store.save(computer) } catch { throw PairingFailure.failed }
+            host = PairedHost(computer)
         }
-        // The Mac has saved the pairing, so this device keeps it too, even
-        // if the task was cancelled meanwhile, so the two agree.
-        do { try store.save(host) } catch { throw PairingFailure.failed }
         discovery.pairingMade(host)
-        return PairedMac(id: MacID(host: host.hostID), name: host.name)
+        return PairedMac(id: MacID(host: host.hostID), name: host.name, kind: mac.kind)
     }
 
     func forget(_ mac: MacID) throws {
@@ -128,6 +162,23 @@ final class LivePairingService: PairingService {
         case .wrongPIN: PairingFailure.wrongPIN
         case .unverified: PairingFailure.unverified
         case .failed: PairingFailure.failed
+        case .localNetworkDenied: LocalNetworkDenied()
+        case .cancelled: CancellationError()
+        }
+    }
+
+    /// The same, when GameStream fails with `error`.
+    static func failure(_ error: GameStreamError) -> any Error {
+        switch error {
+        case .unreachable, .timedOut: PairingFailure.notAnswering
+        case .declined: PairingFailure.declined
+        case .pinExpired: PairingFailure.expired
+        case .busy: PairingFailure.busy
+        case .wrongPIN: PairingFailure.wrongPIN
+        // It said it paired, then didn't accept this device.
+        case .unverified, .notPaired: PairingFailure.unverified
+        case .daylightMac: PairingFailure.outdated
+        case .invalidReply, .refused, .failed: PairingFailure.failed
         case .localNetworkDenied: LocalNetworkDenied()
         case .cancelled: CancellationError()
         }

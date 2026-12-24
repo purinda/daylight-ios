@@ -90,6 +90,8 @@ struct PairingAlert: Equatable, Sendable {
             return String(localized: "\(name) couldn’t be verified. Pair only on a network you trust, such as your home Wi‑Fi.")
         case .busy:
             return String(localized: "\(name) is already pairing with another device. Try again in a moment.")
+        case .outdated:
+            return String(localized: "Update Daylight on \(name) and this \(device.rawValue), then try again.")
         case .failed:
             return String(localized: "This \(device.rawValue) couldn’t finish pairing. Try again.")
         }

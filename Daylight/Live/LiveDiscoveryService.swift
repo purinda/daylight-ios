@@ -8,8 +8,8 @@ import Foundation
 /// A host is listed once a check against this device's pairings says what it
 /// is: a paired Mac, once it proves it over a connection pinned to its
 /// certificate, or else a host to pair with, under the ID and name it claims.
-/// Until a Daylight Mac can be told from other GameStream hosts before
-/// pairing, every host that answers as one is listed. A host that claims a
+/// Computers running Sunshine or another GameStream host are listed among
+/// the Macs (D6): each has its `kind`. A host that claims a
 /// paired Mac's ID without proving it is never listed as a Mac, and is
 /// reported apart from them: see `claims`.
 ///
@@ -115,9 +115,9 @@ final class LiveDiscoveryService: DiscoveryService {
     func find(at address: String) async throws -> NearbyMac {
         let place = Place(host: address, port: PairingClient.port)
         let since = pairingsMade
-        let result: CheckedHost
+        let checked: CheckedComputer
         do throws(HostCheckError) {
-            result = try await checks.check(among: store.pairedHosts, host: place.host, port: place.port)
+            checked = try await checks.check(among: store.pairedHosts, host: place.host, port: place.port)
         } catch .localNetworkDenied {
             throw LocalNetworkDenied()
         } catch .cancelled {
@@ -128,7 +128,7 @@ final class LiveDiscoveryService: DiscoveryService {
             throw AddressFailure.noAnswer
         }
         try Task.checkCancellation()
-        let sighting = record(standing(result, at: place, since: since), at: place)
+        let sighting = record(checked, at: place, since: since)
         // A host that claims a paired Mac's ID without proving it is not
         // found, as when nothing answers: pairing would go straight on with
         // it, and never say that it couldn't be verified.
@@ -151,9 +151,12 @@ final class LiveDiscoveryService: DiscoveryService {
         let id = MacID(host: host.hostID)
         func proved(_ sighting: Sighting) -> Sighting {
             guard sighting.id == id else { return sighting }
-            if sighting.place == place { return Sighting(place: place, result: .paired(host)) }
+            if sighting.place == place {
+                return Sighting(place: place, result: .paired(host), kind: store.kind(of: host.hostID))
+            }
             guard case .paired(let other) = sighting.result, other.pairID != host.pairID else { return sighting }
-            return Sighting(place: sighting.place, result: .unpaired(HostClaim(id: other.hostID, name: other.name)))
+            return Sighting(place: sighting.place, result: .unpaired(HostClaim(id: other.hostID, name: other.name)),
+                            kind: sighting.kind)
         }
         for index in bonjour.indices { bonjour[index].sighting = bonjour[index].sighting.map(proved) }
         for index in found.indices { found[index].sighting = proved(found[index].sighting) }
@@ -166,7 +169,8 @@ final class LiveDiscoveryService: DiscoveryService {
     func pairingRemoved(_ id: UUID) {
         func unpaired(_ sighting: Sighting) -> Sighting {
             guard case .paired(let host) = sighting.result, host.hostID == id else { return sighting }
-            return Sighting(place: sighting.place, result: .unpaired(HostClaim(id: id, name: host.name)))
+            return Sighting(place: sighting.place, result: .unpaired(HostClaim(id: id, name: host.name)),
+                            kind: sighting.kind)
         }
         for index in bonjour.indices { bonjour[index].sighting = bonjour[index].sighting.map(unpaired) }
         for index in found.indices { found[index].sighting = unpaired(found[index].sighting) }
@@ -281,13 +285,15 @@ final class LiveDiscoveryService: DiscoveryService {
         return .paired(now)
     }
 
-    /// What answered at `place`. A Mac that proved its pairing has the
+    /// What answered at `place`, as it stands now: see
+    /// `standing(_:at:since:)`. A Mac that proved its pairing has the
     /// pairing it proved saved, so its name and address follow it. If that
     /// can't be saved, the Mac is still listed as it proved, and the next
     /// check that finds it saves it.
-    private func record(_ result: CheckedHost, at place: Place) -> Sighting {
+    private func record(_ checked: CheckedComputer, at place: Place, since: Int) -> Sighting {
+        let result = standing(checked.host, at: place, since: since)
         if case .paired(let host) = result, pairing(host.hostID) != host { try? store.save(host) }
-        return Sighting(place: place, result: result)
+        return Sighting(place: place, result: result, kind: checked.kind)
     }
 
     // MARK: Bonjour
@@ -370,18 +376,18 @@ final class LiveDiscoveryService: DiscoveryService {
     private func checkBonjourHost(_ host: DiscoveredHost) async {
         await limit.run {
             let since = pairingsMade
-            let result: CheckedHost?
+            let checked: CheckedComputer?
             do throws(HostCheckError) {
-                result = try await checks.check(among: store.pairedHosts, at: host)
+                checked = try await checks.check(among: store.pairedHosts, host: host.host, port: host.port)
             } catch {
                 // Nothing answered as a host there, or this device can't
                 // look. Bonjour says itself if access is denied.
-                result = nil
+                checked = nil
             }
             guard !Task.isCancelled, let index = bonjour.firstIndex(where: { $0.isAt(host) }) else { return }
             let place = Place(host: host.host, port: host.port)
             bonjour[index].check = nil
-            bonjour[index].sighting = result.map { record(standing($0, at: place, since: since), at: place) }
+            bonjour[index].sighting = checked.map { record($0, at: place, since: since) }
             report()
         }
     }
@@ -453,27 +459,26 @@ final class LiveDiscoveryService: DiscoveryService {
     private func checkTarget(_ target: Target) async {
         await limit.run {
             let since = pairingsMade
-            let sighting: Sighting?
+            let found: (checked: CheckedComputer, place: Place)?
             switch target {
             case .pairing(let id):
                 guard let stored = pairing(id) else { return }
                 do throws(HostCheckError) {
                     let host = try await checks.find(stored)
-                    sighting = Sighting(place: Place(host.address), result: .paired(host))
+                    found = (CheckedComputer(host: .paired(host), kind: store.kind(of: id)), Place(host.address))
                 } catch {
-                    sighting = nil
+                    found = nil
                 }
             case .place(let place):
                 do throws(HostCheckError) {
-                    let result = try await checks.check(among: store.pairedHosts, host: place.host, port: place.port)
-                    sighting = Sighting(place: place, result: result)
+                    found = (try await checks.check(among: store.pairedHosts, host: place.host, port: place.port), place)
                 } catch {
-                    sighting = nil
+                    found = nil
                 }
             }
-            guard !Task.isCancelled, let sighting else { return }
+            guard !Task.isCancelled, let found else { return }
             foundThisRound.insert(target)
-            keep(record(standing(sighting.result, at: sighting.place, since: since), at: sighting.place), for: target)
+            keep(record(found.checked, at: found.place, since: since), for: target)
             report()
         }
     }

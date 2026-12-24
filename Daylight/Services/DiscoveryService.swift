@@ -25,10 +25,12 @@ struct UnverifiedMac: Identifiable, Hashable, Sendable {
     let name: String
     /// The host name or address it answered at.
     let hostName: String
+    var kind = ComputerKind.mac
+    var port: UInt16 = 47989
 
     /// The computer as `PairingService.begin(with:)` takes it, for Pair
     /// Again. Only pairing may treat it as a Mac.
-    var toPairAgain: NearbyMac { NearbyMac(id: id, name: name, hostName: hostName) }
+    var toPairAgain: NearbyMac { NearbyMac(id: id, name: name, hostName: hostName, kind: kind, port: port) }
 }
 
 /// Why no Mac was found at an address.

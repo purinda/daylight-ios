@@ -4,9 +4,10 @@ The client for computers running Sunshine or another GameStream host
 (`docs/design.md`, D6 and D7). It has no UI, and the app reaches it through
 the same services as a Daylight Mac's own connection.
 
-It isn't in the app yet. Ready so far: the library, reading what a host
-says about itself, which tells a Daylight Mac from another host, pairing
-with a PIN, and checking that a paired computer is still the same one.
+Ready so far: the library, reading what a host says about itself, which
+tells a Daylight Mac from another host, pairing with a PIN, and checking
+that a paired computer is still the same one. The app finds and pairs with
+these computers. It can't open their desktops yet.
 
 Each pairing has a key and certificate of its own, and pins the computer's
 certificate. This device shows its certificate only to a computer that has

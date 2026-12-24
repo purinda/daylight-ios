@@ -118,6 +118,9 @@ final class DeviceIdentityStore: PairedHostStore {
         throw NoDamagedRecord()
     }
 
+    /// Every pairing in this record is with a Mac.
+    func kind(of id: UUID) -> ComputerKind { .mac }
+
     func save(_ host: PairedHost) throws {
         // A pairing this identity didn't make could never be proven.
         guard host.pairID == PairID.derive(hostCertificate: host.certificate,

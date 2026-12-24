@@ -182,6 +182,7 @@ struct LivePairing {
                                               hostName: "studio.local")
 
     let client = StandInHostPairing()
+    let sunshine = StandInSunshine()
     let pairings: StandInPairings
     let discovery: StandInPairingDiscovery
     let clock = StandInClock()
@@ -193,7 +194,7 @@ struct LivePairing {
          }) {
         self.pairings = StandInPairings(pairings)
         discovery = StandInPairingDiscovery(self.pairings)
-        service = LivePairingService(client: client, store: self.pairings, discovery: discovery,
+        service = LivePairingService(client: client, sunshine: sunshine, store: self.pairings, discovery: discovery,
                                      nameOnMacs: "Device 1A2B3C4D", pins: pins, now: { [clock] in clock.now })
     }
 }

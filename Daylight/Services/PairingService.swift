@@ -7,7 +7,7 @@ enum PairingFailure: Error, Equatable, Sendable {
     /// The Mac's owner chose Decline.
     case declined
     /// The PIN expired before the Mac's owner confirmed it. The Mac's
-    /// request lasts 90 seconds.
+    /// request lasts 90 seconds, and Sunshine's 5 minutes.
     case expired
     /// The PIN entered on the Mac didn't match.
     case wrongPIN
@@ -15,13 +15,17 @@ enum PairingFailure: Error, Equatable, Sendable {
     case notAnswering
     /// The Mac's identity couldn't be verified.
     case unverified
+    /// The computer turned out to be a Mac whose Daylight is too old to say
+    /// so before pairing, and it can't pair as anything else.
+    case outdated
     /// The Mac is pairing with another device.
     case busy
     /// This device couldn't make random bytes or use its own key.
     case failed
 }
 
-/// Pairs this device with Macs on this network, and keeps its pairings.
+/// Pairs this device with Macs, and with computers running Sunshine, on
+/// this network, and keeps its pairings.
 @MainActor
 protocol PairingService: AnyObject {
     /// The Macs this device is paired with.
@@ -35,7 +39,8 @@ protocol PairingService: AnyObject {
 
     /// Starts a request to pair with `mac`: makes the PIN this device
     /// shows, which the Mac's owner enters on the Mac, and says when the
-    /// Mac withdraws the request, 90 seconds on. Nothing is sent yet.
+    /// Mac withdraws the request, 90 seconds on, or 5 minutes on for a
+    /// computer running Sunshine. Nothing is sent yet.
     /// Nothing may log the PIN's digits. Throws `PairingFailure.failed`
     /// when this device can't make random bytes.
     func begin(with mac: NearbyMac) throws -> PairingRequest

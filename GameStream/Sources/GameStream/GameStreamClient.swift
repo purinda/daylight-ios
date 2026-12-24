@@ -118,11 +118,6 @@ extension ClientCredentials {
 
 private extension PairedComputer {
     func found(_ proof: GameStreamClient.Proof, host: String, port: UInt16) -> PairedComputer {
-        var found = self
-        found.name = proof.info.name
-        found.host = host
-        found.port = port
-        found.lastIPv4 = proof.address ?? lastIPv4
-        return found
+        updated(name: proof.info.name, host: host, port: port, lastIPv4: proof.address ?? lastIPv4)
     }
 }

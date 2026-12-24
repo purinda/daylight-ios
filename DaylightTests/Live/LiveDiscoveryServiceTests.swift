@@ -1,5 +1,6 @@
 import DaylightPairing
 import Foundation
+import GameStream
 import Testing
 @testable import Daylight
 
@@ -664,7 +665,7 @@ struct LiveDiscoveryServiceTests {
         let client = StandInHostPairing()
         let made = PairedHost(certificate: Data("New".utf8), pairID: Data([9]), hostID: studio.id, name: "Studio Mac",
                               address: HostAddress(host: "studio.local", port: 47990))
-        let pairing = LivePairingService(client: client, store: live.pairings, discovery: live.service,
+        let pairing = LivePairingService(client: client, sunshine: StandInSunshine(), store: live.pairings, discovery: live.service,
                                          nameOnMacs: "Device 1A2B3C4D")
         let mac = try #require(live.service.unverified.first).toPairAgain
 
@@ -679,7 +680,7 @@ struct LiveDiscoveryServiceTests {
         let sent = await client.requests
         #expect(sent.map(\.host) == ["studio.local", "studio.local"] && sent.map(\.port) == [47990, 47990])
         #expect(live.pairings.pairedHosts == [made])
-        #expect(live.reports.all == [.found([]), .found([.studio(paired: true)])])
+        #expect(live.reports.all == [.found([]), .found([.studio(paired: true, port: 47990)])])
         #expect(live.reports.unverified.last == [])
     }
 
@@ -752,6 +753,49 @@ struct LiveDiscoveryServiceTests {
         #expect(live.pairings.pairedHosts == [pairedStudio])
     }
 
+    // MARK: Sunshine
+
+    @Test func listsAComputerRunningSunshineAmongTheMacsAsWhatItIs() async throws {
+        let live = LiveDiscovery()
+        await live.checks.answer(at: "linux-pc.local", with: linux)
+        live.start()
+        live.browser.find(BonjourService(name: "Linux PC", interface: 1), at: "linux-pc.local.")
+        try await live.reports.until(1)
+        #expect(live.reports.all == [.found([linuxPC(paired: false)])])
+
+        // Enter Address finds it the same way.
+        #expect(try await live.service.find(at: "linux-pc.local") == linuxPC(paired: false))
+    }
+
+    @Test func listsAPairedComputerRunningSunshineWhereItProvesItself() async {
+        let live = LiveDiscovery(pairings: [PairedHost(.linux)])
+        live.pairings.sunshine = [PairedComputer.linuxID]
+        await live.checks.answer(at: "linux-pc.local", with: linux)
+        live.start()
+        await live.roundEnds()
+        #expect(live.reports.all == [.found([linuxPC(paired: true)])])
+    }
+
+    @Test func offersToPairAgainWithASunshineComputerThatNoLongerProvesItself() async throws {
+        let live = LiveDiscovery(pairings: [PairedHost(.linux)])
+        live.pairings.sunshine = [PairedComputer.linuxID]
+        await live.checks.answer(at: "linux-pc.local",
+                                 with: StandInChecks.Host(id: PairedComputer.linuxID, name: "Linux PC", proves: false,
+                                                          kind: .sunshine))
+        live.start()
+        live.browser.find(BonjourService(name: "Linux PC", interface: 1), at: "linux-pc.local.")
+        try await live.reports.until(1)
+        #expect(live.reports.all == [.found([])])
+        #expect(live.service.unverified.map(\.toPairAgain) == [linuxPC(paired: false)])
+    }
+
+    private let linux = StandInChecks.Host(id: PairedComputer.linuxID, name: "Linux PC", kind: .sunshine)
+
+    private func linuxPC(paired: Bool) -> NearbyMac {
+        NearbyMac(id: MacID(host: PairedComputer.linuxID), name: "Linux PC", hostName: "linux-pc.local",
+                  isPaired: paired, kind: .sunshine)
+    }
+
     // MARK: Where Macs answered
 
     @Test func tellsPairingWhereEachMacItListsAnswered() async throws {
@@ -763,7 +807,7 @@ struct LiveDiscoveryServiceTests {
         live.browser.send(.found(studioService),
                           .resolved(studioService, host: "studio.local.", port: 47990, txt: Data([0])))
         try await live.reports.until(2)
-        #expect(listed(live.reports.all.last) == [.studio(paired: false), .air(paired: true)])
+        #expect(listed(live.reports.all.last) == [.studio(paired: false, port: 47990), .air(paired: true)])
 
         let studioPlace = try #require(live.service.place(of: .studio(paired: false)))
         #expect(studioPlace.host == "studio.local" && studioPlace.port == 47990)
@@ -799,8 +843,10 @@ private extension UnverifiedMac {
 
 private extension NearbyMac {
     /// Studio Mac as discovery reports it.
-    static func studio(paired: Bool, at hostName: String = "studio.local", name: String = "Studio Mac") -> NearbyMac {
-        NearbyMac(id: MacID(host: LiveDiscovery.studio.id), name: name, hostName: hostName, isPaired: paired)
+    static func studio(paired: Bool, at hostName: String = "studio.local", name: String = "Studio Mac",
+                       port: UInt16 = PairingClient.port) -> NearbyMac {
+        NearbyMac(id: MacID(host: LiveDiscovery.studio.id), name: name, hostName: hostName, isPaired: paired,
+                  port: port)
     }
 
     /// MacBook Air as discovery reports it.

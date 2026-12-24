@@ -418,10 +418,11 @@ private struct ThisDevice {
     let model: AppModel
 
     init(_ storage: StandInRecordStorage) throws {
-        let store = try DeviceIdentityStore(storage: storage)
+        let macs = try DeviceIdentityStore(storage: storage)
+        let store = DevicePairings(macs: macs, sunshine: try SunshineStore(storage: StandInRecordStorage()))
         discovery = LiveDiscoveryService(checks: checks, store: store, browser: browser,
                                          paths: StandInPaths())
-        model = AppModel(store: store, discovery: discovery, preferences: FakePreferences(),
+        model = AppModel(identity: macs.identity, store: store, discovery: discovery, preferences: FakePreferences(),
                          networkPaths: FakeNetworkPaths(), dialer: dialer)
     }
 }

@@ -19,6 +19,19 @@ public struct PairedComputer: Codable, Equatable, Sendable, Identifiable {
     /// The certificate the computer proved it holds the key of, in DER.
     public let certificate: Data
     let credentials: ClientCredentials
+
+    /// Tells this pairing from any other, with the same computer too.
+    public var pairingID: Data { withUnsafeBytes(of: credentials.id.uuid) { Data($0) } }
+
+    /// This pairing, with the name and address a check found.
+    public func updated(name: String, host: String, port: UInt16, lastIPv4: String?) -> PairedComputer {
+        var updated = self
+        updated.name = name
+        updated.host = host
+        updated.port = port
+        updated.lastIPv4 = lastIPv4
+        return updated
+    }
 }
 
 /// Never prints the key.

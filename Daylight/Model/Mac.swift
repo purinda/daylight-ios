@@ -13,7 +13,17 @@ struct MacID: Hashable, Sendable, CustomStringConvertible {
     var description: String { rawValue }
 }
 
-/// A Mac hosting on this network.
+/// What shows a computer's desktop, which decides how this device pairs and
+/// connects with it.
+enum ComputerKind: Hashable, Sendable {
+    /// Daylight, on a Mac.
+    case mac
+    /// Sunshine or another GameStream host, on any computer (D6). It works
+    /// only on this network, and shares neither its clipboard nor files.
+    case sunshine
+}
+
+/// A Mac, or another computer (`kind`), hosting on this network.
 struct NearbyMac: Identifiable, Hashable, Sendable {
     let id: MacID
     var name: String
@@ -27,12 +37,16 @@ struct NearbyMac: Identifiable, Hashable, Sendable {
     /// enters. Once this device forgets the Mac, the host is one to pair
     /// with, like any other.
     var isPaired = false
+    var kind = ComputerKind.mac
+    /// The port it takes requests to pair on.
+    var port: UInt16 = 47989
 }
 
 /// A Mac this device is paired with.
 struct PairedMac: Identifiable, Hashable, Sendable {
     let id: MacID
     var name: String
+    var kind = ComputerKind.mac
 }
 
 /// A Mac on the signed-in account.
@@ -49,6 +63,7 @@ struct MacSummary: Hashable, Sendable {
     var name: String
     /// The Mac's local host name, when it is on this network.
     var hostName: String?
+    var kind = ComputerKind.mac
 }
 
 /// The kind of device the app runs on, as the wording names it: "on the
@@ -56,6 +71,10 @@ struct MacSummary: Hashable, Sendable {
 enum DeviceKind: String, Sendable {
     case iPhone
     case iPad
+
+    /// What Sunshine calls this device where it lists those asking to pair.
+    /// It's the same on every one, so it says nothing of whose it is.
+    var nameInSunshine: String { "Daylight on \(rawValue)" }
 }
 
 extension Duration {
