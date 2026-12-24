@@ -357,6 +357,11 @@ Choosing a paired Mac opens its settings, as in the Mac app:
 The Mac app's Match Mac Display and Custom sizes, and its Sharpening
 setting, are left out on iPhone.
 
+Licences, at the end of Settings, shows Daylight's own licence and source
+code, then the software the app includes with each licence in full. The
+texts are in `Daylight/Resources/Licences` exactly as published. A test
+compares them with the versions `GameStream/prepare-core.sh` builds.
+
 Signing out keeps pairings, so Macs on the same Wi-Fi still work.
 From tapping Delete until the deletion ends, Sign Out and Delete Account
 are dimmed.

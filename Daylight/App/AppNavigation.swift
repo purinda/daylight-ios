@@ -68,12 +68,16 @@ enum SettingsPage: Hashable, Sendable {
     case resolution(MacID)
     /// The pointer mode a desktop opens in.
     case pointer
+    /// Daylight's licence and those of the software it includes.
+    case licences
+    /// One licence, in full.
+    case licence(Licence)
 
     /// The Mac the page is about, if any.
     var macID: MacID? {
         switch self {
         case .mac(let id), .resolution(let id): id
-        case .pointer: nil
+        case .pointer, .licences, .licence: nil
         }
     }
 }

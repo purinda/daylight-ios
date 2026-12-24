@@ -64,6 +64,28 @@ struct SettingsRow<Content: View>: View {
     }
 }
 
+/// A row that opens a page in the browser.
+struct WebsiteRow: View {
+    let title: LocalizedStringKey
+    let destination: URL
+
+    var body: some View {
+        Link(destination: destination) {
+            SettingsRow {
+                HStack {
+                    Text(title)
+                    Spacer()
+                    SymbolIcon("arrow.up.right", size: 14, box: 16, weight: .semibold)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(Color(.link))
+            }
+        }
+        .buttonStyle(.settingsRow)
+        .accessibilityHint("Opens in your browser")
+    }
+}
+
 /// A row's label and its value after it, such as "Pointer" and
 /// "Trackpad". At the accessibility text sizes the value goes under the
 /// label, so neither is cut short. VoiceOver reads them together.

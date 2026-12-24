@@ -3,11 +3,12 @@ import SwiftUI
 enum DaylightWebsite {
     static let privacy = URL(string: "https://nerdstorm.com.au/daylight/privacy")!
     static let support = URL(string: "https://nerdstorm.com.au/#contact")!
+    static let sourceCode = URL(string: "https://github.com/purinda/daylight-ios")!
 }
 
 /// Settings (section 4.7): the account, the paired Macs, the desktop's
 /// preferences and the name Macs show for this device. It opens over Macs,
-/// and a paired Mac's settings, Resolution and Pointer open inside it.
+/// and a paired Mac's settings, Resolution, Pointer and Licences open inside it.
 struct SettingsScreen: View {
     let model: AppModel
     @Bindable var navigation: AppNavigation
@@ -22,9 +23,14 @@ struct SettingsScreen: View {
                     desktop
                     thisDevice
                     SettingsSection(title: nil) {
-                        websiteLink("Privacy Policy", to: DaylightWebsite.privacy)
+                        WebsiteRow(title: "Privacy Policy", destination: DaylightWebsite.privacy)
                         RowDivider()
-                        websiteLink("Contact Support", to: DaylightWebsite.support)
+                        WebsiteRow(title: "Contact Support", destination: DaylightWebsite.support)
+                        RowDivider()
+                        NavigationLink(value: SettingsPage.licences) {
+                            SettingsRow(showsChevron: true) { Text("Licences") }
+                        }
+                        .buttonStyle(.settingsRow)
                     }
                     version
                 }
@@ -199,22 +205,6 @@ struct SettingsScreen: View {
         }
     }
 
-    private func websiteLink(_ title: LocalizedStringKey, to destination: URL) -> some View {
-        Link(destination: destination) {
-            SettingsRow {
-                HStack {
-                    Text(title)
-                    Spacer()
-                    SymbolIcon("arrow.up.right", size: 14, box: 16, weight: .semibold)
-                        .accessibilityHidden(true)
-                }
-                .foregroundStyle(Color(.link))
-            }
-        }
-        .buttonStyle(.settingsRow)
-        .accessibilityHint("Opens in your browser")
-    }
-
     /// The marketing version and build number come from the bundle.
     private var version: some View {
         let info = Bundle.main.infoDictionary
@@ -255,6 +245,10 @@ struct SettingsScreen: View {
             }
             .navigationTitle("Pointer")
             .navigationBarTitleDisplayMode(.inline)
+        case .licences:
+            LicencesView()
+        case .licence(let licence):
+            LicenceView(licence: licence)
         }
     }
 
@@ -324,6 +318,14 @@ struct SettingsScreen: View {
 
 #Preview("Pointer") {
     SettingsScreen(model: Scenario.pointer.makeModel(), navigation: Scenario.pointer.makeNavigation())
+}
+
+#Preview("Licences") {
+    SettingsScreen(model: Scenario.licences.makeModel(), navigation: Scenario.licences.makeNavigation())
+}
+
+#Preview("A licence") {
+    SettingsScreen(model: Scenario.licenceText.makeModel(), navigation: Scenario.licenceText.makeNavigation())
 }
 
 #Preview("Forget Studio Mac") {

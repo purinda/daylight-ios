@@ -115,6 +115,8 @@ enum Scenario: String, CaseIterable, Sendable {
     case pictureResolution
     /// The pointer mode a desktop opens in, which no board draws.
     case pointer
+    /// Licences, and the longest of them.
+    case licences, licenceText
     /// Forget's confirmation (ForgetMac).
     case forgetMac
     /// Studio Mac's settings when it couldn't be forgotten, which no board
@@ -219,6 +221,10 @@ enum Scenario: String, CaseIterable, Sendable {
             return AppNavigation(showsSettings: true, settingsPath: [.mac(studio), .resolution(studio)])
         case .pointer:
             return AppNavigation(showsSettings: true, settingsPath: [.pointer])
+        case .licences:
+            return AppNavigation(showsSettings: true, settingsPath: [.licences])
+        case .licenceText:
+            return AppNavigation(showsSettings: true, settingsPath: [.licences, .licence(.moonlight)])
         case .forgetMac:
             return AppNavigation(showsSettings: true, settingsPath: [.mac(studio)],
                                  settingsConfirmation: .forget(studio))
@@ -368,7 +374,7 @@ enum Scenario: String, CaseIterable, Sendable {
             return Setup(nearby: nil, search: Self.stillForADay)
         case .macFound:
             return Setup(search: Self.stillForADay)
-        case .paired, .settings, .macDetail, .pictureResolution, .pointer, .forgetMac:
+        case .paired, .settings, .macDetail, .pictureResolution, .pointer, .licences, .licenceText, .forgetMac:
             return Setup(pairs: Self.bothPaired)
         case .forgetFailed:
             return Setup(pairs: Self.bothPaired, cannotForget: true, start: { model, _ in

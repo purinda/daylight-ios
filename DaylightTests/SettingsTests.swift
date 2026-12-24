@@ -9,6 +9,7 @@ struct SettingsTests {
     @Test func websiteLinksNeedNoAccountOrDeviceInformation() {
         #expect(DaylightWebsite.privacy.absoluteString == "https://nerdstorm.com.au/daylight/privacy")
         #expect(DaylightWebsite.support.absoluteString == "https://nerdstorm.com.au/#contact")
+        #expect(DaylightWebsite.sourceCode.absoluteString == "https://github.com/purinda/daylight-ios")
     }
 
     private let studio = SampleMacs.studio

@@ -246,6 +246,8 @@ struct ScenarioTests {
         #expect(Scenario.macDetail.makeNavigation().settingsPath == [.mac(studio)])
         #expect(Scenario.pictureResolution.makeNavigation().settingsPath == [.mac(studio), .resolution(studio)])
         #expect(Scenario.pointer.makeNavigation().settingsPath == [.pointer])
+        #expect(Scenario.licences.makeNavigation().settingsPath == [.licences])
+        #expect(Scenario.licenceText.makeNavigation().settingsPath == [.licences, .licence(.moonlight)])
         let forget = Scenario.forgetMac.makeNavigation()
         #expect(forget.settingsPath == [.mac(studio)] && forget.settingsConfirmation == .forget(studio))
         #expect(Scenario.forgetFailed.makeNavigation().settingsPath == [.mac(studio)])

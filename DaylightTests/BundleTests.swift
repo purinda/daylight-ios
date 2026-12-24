@@ -29,13 +29,6 @@ struct BundleTests {
         }
     }
 
-    @Test func includesTheMediaLibraryLicence() throws {
-        let url = try #require(Bundle.main.url(forResource: "Nanors-LICENSE", withExtension: "txt"))
-        let notice = try String(contentsOf: url, encoding: .utf8)
-        #expect(notice.contains("Copyright (c) 2021 Joseph Calderon"))
-        #expect(notice.contains("Permission is hereby granted"))
-    }
-
     @Test func identifiesAsDaylightForIPhoneAndIPad() {
         let bundle = Bundle.main
         #expect(bundle.bundleIdentifier == "org.nerdstorm.daylight.ios")
