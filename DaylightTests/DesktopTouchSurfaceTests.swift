@@ -543,7 +543,8 @@ struct DesktopTouchSurfaceTests {
         try await until { self.isDrawn(in: window, size.height * 1.75) }
         expectDrawn(window, as: try #require(pointing.pointer).viewport)
 
-        // Trackpad mode can't pinch back, so it shows the whole desktop.
+        // This Mac doesn't say where its pointer is, so Trackpad mode can't
+        // pinch back, and shows the whole desktop.
         harness.model.switchDesktopPointerMode(to: .trackpad)
         try await until { pointing.pointer?.mode == .trackpad }
         try await until { self.isDrawn(in: window, size.height) }
@@ -551,6 +552,57 @@ struct DesktopTouchSurfaceTests {
         #expect(whole.showsAll)
         expectDrawn(window, as: whole)
         #expect(session.pointerInputs.isEmpty)
+    }
+
+    /// The picture that shows is the one the pointer is then in, on every
+    /// shape of screen, and the Mac is asked only while its desktop is open.
+    @Test(arguments: spaces)
+    func aPinchedPictureFollowsThePointerInTrackpadMode(_ size: CGSize) async throws {
+        let pictures = StandInPictures()
+        pictures.send(try madeUpPicture(width: 320, height: 180))
+        let (window, _, chrome, session) = try await desktop(pictures: pictures, size: size)
+        defer { window.isHidden = true }
+        let surface = try await touchSurface(in: window)
+        let pointing = try #require(surface.pointing)
+        chrome.close()
+        #expect(pictures.follows == 1)
+        pictures.report(.shown(PicturePlace(x: 0.3, y: 0.4)))
+        try await until { pointing.pointer?.reported != nil }
+
+        // Two fingers part anywhere.
+        let left = StandInTouch(at: point(20, 100), time: 1), right = StandInTouch(at: point(80, 100), time: 1)
+        surface.touchesBegan([left, right], with: nil)
+        surface.touchesMoved([left.moved(to: point(10, 100), time: 1.1),
+                              right.moved(to: point(90, 100), time: 1.1)], with: nil)
+        surface.touchesMoved([left.moved(to: point(0, 100), time: 1.2),
+                              right.moved(to: point(140, 100), time: 1.2)], with: nil)
+        surface.touchesEnded([left, right], with: nil)
+        try await until { self.isDrawn(in: window, size.width * 1.75) }
+        #expect(abs(try #require(pointing.pointer).viewport.zoom - 1.75) < 1e-6)
+        expectDrawn(window, as: try #require(pointing.pointer).viewport)
+
+        // The pointer goes to a corner of the Mac's display, and the picture
+        // with it.
+        for corner in [PicturePlace(x: 1, y: 1), PicturePlace(x: 0, y: 0)] {
+            let before = pointing.magnification
+            pictures.report(.shown(corner))
+            try await until { pointing.pointer?.reported == .shown(corner) }
+            #expect(pointing.magnification != before)
+            let shown = try #require(pointing.pointer).viewport
+            #expect(shown.shows(at: try #require(shown.point(of: corner))))
+            try await until {
+                let host = window.pictureHost
+                let drawn = host.map { $0.convert($0.bounds, to: window).midX } ?? .nan
+                let meant = size.width / 2 + pointing.magnification.offset.width
+                return abs(drawn - meant) < 1
+            }
+            expectDrawn(window, as: shown)
+        }
+        #expect(session.pointerInputs.isEmpty)
+
+        session.end(.endedByHost)
+        try await until { pictures.unfollows == 1 }
+        #expect(pictures.follows == 1)
     }
 
     /// An iPad window may be narrower than the toolbar. The picture still

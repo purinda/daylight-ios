@@ -11,6 +11,10 @@ import Foundation
 /// finger sends, stops it at the edges of its display, and clicks and
 /// scrolls wherever it then is. In Touch mode a finger acts where it is.
 ///
+/// A pinched view follows the pointer in Trackpad mode, by where the Mac
+/// says it is. A computer that doesn't say has no pinch in that mode, as the
+/// pointer could go out of sight there.
+///
 /// It is told of every touch and of the time, and gives back what to send
 /// the Mac, in order. It never leaves a button down: one goes up when its
 /// finger lifts, when another finger joins it, when touches are cancelled
@@ -37,6 +41,10 @@ struct DesktopPointer: Sendable {
         /// to three times as far (`gain`), so a quick stroke across an
         /// iPhone, some 870 points, crosses a desktop 1920 points wide.
         var travel = 1.0
+        /// How near the edges of its space a pinched view lets the pointer
+        /// come in Trackpad mode, where there is more of the desktop beyond
+        /// them. It is clear of an iPhone's camera and rounded corners.
+        var margin: CGFloat = 64
     }
 
     /// What the Mac has been told of where its pointer is.
@@ -81,6 +89,8 @@ struct DesktopPointer: Sendable {
     private(set) var viewport: DesktopViewport
     /// What the Mac has been told of where its pointer is.
     private(set) var placement = Placement.unknown
+    /// Where the Mac last said its pointer is, or nil if it hasn't said.
+    private(set) var reported: ReportedPointer?
     /// The button that a finger holds down on the Mac.
     private(set) var held: PointerButton?
     /// The mouse or trackpad joined to this device.
@@ -104,17 +114,32 @@ struct DesktopPointer: Sendable {
     mutating func switchMode(to mode: PointerMode) -> [PointerInput] {
         guard mode != self.mode else { return [] }
         self.mode = mode
-        // For as long as a pinch does nothing in Trackpad mode (`pinch`), a
-        // view left pinched there could not be pinched back, nor follow
-        // the pointer out of sight, so the whole desktop shows again. This
-        // goes once Trackpad mode can zoom.
-        if mode == .trackpad { viewport.showAll() }
+        // A view left pinched in Trackpad mode could neither be pinched back
+        // nor follow the pointer if the Mac doesn't say where that is.
+        if mode == .trackpad, reported == nil { viewport.showAll() }
+        followPointer()
         return letGo()
     }
 
     /// The space that shows the desktop has another size.
     mutating func resize(to space: CGSize) {
         viewport.resize(to: space)
+        followPointer()
+    }
+
+    /// The Mac says where its pointer is.
+    mutating func pointerReported(_ pointer: ReportedPointer) {
+        reported = pointer
+        followPointer()
+    }
+
+    /// In Trackpad mode, moves a pinched view the least that has the Mac's
+    /// pointer in sight. The view stays where it is for a mouse, which has
+    /// the pointer in sight already, and while the pointer is on a display
+    /// that the picture doesn't show.
+    private mutating func followPointer() {
+        guard mode == .trackpad, !mouse.isFollowed, case .shown(let place)? = reported else { return }
+        viewport.bringIntoSight(place, margin: limits.margin)
     }
 
     // MARK: Touches
@@ -337,8 +362,8 @@ struct DesktopPointer: Sendable {
     /// The pinch on the trackpad makes the picture `scale` times larger
     /// about the mouse, which is at `point`.
     mutating func mousePinched(by scale: CGFloat, at point: CGPoint) {
-        guard mouse.isPinching else { return }
-        pinch(by: scale, from: point, to: point)
+        guard mode == .touch, mouse.isPinching else { return }
+        viewport.pinch(by: scale, about: point)
     }
 
     mutating func mousePinchEnded() {
@@ -405,15 +430,21 @@ struct DesktopPointer: Sendable {
         }
     }
 
-    /// Two fingers closed or parted, and their middle, or the mouse on a
-    /// trackpad, moved.
+    /// Two fingers closed or parted, and their middle moved.
     private mutating func pinch(by scale: CGFloat, from before: CGPoint, to after: CGPoint) {
-        // In Trackpad mode a pinched view has to follow the pointer, and
-        // for that the phone must know how large the Mac's display is in
-        // points, which the Mac doesn't yet say. Until it does, a pinch in
-        // Trackpad mode does nothing.
-        guard mode == .touch else { return }
-        viewport.pinch(by: scale, about: before, shift: CGVector(dx: after.x - before.x, dy: after.y - before.y))
+        switch mode {
+        case .trackpad:
+            // Where the fingers are means nothing here, so the picture grows
+            // about the pointer, or about the middle of what shows while the
+            // pointer is on another display.
+            guard let reported else { return }
+            var anchor = CGPoint(x: viewport.space.width / 2, y: viewport.space.height / 2)
+            if case .shown(let place) = reported, let point = viewport.point(of: place) { anchor = point }
+            viewport.pinch(by: scale, about: anchor)
+            followPointer()
+        case .touch:
+            viewport.pinch(by: scale, about: before, shift: CGVector(dx: after.x - before.x, dy: after.y - before.y))
+        }
     }
 
     /// What Trackpad mode sends before anything else: the middle of the

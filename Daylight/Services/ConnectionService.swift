@@ -55,7 +55,16 @@ enum SessionEnd: Equatable, Sendable {
 import CoreVideo
 import Foundation
 
-/// A desktop's pictures, as they are decoded.
+/// Where a computer says its pointer is.
+enum ReportedPointer: Equatable, Sendable {
+    /// At this place in its desktop's picture.
+    case shown(PicturePlace)
+    /// On a display that the picture doesn't show.
+    case elsewhere
+}
+
+/// A desktop's pictures, as they are decoded, and where the computer's
+/// pointer is in them.
 protocol DesktopPictures: AnyObject, Sendable {
     /// Gives `show` the newest picture at once, and then each later one as
     /// soon as it is decoded, in order and one at a time. It takes the place
@@ -67,6 +76,20 @@ protocol DesktopPictures: AnyObject, Sendable {
     /// pixels are the decoder's: show them, but never write to them. Once
     /// the session has ended no more pictures come.
     func show(_ show: (@Sendable (CVPixelBuffer) -> Void)?)
+
+    /// Has the computer say where its pointer is, and gives `take` the place
+    /// at once and again each time it moves, in order and one at a time. It
+    /// takes the place of the `take` given before, which isn't called again
+    /// once this returns. Nil only stops the one before.
+    ///
+    /// `take` is called off the main thread, where it shouldn't wait for
+    /// another thread. A computer that can't say never has it called.
+    func followPointer(_ take: (@Sendable (ReportedPointer) -> Void)?)
+}
+
+extension DesktopPictures {
+    /// For a computer that can't say, such as one that runs Sunshine.
+    func followPointer(_ take: (@Sendable (ReportedPointer) -> Void)?) {}
 }
 
 /// A desktop session that is open.

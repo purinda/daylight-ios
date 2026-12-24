@@ -1,4 +1,5 @@
 import CoreGraphics
+import DaylightMedia
 import Foundation
 import Testing
 @testable import Daylight
@@ -258,12 +259,89 @@ struct DesktopPointingTests {
         #expect(pointing.magnification == .none)
     }
 
+    /// The computer doesn't say where its pointer is.
     @Test func aPinchInTrackpadModeLeavesThePictureWhole() {
         let pointing = makePointing()
         pointing.show(picture: picture, in: space, mode: .trackpad)
+        pointing.follow(StandInPictures())
         pinch(pointing)
         #expect(pointing.magnification == .none)
         #expect(sent.inputs.isEmpty)
+    }
+
+    private nonisolated static func shown(_ x: Double, _ y: Double) -> ReportedPointer { .shown(PicturePlace(x: x, y: y)) }
+
+    @Test func aPinchedPictureFollowsThePointerInTrackpadMode() async throws {
+        let pointing = makePointing()
+        let pictures = StandInPictures()
+        pointing.follow(pictures)
+        #expect(pictures.follows == 1)
+        // The first place may come before the desktop knows its size.
+        pictures.report(Self.shown(0.5, 0.5))
+        try await until { pointing.reported != nil }
+        pointing.show(picture: picture, in: space, mode: .trackpad)
+        #expect(pointing.magnification == .none)
+        pinch(pointing)
+        #expect(pointing.magnification == DesktopMagnification(scale: 2, offset: .zero))
+
+        pictures.report(Self.shown(1, 1))
+        try await until { pointing.magnification.offset != .zero }
+        #expect(pointing.magnification == DesktopMagnification(scale: 2, offset: CGSize(width: -400, height: -200)))
+        pictures.report(.elsewhere)
+        try await until { pointing.reported == .elsewhere }
+        #expect(pointing.magnification.offset == CGSize(width: -400, height: -200))
+        #expect(sent.inputs.isEmpty)
+        // Drawing the desktop again asks nothing again.
+        pointing.follow(pictures)
+        #expect(pictures.follows == 1 && pictures.unfollows == 0)
+    }
+
+    @Test func nothingIsKeptOfThePointerOfADesktopThatClosed() async throws {
+        let pointing = makePointing()
+        let first = StandInPictures(), second = StandInPictures()
+        pointing.show(picture: picture, in: space, mode: .trackpad)
+        pointing.follow(first)
+        first.report(Self.shown(0.5, 0.5))
+        try await until { pointing.reported != nil }
+        // Another is on its way as the desktop closes.
+        first.report(Self.shown(1, 1))
+        pointing.close()
+        #expect(first.unfollows == 1)
+        #expect(pointing.reported == nil)
+        pointing.close()
+        #expect(first.unfollows == 1)
+
+        // The next desktop's Mac doesn't say, so there's no pinch.
+        pointing.show(picture: picture, in: space, mode: .trackpad)
+        pointing.follow(second)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(pointing.reported == nil)
+        pinch(pointing)
+        #expect(pointing.magnification == .none)
+    }
+
+    /// Places that come while the main actor is busy: only the last counts,
+    /// and whoever gave them didn't wait.
+    @Test func onlyTheNewestPlaceWaits() async throws {
+        var taken: [ReportedPointer] = []
+        let newest = NewestPointer { taken.append($0) }
+        for place in 0...100 { newest.came(Self.shown(Double(place) / 100, 0)) }
+        newest.came(.elsewhere)
+        #expect(taken == [])
+        try await until { !taken.isEmpty }
+        #expect(taken == [.elsewhere])
+        // From another thread, as the kit gives them.
+        await Task.detached { newest.came(Self.shown(0, 1)) }.value
+        try await until { taken.count == 2 }
+        #expect(taken == [.elsewhere, Self.shown(0, 1)])
+        for _ in 0..<20 { await Task.yield() }
+        #expect(taken.count == 2)
+    }
+
+    /// As the kit's come from the Mac.
+    @Test func readsThePlaceThatTheKitGives() {
+        #expect(ReportedPointer(PointerPlace.shown(x: 0.25, y: 1)) == Self.shown(0.25, 1))
+        #expect(ReportedPointer(PointerPlace.elsewhere) == .elsewhere)
     }
 
     @Test func thePictureIsWholeAgainInTrackpadModeAndOnceTheDesktopCloses() {

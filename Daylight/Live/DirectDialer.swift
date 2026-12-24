@@ -115,4 +115,19 @@ private final class PlayingPictures: DesktopPictures {
         guard let show else { return media.show(nil) }
         media.show { show($0.pixels) }
     }
+
+    func followPointer(_ take: (@Sendable (ReportedPointer) -> Void)?) {
+        guard let take else { return media.followPointer(nil) }
+        media.followPointer { take(ReportedPointer($0)) }
+    }
+}
+
+extension ReportedPointer {
+    /// What the kit read from the Mac, as the app has it.
+    init(_ place: PointerPlace) {
+        switch place {
+        case .shown(let x, let y): self = .shown(PicturePlace(x: x, y: y))
+        case .elsewhere: self = .elsewhere
+        }
+    }
 }

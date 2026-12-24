@@ -108,6 +108,7 @@ struct DesktopView: View {
             orientation.holdLandscape()
             if isOpen { chrome.opened() } else { chrome.close() }
             pointing.send = { [model] in model.send($0) }
+            if isOpen { pointing.follow(model.desktop?.pictures) }
             keys.send = { [model] in model.send($0) }
             keys.takeLatched = { [chrome] in chrome.takeLatched() }
             keys.isInFront = isInFront

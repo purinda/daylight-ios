@@ -20,6 +20,11 @@ final class DesktopPointing {
     /// What turns the touches into the pointer's doings, once the size of
     /// the desktop's picture and of its space are known.
     @ObservationIgnored private(set) var pointer: DesktopPointer?
+    /// The pictures of the desktop whose pointer is followed.
+    @ObservationIgnored private var followed: (any DesktopPictures)?
+    /// Where the computer last said its pointer is. It may say so before
+    /// the size of the desktop's space is known.
+    @ObservationIgnored private(set) var reported: ReportedPointer?
     /// Waits for a finger to have stayed long enough.
     @ObservationIgnored private(set) var timer: Task<Void, Never>?
     @ObservationIgnored private let now: @MainActor () -> TimeInterval
@@ -33,6 +38,24 @@ final class DesktopPointing {
         self.sleep = sleep
     }
 
+    /// Has the computer that sends `pictures` say where its pointer is, for
+    /// as long as its desktop is open. One that can't say changes nothing.
+    /// Nil stops.
+    func follow(_ pictures: (any DesktopPictures)?) {
+        guard pictures !== followed else { return }
+        followed?.followPointer(nil)
+        followed = pictures
+        reported = nil
+        guard let pictures else { return }
+        let newest = NewestPointer { [weak self, weak pictures] place in
+            // One of a desktop that has closed may still come.
+            guard let self, let pictures, pictures === followed else { return }
+            reported = place
+            act { $0.pointerReported(place); return [] }
+        }
+        pictures.followPointer { newest.came($0) }
+    }
+
     /// The desktop shows a picture of `picture`'s size in a space of
     /// `space`'s size, with touches in `mode`. Nothing is sent for that:
     /// nothing on the Mac moves until someone touches the screen.
@@ -40,7 +63,9 @@ final class DesktopPointing {
         guard let pointer, pointer.viewport.picture == picture else {
             // Another desktop, or the first.
             letGo()
-            self.pointer = DesktopPointer(mode: mode, viewport: DesktopViewport(picture: picture, in: space))
+            var pointer = DesktopPointer(mode: mode, viewport: DesktopViewport(picture: picture, in: space))
+            if let reported { pointer.pointerReported(reported) }
+            self.pointer = pointer
             settle()
             return
         }
@@ -136,6 +161,7 @@ final class DesktopPointing {
     /// The desktop has closed. Whatever was held is let go of, and nothing
     /// of it is kept for the next.
     func close() {
+        follow(nil)
         letGo()
         pointer = nil
         settle()

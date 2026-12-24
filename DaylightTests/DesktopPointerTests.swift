@@ -254,9 +254,9 @@ struct DesktopPointerTests {
         expect(pointer.touchEnded(3, time: 0.35), sends: [])
     }
 
-    /// A pinched view would have to follow the pointer, and the phone
-    /// can't yet tell where the Mac's pointer is.
-    @Test func aPinchDoesNothingYet() {
+    /// A pinched view would have to follow the pointer, and an older Mac or
+    /// a computer that runs Sunshine doesn't say where that is.
+    @Test func aPinchDoesNothingUntilTheMacSaysWhereItsPointerIs() {
         var pointer = Self.pointer(.trackpad)
         _ = pointer.touchBegan(1, at: point(300, 200), time: 0)
         _ = pointer.touchBegan(2, at: point(400, 200), time: 0)
@@ -310,7 +310,8 @@ struct DesktopPointerTests {
     }
 
     /// Nobody may be left with a view they can't pinch back: a pinch does
-    /// nothing in Trackpad mode yet.
+    /// nothing in Trackpad mode for a Mac that doesn't say where its pointer
+    /// is.
     @Test func switchingToTrackpadModeShowsTheWholeDesktopAgain() {
         var pointer = Self.pointer(.touch)
         _ = pointer.touchBegan(1, at: point(300, 200), time: 0)
@@ -345,6 +346,180 @@ struct DesktopPointerTests {
         settled.resize(to: CGSize(width: 800, height: 150))
         pointer.resize(to: CGSize(width: 800, height: 150))
         #expect(pointer.viewport == settled)
+    }
+
+    // MARK: Following the pointer
+
+    /// Two fingers on the middle of an 800 by 400 space, or another, part
+    /// until the picture is `scale` times larger.
+    private func pinch(_ pointer: inout DesktopPointer, by scale: CGFloat) {
+        let middle = CGPoint(x: pointer.viewport.space.width / 2, y: pointer.viewport.space.height / 2)
+        // Far enough apart that they pinch before they are counted from.
+        func apart(_ distance: CGFloat) -> [Int: CGPoint] {
+            [101: point(middle.x - distance / 2, middle.y), 102: point(middle.x + distance / 2, middle.y)]
+        }
+        let start: CGFloat = 200, counted = start + (scale > 1 ? 20 : -20)
+        for (id, point) in apart(start) { expect(pointer.touchBegan(id, at: point, time: 50), sends: []) }
+        expect(pointer.touchesMoved(apart(counted), time: 50.1), sends: [])
+        expect(pointer.touchesMoved(apart(counted * scale), time: 50.2), sends: [])
+        for id in [101, 102] { expect(pointer.touchEnded(id, time: 50.3), sends: []) }
+    }
+
+    private static func shown(_ x: Double, _ y: Double) -> ReportedPointer { .shown(PicturePlace(x: x, y: y)) }
+
+    @Test func aPinchZoomsAboutThePointerOnceTheMacSaysWhereItIs() {
+        var pointer = Self.pointer(.trackpad)
+        pointer.pointerReported(Self.shown(0.25, 0.75))
+        #expect(pointer.viewport.showsAll)
+        // The fingers are on the middle, which means nothing in this mode:
+        // the pointer stays where it is on the screen.
+        pinch(&pointer, by: 2)
+        expectNear(pointer.viewport.zoom, 2)
+        expect(pointer.viewport.point(of: PicturePlace(x: 0.25, y: 0.75)), is: point(200, 300))
+        pinch(&pointer, by: 10)
+        expectNear(pointer.viewport.zoom, 4)
+        expect(pointer.viewport.point(of: PicturePlace(x: 0.25, y: 0.75)), is: point(200, 300))
+        // Pinched back, the whole desktop shows. The Mac was told nothing.
+        pinch(&pointer, by: 0.1)
+        #expect(pointer.viewport.showsAll)
+        #expect(pointer.placement == .unknown)
+    }
+
+    /// Two fingers that move as they part would drag the view away from the
+    /// pointer.
+    @Test func aPinchThatDriftsDoesNotMoveTheView() {
+        var pointer = Self.pointer(.trackpad)
+        pointer.pointerReported(Self.shown(0.5, 0.5))
+        _ = pointer.touchBegan(1, at: point(300, 100), time: 0)
+        _ = pointer.touchBegan(2, at: point(400, 100), time: 0)
+        _ = pointer.touchesMoved([1: point(290, 100), 2: point(410, 100)], time: 0.1)
+        _ = pointer.touchesMoved([1: point(390, 300), 2: point(630, 300)], time: 0.2)
+        expectNear(pointer.viewport.zoom, 2)
+        expect(pointer.viewport.point(of: PicturePlace(x: 0.5, y: 0.5)), is: point(400, 200))
+    }
+
+    @Test func aPinchZoomsAboutTheMiddleWhileThePointerIsOnAnotherDisplay() {
+        var pointer = Self.pointer(.trackpad)
+        pointer.pointerReported(.elsewhere)
+        pinch(&pointer, by: 2)
+        expect(pointer.viewport.frame, is: CGRect(x: -400, y: -200, width: 1600, height: 800))
+        // It comes back by the edge between the two displays, and the view
+        // goes there.
+        pointer.pointerReported(Self.shown(1, 0.5))
+        expect(pointer.viewport.frame, is: CGRect(x: -800, y: -200, width: 1600, height: 800))
+        // It leaves again: the view stays.
+        pointer.pointerReported(.elsewhere)
+        expect(pointer.viewport.frame, is: CGRect(x: -800, y: -200, width: 1600, height: 800))
+    }
+
+    /// iPhone in landscape, iPad both ways, and an iPad window that is
+    /// narrow or short.
+    private static let spaces = [CGSize(width: 874, height: 402), CGSize(width: 1210, height: 834),
+                                 CGSize(width: 834, height: 1210), CGSize(width: 320, height: 834),
+                                 CGSize(width: 1210, height: 300)]
+
+    /// The pointer goes all over the desktop, corners included. It is never
+    /// out of sight, nor near an edge with more of the desktop beyond it.
+    /// The view moves only when it has to.
+    @Test(arguments: spaces, [1, 1.3, 2, 3, 4] as [CGFloat])
+    func theViewFollowsThePointerAtEachZoom(_ space: CGSize, _ zoom: CGFloat) throws {
+        var pointer = Self.pointer(.trackpad, in: space)
+        pointer.pointerReported(Self.shown(0.5, 0.5))
+        if zoom > 1 { pinch(&pointer, by: zoom) }
+        expectNear(pointer.viewport.zoom, zoom)
+        let path = [(0.5, 0.5), (0.52, 0.5), (0.7, 0.6), (1, 1), (0.99, 0.2), (1, 0), (0.4, 0.05), (0, 0), (0, 0.6),
+                    (0, 1), (0.5, 0.9), (0.31, 0.44)]
+        for (x, y) in path {
+            let place = PicturePlace(x: x, y: y)
+            let before = try #require(pointer.viewport.frame)
+            let was = try #require(pointer.viewport.point(of: place))
+            pointer.pointerReported(.shown(place))
+            let frame = try #require(pointer.viewport.frame)
+            let now = try #require(pointer.viewport.point(of: place))
+            #expect(frame.size == before.size)
+            Self.expectSettled(now.x, was.x, from: before.minX, to: frame.minX, length: frame.width,
+                               space: space.width, "across to \(place)")
+            Self.expectSettled(now.y, was.y, from: before.minY, to: frame.minY, length: frame.height,
+                               space: space.height, "down to \(place)")
+        }
+        if zoom == 1 { #expect(pointer.viewport.showsAll) }
+    }
+
+    /// One side of the view after the pointer came to `now`, which was at
+    /// `was` before the picture's edge moved `from` one point `to` another.
+    private static func expectSettled(_ now: CGFloat, _ was: CGFloat, from: CGFloat, to: CGFloat, length: CGFloat,
+                                      space: CGFloat, _ comment: Comment) {
+        let margin: CGFloat = 64, near: CGFloat = 0.001
+        guard length > space else {
+            // All of this side shows, so it never moves.
+            #expect(abs(to - from) < near, comment)
+            return
+        }
+        #expect(now > -near && now < space + near, comment)
+        // Near an edge only where the desktop ends there.
+        #expect(now > margin - near || abs(to) < near, comment)
+        #expect(now < space - margin + near || abs(to + length - space) < near, comment)
+        // No gap opens beside the picture.
+        #expect(to < near && to + length > space - near, comment)
+        // It moves only for a pointer that was too near an edge, and then
+        // no further than to the margin.
+        if was >= margin, was <= space - margin {
+            #expect(abs(to - from) < near, comment)
+        } else if was < margin {
+            #expect(to > from - near && now < margin + near, comment)
+        } else {
+            #expect(to < from + near && now > space - margin - near, comment)
+        }
+    }
+
+    @Test func theViewDoesNotFollowThePointerInTouchMode() {
+        var pointer = Self.pointer(.touch)
+        pointer.pointerReported(Self.shown(0.5, 0.5))
+        pinch(&pointer, by: 2)
+        let frame = pointer.viewport.frame
+        pointer.pointerReported(Self.shown(0, 0))
+        #expect(pointer.viewport.frame == frame)
+        // Trackpad mode keeps the zoom, and brings the pointer into sight.
+        expect(pointer.switchMode(to: .trackpad), sends: [])
+        expect(pointer.viewport.frame, is: CGRect(x: 0, y: 0, width: 1600, height: 800))
+        // Touch mode takes the view as it is.
+        expect(pointer.switchMode(to: .touch), sends: [])
+        expect(pointer.viewport.frame, is: CGRect(x: 0, y: 0, width: 1600, height: 800))
+    }
+
+    /// The keyboard comes up, or the device turns.
+    @Test func thePointerStaysInSightWhenTheSpaceChanges() throws {
+        var pointer = Self.pointer(.trackpad)
+        pointer.pointerReported(Self.shown(0.5, 0.5))
+        pinch(&pointer, by: 4)
+        // 64 points from the bottom.
+        pointer.pointerReported(Self.shown(0.5, 0.585))
+        expectNear(try #require(pointer.viewport.point(of: PicturePlace(x: 0.5, y: 0.585))).y, 336)
+        pointer.resize(to: CGSize(width: 800, height: 200))
+        expectNear(pointer.viewport.zoom, 4)
+        let place = try #require(pointer.viewport.point(of: PicturePlace(x: 0.5, y: 0.585)))
+        #expect(place.y >= 64 - 1e-9 && place.y <= 136 + 1e-9)
+    }
+
+    /// A mouse has the Mac's pointer under it, so a view that moved for it
+    /// would run away from the mouse.
+    @Test func theViewStaysForAMouseUntilAFingerMovesThePointer() {
+        var pointer = Self.pointer(.trackpad)
+        pointer.pointerReported(Self.shown(0.5, 0.5))
+        pinch(&pointer, by: 2)
+        let frame = pointer.viewport.frame
+        // Near the right edge, where the picture goes on.
+        expect(pointer.mouseMoved(to: point(790, 200)), sends: [.place(x: 0.74375, y: 0.5)])
+        pointer.pointerReported(Self.shown(0.74375, 0.5))
+        #expect(pointer.viewport.frame == frame)
+        #expect(pointer.arrowHidesIn == CGRect(x: 0, y: 0, width: 800, height: 400))
+
+        _ = pointer.touchBegan(1, at: point(100, 100), time: 0)
+        _ = pointer.touchMoved(1, to: point(111, 100), time: 0.1)
+        expect(pointer.touchMoved(1, to: point(121, 100), time: 0.3), sends: [.move(right: 10, down: 0)])
+        #expect(pointer.viewport.frame == frame)
+        pointer.pointerReported(Self.shown(0.75, 0.5))
+        expect(pointer.viewport.point(of: PicturePlace(x: 0.75, y: 0.5)), is: point(736, 200))
     }
 
     // MARK: Touch mode

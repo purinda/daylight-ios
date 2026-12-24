@@ -389,8 +389,11 @@ struct DesktopMouseTests {
         #expect(pointer.viewport.showsAll)
     }
 
-    @Test func aPinchInTrackpadModeDoesNothing() {
+    /// Whether or not the Mac says where its pointer is.
+    @Test(arguments: [nil, .shown(PicturePlace(x: 0.5, y: 0.5)), .elsewhere] as [ReportedPointer?])
+    func aPinchInTrackpadModeDoesNothing(_ reported: ReportedPointer?) {
         var pointer = Self.pointer(.trackpad)
+        if let reported { pointer.pointerReported(reported) }
         pointer.mousePinchBegan(at: point(200, 200))
         pointer.mousePinched(by: 2, at: point(200, 200))
         #expect(pointer.viewport.showsAll)

@@ -9,14 +9,17 @@ import os
 import Testing
 @testable import Daylight
 
-/// A desktop's pictures, which are the ones a test sends. It keeps count
-/// of who asked to be shown them.
+/// A desktop's pictures, which are the ones a test sends, and a pointer
+/// that is where a test says. It keeps count of who asked for either.
 final class StandInPictures: DesktopPictures {
     private struct State {
         var shows = 0
         var stops = 0
         var show: (@Sendable (CVPixelBuffer) -> Void)?
         var newest: CVPixelBuffer?
+        var follows = 0
+        var unfollows = 0
+        var follow: (@Sendable (ReportedPointer) -> Void)?
     }
 
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
@@ -27,6 +30,23 @@ final class StandInPictures: DesktopPictures {
     var stops: Int { state.withLockUnchecked(\.stops) }
     /// Whether something is being shown the pictures now.
     var isShowing: Bool { state.withLockUnchecked { $0.show != nil } }
+
+    /// How many times something asked where the pointer is.
+    var follows: Int { state.withLockUnchecked(\.follows) }
+    /// How many times something asked not to be told any more.
+    var unfollows: Int { state.withLockUnchecked(\.unfollows) }
+
+    func followPointer(_ take: (@Sendable (ReportedPointer) -> Void)?) {
+        state.withLockUnchecked { state in
+            if take == nil { state.unfollows += 1 } else { state.follows += 1 }
+            state.follow = take
+        }
+    }
+
+    /// The computer says where its pointer is, to whoever asked.
+    func report(_ pointer: ReportedPointer) {
+        state.withLockUnchecked(\.follow)?(pointer)
+    }
 
     func show(_ show: (@Sendable (CVPixelBuffer) -> Void)?) {
         let newest = state.withLockUnchecked { state in

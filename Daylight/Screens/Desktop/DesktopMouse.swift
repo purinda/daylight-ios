@@ -3,7 +3,7 @@ import CoreGraphics
 /// Turns a mouse or trackpad joined to an iPad into what the Mac's pointer
 /// does while it is over the desktop, the same way in both pointer modes
 /// (section 4.4). Only a pinch differs: it zooms the view in Touch mode and
-/// does nothing in Trackpad mode, as fingers on the screen do.
+/// does nothing in Trackpad mode.
 ///
 /// The Mac's pointer goes where the mouse is over the picture. Past the
 /// picture's edge it stops at that edge until the mouse comes back, or goes

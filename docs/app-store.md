@@ -213,9 +213,9 @@ form. The [dedicated support page](store-pages/support.md) remains a draft.
 - The Mac host must support the local direct connection introduced after
   Mac version 1.3.0. Verify the publicly downloadable host before linking it.
 - The Daylight desktop path leaves sound on the Mac. Trackpad mode also
-  advertises pinch to zoom, which the pointer currently handles only in
-  Touch mode. Reconcile these screens
-  with the shipping features before review.
+  advertises pinch to zoom, which works only with a Mac that says where its
+  pointer is, and so not with Mac version 1.3.0 or a computer running
+  Sunshine. Reconcile these screens with the shipping features before review.
 - Verify Apple sign-in, sign-out, deletion, local network denial and recovery,
   pairing and streaming on physical devices. Check the toolbar with VoiceOver.
 - Recheck the screenshot sets against the final iPhone and iPad screens.
