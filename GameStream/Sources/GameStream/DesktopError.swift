@@ -19,6 +19,11 @@ public enum DesktopError: Error, Equatable, Sendable {
         case noAnswer
         /// It refused, with this status.
         case refused(Int)
+        /// The streaming library couldn't connect, at this stage of its own
+        /// and with this code.
+        case library(stage: Int32, code: Int32)
+        /// It ended before its first picture, with the library's code.
+        case ended(Int32)
     }
 }
 
