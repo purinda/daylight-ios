@@ -7,13 +7,15 @@ build. Review the wording against the final feature set before submission.
 
 | Field | Value |
 | --- | --- |
-| Name | Daylight |
-| Alternative if unavailable | Daylight Remote Desktop |
+| Name | Daylight Remote Desktop |
+| Apple ID | [6851637783](https://appstoreconnect.apple.com/apps/6851637783/distribution/ios/version/inflight) |
+| Provider | Nerdstorm Pty Ltd |
 | Subtitle | Control your Mac over Wi-Fi |
 | Category | Utilities |
 | Bundle ID | `org.nerdstorm.daylight.ios` |
 | SKU | `daylight-ios` |
 | Version | 1.0 |
+| First build | 1, processed and attached with manual release |
 | Keywords | remote,desktop,computer,screen,trackpad,keyboard,mouse,control,local,network |
 | Copyright | 2026 Nerdstorm Pty Ltd |
 
@@ -62,19 +64,56 @@ for App Review. Test the following steps on the distribution build.
    Use a dedicated review account for deletion testing. Deleting the
    account ends its sessions on every device.
 
+## App Store screenshots
+
+The artwork uses the app's own screens with sample Macs, the demo desktop
+and a fictional PIN. It shows the local workflow. It is not evidence of
+a live connection or measured picture quality.
+
+Run the existing `DaylightTests/ScreenRenders` tests separately on an
+approved large iPhone and 13-inch iPad simulator. The following command
+assumes the two devices already exist. Set `PHONE_ID` and `PAD_ID` to
+their UDIDs. Do not use a real customer's desktop, device names or PIN.
+
+```sh
+out="$PWD/build/AppStore/1.0-1"
+for device in phone pad; do
+  if [ "$device" = phone ]; then id="${PHONE_ID:?}"; else id="${PAD_ID:?}"; fi
+  mkdir -p "$out/Images-$device"
+  TEST_RUNNER_DAYLIGHT_RENDER_DIR="$out/Images-$device" \
+  TEST_RUNNER_DAYLIGHT_RENDER_SCENARIOS=paired,desktop,touchControls,macFound,pairPIN,macDetailManual,pictureResolution \
+  xcodebuild test -project Daylight.xcodeproj -scheme Daylight \
+    -destination "platform=iOS Simulator,id=$id" -parallel-testing-enabled NO \
+    -only-testing:DaylightTests/ScreenRenders || exit 1
+done
+swift scripts/store-screens.swift "$out"
+```
+
+Each device has its own layout in `AppStoreScreenshots/iPhone` or
+`AppStoreScreenshots/iPad` under the output directory. Upload the four
+JPEGs in numerical order. The script expects 1320 × 2868 on iPhone
+(landscape for the desktop) and 2064 × 2752 on iPad. Review the crops
+after any change to the app, the simulator OS or the typography. Confirm
+the features still match the selected release build, especially the
+toolbar and the resolution choices. See Apple's [screenshot sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
+and [metadata guidelines](https://developer.apple.com/app-store/review/guidelines/#accurate-metadata).
+
 ## Release checks
 
 - The Mac host must support the local direct connection introduced after
   Mac version 1.3.0. Verify the publicly downloadable host before linking it.
 - The current app advertises internet access and offers sound and sharing.
   The live client accepts only local connections and requests neither sound
-  nor sharing. Reconcile the screens with the shipping features before review.
+  nor sharing. Trackpad mode also advertises pinch to zoom, which the
+  pointer currently handles only in Touch mode. Reconcile these screens
+  with the shipping features before review.
 - Verify Apple sign-in, sign-out, deletion, local network denial and recovery,
   pairing and streaming on physical devices. Check the toolbar with VoiceOver.
-- Supply real iPhone and iPad screenshots of the shipping app. Use a clean
-  desktop and remove any private device names or documents from the scene.
+- Recheck the screenshot sets against the final iPhone and iPad screens.
 - Verify the support and privacy URLs, in-app privacy access, App Privacy
-  responses, age rating, availability, pricing and encryption questionnaire.
+  responses, age rating, availability, pricing and review contact details.
+  Build 1 uses only Apple-provided encryption. Revisit the approved export
+  compliance answer whenever the app's encryption or dependencies change.
   Check the deployed service and its providers against the privacy disclosure.
 - Test the exact release build with its production account origin. Each
   uploaded revision needs a new build number. Keep automatic release off
