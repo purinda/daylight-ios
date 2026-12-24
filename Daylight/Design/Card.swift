@@ -89,11 +89,16 @@ struct MacArtwork: View {
     var body: some View {
         Color.clear
             .overlay {
+                // Clipping hides what doesn't fit of the picture, but it
+                // would still take the touches there, over the buttons of
+                // the card above.
                 Image(.alpineDawn)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
+                    .allowsHitTesting(false)
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .contentShape(Rectangle())
             .grayscale(dimmed ? 1 : 0)
             .opacity(dimmed ? 0.55 : 1)
             .accessibilityHidden(true)
