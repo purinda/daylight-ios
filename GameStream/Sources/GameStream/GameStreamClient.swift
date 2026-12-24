@@ -11,7 +11,7 @@ public struct GameStreamClient: Sendable {
 
     /// What a host that lists devices calls this one while it pairs.
     private let deviceName: String
-    private let timeout: Duration
+    let timeout: Duration
     private let pinTime: Duration
 
     /// `timeout` is how long each request may take. `deviceName` is what a
@@ -96,10 +96,9 @@ public struct GameStreamClient: Sendable {
 
     /// What `computer` says about itself over a connection that only it can
     /// answer.
-    private func prove(_ computer: PairedComputer, host: String,
+    func prove(_ computer: PairedComputer, host: String,
                        securePort: UInt16) async throws(GameStreamError) -> Proof {
-        let trust = HostRequest.Trust(identity: try computer.credentials.identity(), certificate: computer.certificate)
-        let answer = try await HostRequest(host: host, port: securePort, trust: trust)
+        let answer = try await HostRequest(host: host, port: securePort, trust: computer.trust())
             .send("/serverinfo", query: computer.credentials.query(), timeout: timeout)
         let info: HostInfo
         do throws(HostReplyError) { info = try HostInfo(serverInfo: answer.body) } catch { throw GameStreamError(error) }
@@ -113,6 +112,13 @@ extension ClientCredentials {
     /// What each request from a paired device starts with.
     func query(_ request: UUID = UUID()) -> String {
         "uniqueid=\(uniqueID)&uuid=\(request.uuidString.replacingOccurrences(of: "-", with: ""))"
+    }
+}
+
+extension PairedComputer {
+    /// Trusts this computer alone.
+    func trust() throws(GameStreamError) -> HostRequest.Trust {
+        HostRequest.Trust(identity: try credentials.identity(), certificate: certificate)
     }
 }
 

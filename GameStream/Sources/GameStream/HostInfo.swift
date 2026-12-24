@@ -19,6 +19,10 @@ public struct HostInfo: Equatable, Sendable {
     /// Whether the host says it accepts the device that asked. It means
     /// something only over TLS, where the device says who it is.
     let acceptsDevice: Bool
+    /// The codecs it can send, as the streaming library's SCM flags.
+    let codecs: UInt32?
+    /// The version of NVIDIA's software it stands in for.
+    let gfeVersion: String?
 
     /// Reads a host's reply to `/serverinfo`.
     public init(serverInfo data: Data) throws(HostReplyError) {
@@ -37,6 +41,8 @@ public struct HostInfo: Equatable, Sendable {
         runningApp = app == 0 ? nil : app
         isDaylight = fields["DaylightHostVersion"] != nil
         acceptsDevice = fields["PairStatus"] == "1"
+        codecs = fields["ServerCodecModeSupport"].flatMap { UInt32($0) }
+        gfeVersion = fields["GfeVersion"]
     }
 
     /// Four numbers, the first at least 7: the oldest this client speaks.

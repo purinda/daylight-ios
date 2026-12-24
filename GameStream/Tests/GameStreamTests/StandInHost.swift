@@ -29,6 +29,22 @@ final class StandInHost: @unchecked Sendable {
         case daylight
     }
 
+    /// What it does once paired, when asked for its desktop.
+    struct Desktop: Sendable {
+        /// Each application's name and ID, as the host writes them.
+        var apps = [("Steam", "7"), ("Desktop", "42")]
+        var running = 0
+        /// What is running once its applications were listed.
+        var runningAfterList: Int?
+        var codecs = "769"
+        var version = "7.1.431.-1"
+        var launchStatus = 200
+        /// What a launch says apart from its status.
+        var launchReply: String?
+        /// It starts the desktop, but the answer never arrives.
+        var losesLaunchReply = false
+    }
+
     let id = UUID()
     let deviceName = "Daylight on iPhone"
     let pin = "4821"
@@ -39,7 +55,9 @@ final class StandInHost: @unchecked Sendable {
 
     // These belong to `queue`.
     private var behavior: Behavior = .normal
+    private var desktop = Desktop()
     private var requests: [String] = []
+    private var launches: [[String: String]] = []
     private var devices: [String] = []
     private var clientID: String?
     private var clientCertificate = Data()
@@ -73,6 +91,13 @@ final class StandInHost: @unchecked Sendable {
         queue.sync { self.behavior = behavior }
     }
 
+    /// What each request to start or resume the desktop asked for.
+    var launchQueries: [[String: String]] { queue.sync { launches } }
+
+    func setDesktop(_ change: @Sendable (inout Desktop) -> Void) {
+        queue.sync { change(&desktop) }
+    }
+
     /// Returns once a request to pair waits for its PIN.
     func untilWaitingForPIN() async {
         for await _ in waiting.stream { return }
@@ -97,8 +122,10 @@ final class StandInHost: @unchecked Sendable {
             fields = """
                 <hostname>gaming-pc</hostname><uniqueid>\(id)</uniqueid><HttpsPort>\(https.port)</HttpsPort>
                 <PairStatus>\(isSecure && behavior != .removedDevice ? 1 : 0)</PairStatus>
-                <appversion>7.1.431.-1</appversion><GfeVersion>3.23.0.74</GfeVersion>
-                <currentgame>0</currentgame><state>SUNSHINE_SERVER_FREE</state>
+                <appversion>\(desktop.version)</appversion><GfeVersion>3.23.0.74</GfeVersion>
+                <ServerCodecModeSupport>\(desktop.codecs)</ServerCodecModeSupport>
+                <currentgame>\(desktop.running)</currentgame>
+                <state>SUNSHINE_SERVER_\(desktop.running == 0 ? "FREE" : "BUSY")</state>
                 \(isDaylight ? "<DaylightHostVersion>1</DaylightHostVersion>" : "")
                 """
         case (false, "/pair"):
@@ -113,6 +140,19 @@ final class StandInHost: @unchecked Sendable {
         case (true, "/pair"):
             guard query["phrase"] == "pairchallenge" else { throw FixtureError.request }
             fields = "<paired>1</paired>"
+        case (true, "/applist"):
+            fields = desktop.apps.map { "<App><AppTitle>\($0.0)</AppTitle><ID>\($0.1)</ID></App>" }.joined()
+            if let running = desktop.runningAfterList { desktop.running = running }
+        case (true, "/launch"), (true, "/resume"):
+            launches.append(query)
+            guard desktop.launchStatus == 200 else { return #"<root status_code="\#(desktop.launchStatus)"/>"# }
+            desktop.running = Int(query["appid"] ?? "") ?? 0
+            if desktop.losesLaunchReply { return nil }
+            fields = desktop.launchReply ?? (path == "/launch" ? "<gamesession>1</gamesession>" : "<resume>1</resume>")
+                + "<sessionUrl0>rtsp://127.0.0.1:48010</sessionUrl0>"
+        case (true, "/cancel"):
+            desktop.running = 0
+            fields = "<cancel>1</cancel>"
         default: throw FixtureError.request
         }
         return #"<?xml version="1.0" encoding="utf-8"?><root status_code="200">\#(fields)</root>"#
