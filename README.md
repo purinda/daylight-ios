@@ -21,7 +21,8 @@ shows the Mac's picture as it arrives. What the on-screen keyboard types
 reaches the Mac, and so do the keys of a keyboard joined to the device.
 Touches on the picture drive the Mac's pointer in both pointer modes, as
 Touch Controls describes them, except that a pinch doesn't zoom in
-Trackpad mode yet.
+Trackpad mode yet. On iPad a mouse or trackpad joined to the device drives
+the Mac directly.
 
 Away from home, sign in on both ends after local pairing. Daylight uses the
 account directory and STUN to reach an online Mac over IPv4 UDP. Some
@@ -34,8 +35,9 @@ the system paste button to send text to the Mac. Choose Send a File to
 upload. Incoming files appear in Files under Daylight → Received only
 after verification. A failed sharing stream leaves the desktop connected.
 
-Outstanding work includes pinch to zoom in Trackpad mode, a mouse or
-trackpad joined to the device, sound and real-world mobile network checks.
+Outstanding work includes pinch to zoom in Trackpad mode, sound and
+real-world mobile network checks. The iPad mouse and trackpad support has
+been tested only in the simulator.
 
 In a build that names Daylight's account service (see Building), the app
 also signs in with Apple, lists the Macs on the account and deletes the
