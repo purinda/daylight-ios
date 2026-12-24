@@ -10,11 +10,13 @@ struct CoreDriver: Sendable {
     var start: Start
     var interrupt: @Sendable () -> Void
     var stop: @Sendable () -> Void
+    var send: @Sendable (InputEvent) -> InputEvent.Outcome
 
     static let library: CoreDriver = {
         GSDiscardLogs()
         return CoreDriver(start: { LiStartConnection($0, $1, $2, $3, $4, nil, 0, nil, 0) },
-                          interrupt: { LiInterruptConnection() }, stop: { LiStopConnection() })
+                          interrupt: { LiInterruptConnection() }, stop: { LiStopConnection() },
+                          send: { $0.send() })
     }()
 }
 

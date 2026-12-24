@@ -221,6 +221,36 @@ struct DesktopStreamTests {
         library.sound.cleanup()
     }
 
+    @Test func letsGoOfKeysBeforeItStops() async throws {
+        let fixture = try await Fixture(ScriptedLibrary(.connects, pictures: Self.pictures()))
+        let stream = try await fixture.open()
+        stream.send(.key(usage: 0xE1, pressed: true, .shift))
+        stream.send(.button(.left, pressed: true))
+        await fixture.library.until("input", count: 2)
+        stream.stop()
+        await DesktopStreams.untilIdle()
+        #expect(fixture.library.history == ["start", "input", "input", "input", "input", "stop"])
+        #expect(fixture.library.input.suffix(2) == [.button(.left, pressed: false), .key(.shift, pressed: false, [])])
+        stream.send(.move(right: 1, down: 1))
+    }
+
+    /// Nothing gets through, and the desktop still ends.
+    @Test(arguments: [true, false])
+    func endsWithAKeyItCannotLetGoOf(isLost: Bool) async throws {
+        let fixture = try await Fixture(ScriptedLibrary(.connects, pictures: Self.pictures()))
+        let stream = try await fixture.open()
+        stream.send(.key(usage: 0x04, pressed: true, []))
+        await fixture.library.until("input")
+        fixture.library.fillUp()
+        stream.send(.key(usage: 0x04, pressed: false, []))
+        if isLost { fixture.library.end(-100) } else { stream.stop() }
+        let clock = ContinuousClock()
+        let took = await clock.measure { await DesktopStreams.untilIdle() }
+        #expect(took < .seconds(2) && fixture.library.history.last == "stop")
+        try await fixture.open().stop()
+        await DesktopStreams.untilIdle()
+    }
+
     // The library itself, as far as it goes without a real host.
 
     @Test func theLibrarySaysWhenTheStreamIsRefused() async throws {

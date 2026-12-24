@@ -29,6 +29,8 @@ final class ScriptedLibrary: @unchecked Sendable {
     private var audio = AUDIO_RENDERER_CALLBACKS()
     private var isStarting = false
     private var log: [String] = []
+    private var sent: [InputEvent] = []
+    private var isFull = false
     private var asked = STREAM_CONFIGURATION()
     private let pictures: [Data]
     private let format: Int32
@@ -42,6 +44,10 @@ final class ScriptedLibrary: @unchecked Sendable {
     }
 
     var history: [String] { condition.withLock { log } }
+    /// What the client sent the computer.
+    var input: [InputEvent] { condition.withLock { sent } }
+    /// Has it take no more input, as when nothing gets through.
+    func fillUp() { condition.withLock { isFull = true } }
     /// What the client does with sound, if anything.
     var sound: AUDIO_RENDERER_CALLBACKS { condition.withLock { audio } }
     var configuration: STREAM_CONFIGURATION { condition.withLock { asked } }
@@ -55,7 +61,14 @@ final class ScriptedLibrary: @unchecked Sendable {
                 self.interrupts += 1
                 self.condition.broadcast()
             }
-        }, stop: { self.note("stop") })
+        }, stop: { self.note("stop") }, send: { event in
+            self.condition.withLock {
+                guard !self.isFull else { return .full }
+                self.sent.append(event)
+                self.log.append("input")
+                return .taken
+            }
+        })
     }
 
     private func note(_ text: String) {

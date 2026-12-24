@@ -63,6 +63,9 @@ public final class DesktopStream: Sendable {
 
     deinit { life.stop() }
 
+    /// Does this on the computer, in the order it's given.
+    public func send(_ input: DesktopInput) { life.input.send(input) }
+
     /// Ends the desktop, behind the caller. A call to `ended` that has
     /// begun may still finish, but none begins after this.
     public func stop() { life.stop() }
@@ -90,6 +93,7 @@ private final class DesktopLife: Sendable {
 
     let pictures = StreamPictures()
     let sound: StreamSound?
+    let input: InputSender
     private let client: GameStreamClient
     private let computer: PairedComputer
     private let request: DesktopRequest
@@ -107,6 +111,7 @@ private final class DesktopLife: Sendable {
         self.request = request
         let (events, sendEvent) = AsyncStream<Event>.makeStream()
         (self.events, self.sendEvent) = (events, sendEvent)
+        input = InputSender(send: driver.send)
         sound = request.playsSound ? StreamSound() : nil
         video = VideoDecoder(pictures: pictures) { sendEvent.yield(.picture($0)) }
         core = CoreConnection(driver: driver, video: video, sound: sound) { sendEvent.yield(.ended($0)) }
@@ -154,9 +159,13 @@ private final class DesktopLife: Sendable {
         var wasSeen = false
         do throws(DesktopError) {
             try await start(launch)
-            wasSeen = await untilEnded()
+            input.open()
+            let isConnected: Bool
+            (wasSeen, isConnected) = await untilEnded()
             // Now, since the library can take a while to stop.
             sound?.end()
+            // Before the library stops, which sends the last of it.
+            await input.close(isConnected: isConnected)
             await withCheckedContinuation { done in
                 Self.worker.async { [core] in
                     core.stop()
@@ -204,8 +213,9 @@ private final class DesktopLife: Sendable {
     }
 
     /// Hands the desktop over at its first picture, and returns once it has
-    /// ended or was stopped. Returns whether anybody got to see it.
-    private func untilEnded() async -> Bool {
+    /// ended or was stopped. Returns whether anybody got to see it, and
+    /// whether it's still connected.
+    private func untilEnded() async -> (wasSeen: Bool, isConnected: Bool) {
         var wasSeen = false
         for await event in events {
             switch event {
@@ -219,12 +229,12 @@ private final class DesktopLife: Sendable {
                     }
                     ended?(code == 0 ? .byHost : .lost)
                 }
-                return wasSeen
+                return (wasSeen, false)
             case .stop:
-                return wasSeen
+                return (wasSeen, true)
             }
         }
-        return wasSeen
+        return (wasSeen, false)
     }
 }
 
