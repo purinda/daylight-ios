@@ -2,8 +2,8 @@
 
 ## App Store Connect draft
 
-This English (Australia) copy covers the local connection in the current
-build. Review the wording against the final feature set before submission.
+This English (Australia) copy describes the original draft for build 1.
+Review the wording against the final feature set before submission.
 
 | Field | Value |
 | --- | --- |
@@ -16,6 +16,9 @@ build. Review the wording against the final feature set before submission.
 | SKU | `daylight-ios` |
 | Version | 1.0 |
 | First build | 1, processed and attached with manual release |
+| Price | US$1.99 with automatic local prices, including A$2.99 |
+| Availability | 175 storefronts on release |
+| Privacy URL | [Daylight Privacy Policy](https://nerdstorm.com.au/daylight/privacy) |
 | Support URL | [Nerdstorm Technical Support](https://nerdstorm.com.au/#contact) |
 | Keywords | remote,desktop,computer,screen,trackpad,keyboard,mouse,control,local,network |
 | Copyright | 2026 Nerdstorm Pty Ltd |
@@ -47,6 +50,23 @@ creating an account.
 Requires iOS or iPadOS 18 or later and a compatible version of Daylight
 running on an Apple silicon Mac. The Mac must be awake and hosting.
 
+### Proposed description for the replacement build
+
+Control your Mac from the next room or across the globe. Pair once on
+the same Wi-Fi network. You can work locally without an account. For
+internet access, sign in with Apple on both devices using the same account.
+
+Move the pointer like a trackpad or tap where you want to click. Scroll with
+two fingers and bring up the keyboard to type. Open Clipboard & Files to
+paste text to the Mac or send a document. When the Mac allows it, new text
+copied there appears on this device and incoming files appear in Files
+under Daylight → Received.
+
+You'll need a compatible version of Daylight running on an awake Apple
+silicon Mac with hosting turned on. The Mac owner chooses which devices
+can connect, control the desktop and share files or text. Internet
+connections need networks that allow direct UDP traffic between devices.
+
 ## Review notes to finish before submission
 
 Provide a working download link for the tested Mac host and a contact
@@ -61,8 +81,15 @@ for App Review. Test the following steps on the distribution build.
    choose Pair & Allow. Open the desktop from the iPhone or iPad.
 4. Move the pointer, scroll, open the keyboard and type in a blank
    TextEdit document. Disconnect, then reconnect without another PIN.
-5. To test the optional account, use Sign in with Apple in Settings.
-   Use a dedicated review account for deletion testing. Deleting the
+5. For the replacement build, copy new text on the Mac and paste it in
+   Notes on the device. Use the system paste button in Clipboard & Files
+   to send text back. Send a file in each direction. Check Downloads →
+   Daylight on the Mac and Daylight → Received in Files.
+6. Sign in with Apple on both devices using the same account. Leave the
+   Mac hosting, disconnect the session, then switch the iPhone to cellular.
+   Open the already paired Mac from the account list. Repeat steps 4 and
+   5, then disconnect. No PIN should be needed.
+7. Use a dedicated review account for deletion testing. Deleting the
    account ends its sessions on every device.
 
 ## App Store screenshots
@@ -138,33 +165,38 @@ and picture panels in the required iPhone and iPad slots. Put the first two
 panels ahead of them once the release scope is confirmed. Do not mix live
 and proposed features in the store record.
 
-The version remains in **Prepare for Submission**. Apple's validation
-identified these outstanding fields.
+The version remains in **Prepare for Submission**. The draft status follows.
 
 - **App Information** needs the publisher's content rights declaration and
   age rating questionnaire.
-- **App Privacy** needs a public policy URL and an admin to publish the
-  disclosure. The draft lists User ID for App Functionality, linked to
+- **App Privacy** has the live policy URL saved. An admin still needs to
+  publish the disclosure. The draft lists User ID for App Functionality, linked to
   identity, with no tracking. Verify that against the deployed services.
-- **Pricing and Availability** needs a price tier. Confirm storefronts and
-  review the default distribution of the iOS build on Apple silicon Macs
-  and Apple Vision Pro. There is a separate native Daylight app for Mac.
+- **Pricing and Availability** has the US base price and automatic local
+  equivalents saved. All 175 storefronts showed Available on App Release.
+  Check paid-app agreements and review distribution of the iOS build on
+  Apple silicon Macs and Apple Vision Pro. There is a native Mac app.
 - **App Review Information** needs a contact's first and last name, phone
   number and email. Keep the personal details in App Store Connect.
 
-The current Mac host and iOS client sources passed the [loopback desktop
-test](../README.md) with synthetic video and input. That test uses the
-development host. The public 1.3.0 download lacks this connection path.
-Build 1 also predates the
-Mac card touch fix in `d15d0eb`. Retest the exact replacement build before
+The development Mac host and iOS app passed both [interoperability tests](../README.md#test-against-the-mac-host).
+They exercised video, input, clipboard and file transfers over LAN and
+over a simulated internet with two translating routers on loopback.
+The public coordinator returned 204 for health and 200 for a native
+sign-in challenge. A physical off-LAN test with Apple sign-in remains.
+
+The [public 1.3.0 Mac download](https://github.com/purinda/daylight/releases/tag/v1.3.0)
+lacks the local direct connection. Build 1 also predates the Mac card touch fix in `d15d0eb`. Retest the exact replacement build before
 review. The toolbar layout tests passed on iPhone 18 Pro, but the separate
 `DesktopToolbarScreenTests` could not read the controls' accessibility
 group. Verify the group, labels and actions on a device using VoiceOver.
 
-## Website drafts
+## Website and privacy
 
-The [support page](store-pages/support.md) and [privacy policy](store-pages/privacy.md)
-are unpublished drafts for Nerdstorm review. Before using them in the store,
+The [published privacy policy](https://nerdstorm.com.au/daylight/privacy)
+is maintained in Nerdstorm/website. The local [policy draft](store-pages/privacy.md)
+is historical. Settings links to the published policy and existing support
+form. The [dedicated support page](store-pages/support.md) remains a draft.
 
 - Confirm that the support inbox is monitored. Link the tested Mac download
   from the support page. Test both pages without a login on iPhone and iPad.
@@ -173,18 +205,16 @@ are unpublished drafts for Nerdstorm review. Before using them in the store,
   their safeguards, retention periods for logs and support mail, and how
   to request erasure. Check the [privacy answers](https://developer.apple.com/app-store/app-privacy-details/)
   against the final policy and the exact binary.
-- Add accessible links to privacy and support in Daylight after design
-  approval. See [Apple's review guidelines](https://developer.apple.com/app-store/review/guidelines/),
+- Retest the Settings links in the signed build. See [Apple's review guidelines](https://developer.apple.com/app-store/review/guidelines/),
   sections 1.5 and 5.1.1. Use the published HTTPS URLs in the store record.
 
 ## Release checks
 
 - The Mac host must support the local direct connection introduced after
   Mac version 1.3.0. Verify the publicly downloadable host before linking it.
-- The current app advertises internet access and offers sound and sharing.
-  The live client accepts only local connections and requests neither sound
-  nor sharing. Trackpad mode also advertises pinch to zoom, which the
-  pointer currently handles only in Touch mode. Reconcile these screens
+- The Daylight desktop path leaves sound on the Mac. Trackpad mode also
+  advertises pinch to zoom, which the pointer currently handles only in
+  Touch mode. Reconcile these screens
   with the shipping features before review.
 - Verify Apple sign-in, sign-out, deletion, local network denial and recovery,
   pairing and streaming on physical devices. Check the toolbar with VoiceOver.
@@ -193,6 +223,11 @@ are unpublished drafts for Nerdstorm review. Before using them in the store,
   responses, age rating, availability, pricing and review contact details.
   Build 1 uses only Apple-provided encryption. Revisit the approved export
   compliance answer whenever the app's encryption or dependencies change.
+  The development-signed 1.0 (2) build includes the concurrent GameStream
+  work. The arm64 executable contains OpenSSL EVP symbols. Check the
+  final archive against [Apple's encryption guidance](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/)
+  before answering for a replacement build. Check third-party notices,
+  source distribution requirements and the policy's scope as well.
   Check the deployed service and its providers against the privacy disclosure.
 - Test the exact release build with its production account origin. Each
   uploaded revision needs a new build number. Keep automatic release off
