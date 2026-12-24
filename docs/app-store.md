@@ -16,6 +16,7 @@ build. Review the wording against the final feature set before submission.
 | SKU | `daylight-ios` |
 | Version | 1.0 |
 | First build | 1, processed and attached with manual release |
+| Support URL | [Nerdstorm Technical Support](https://nerdstorm.com.au/#contact) |
 | Keywords | remote,desktop,computer,screen,trackpad,keyboard,mouse,control,local,network |
 | Copyright | 2026 Nerdstorm Pty Ltd |
 
@@ -129,6 +130,36 @@ swift scripts/store-screens.swift "$out" --concepts
 
 Only the two new panels per device go in `MarketingConcepts`. The pairing
 and picture panels stay the same.
+
+## Submission status for 1.0 (1)
+
+Apple's **Add for Review** check found no screenshot errors with the pairing
+and picture panels in the required iPhone and iPad slots. Put the first two
+panels ahead of them once the release scope is confirmed. Do not mix live
+and proposed features in the store record.
+
+The version remains in **Prepare for Submission**. Apple's validation
+identified these outstanding fields.
+
+- **App Information** needs the publisher's content rights declaration and
+  age rating questionnaire.
+- **App Privacy** needs a public policy URL and an admin to publish the
+  disclosure. The draft lists User ID for App Functionality, linked to
+  identity, with no tracking. Verify that against the deployed services.
+- **Pricing and Availability** needs a price tier. Confirm storefronts and
+  review the default distribution of the iOS build on Apple silicon Macs
+  and Apple Vision Pro. There is a separate native Daylight app for Mac.
+- **App Review Information** needs a contact's first and last name, phone
+  number and email. Keep the personal details in App Store Connect.
+
+The current Mac host and iOS client sources passed the [loopback desktop
+test](../README.md) with synthetic video and input. That test uses the
+development host. The public 1.3.0 download lacks this connection path.
+Build 1 also predates the
+Mac card touch fix in `d15d0eb`. Retest the exact replacement build before
+review. The toolbar layout tests passed on iPhone 18 Pro, but the separate
+`DesktopToolbarScreenTests` could not read the controls' accessibility
+group. Verify the group, labels and actions on a device using VoiceOver.
 
 ## Website drafts
 
