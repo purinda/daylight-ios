@@ -6,6 +6,11 @@ import Testing
 /// sound (section 4.7), kept between launches.
 @MainActor
 struct SettingsTests {
+    @Test func websiteLinksNeedNoAccountOrDeviceInformation() {
+        #expect(DaylightWebsite.privacy.absoluteString == "https://nerdstorm.com.au/daylight/privacy")
+        #expect(DaylightWebsite.support.absoluteString == "https://nerdstorm.com.au/#contact")
+    }
+
     private let studio = SampleMacs.studio
     private let pairs = [SampleMacs.pairedStudio, SampleMacs.pairedAir]
 

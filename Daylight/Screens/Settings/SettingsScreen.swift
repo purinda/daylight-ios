@@ -1,5 +1,10 @@
 import SwiftUI
 
+enum DaylightWebsite {
+    static let privacy = URL(string: "https://nerdstorm.com.au/daylight/privacy")!
+    static let support = URL(string: "https://nerdstorm.com.au/#contact")!
+}
+
 /// Settings (section 4.7): the account, the paired Macs, the desktop's
 /// preferences and the name Macs show for this device. It opens over Macs,
 /// and a paired Mac's settings, Resolution and Pointer open inside it.
@@ -16,6 +21,11 @@ struct SettingsScreen: View {
                     pairedMacs
                     desktop
                     thisDevice
+                    SettingsSection(title: nil) {
+                        websiteLink("Privacy Policy", to: DaylightWebsite.privacy)
+                        RowDivider()
+                        websiteLink("Contact Support", to: DaylightWebsite.support)
+                    }
                     version
                 }
                 .frame(maxWidth: Layout.readableWidth)
@@ -182,7 +192,23 @@ struct SettingsScreen: View {
         }
     }
 
-    /// "Daylight 1.0 (1)", from the bundle.
+    private func websiteLink(_ title: LocalizedStringKey, to destination: URL) -> some View {
+        Link(destination: destination) {
+            SettingsRow {
+                HStack {
+                    Text(title)
+                    Spacer()
+                    SymbolIcon("arrow.up.right", size: 14, box: 16, weight: .semibold)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(Color(.link))
+            }
+        }
+        .buttonStyle(.settingsRow)
+        .accessibilityHint("Opens in your browser")
+    }
+
+    /// The marketing version and build number come from the bundle.
     private var version: some View {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? ""

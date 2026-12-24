@@ -6,9 +6,9 @@ Status on 22 December 2026:
   built. Finding and pairing with Macs use the kit. The account,
   connections and sharing are still stand-ins.
 - Section 6 says where each change outside this repository stands.
-- Sunshine and other GameStream computers are now in scope (D6), once
-  Daylight Macs work. Their screens are still to be approved.
-- The licence for the kit and app is still Purinda's decision (D3).
+- Sunshine and other GameStream computers are in scope (D6), and use
+  Moonlight's library (D7). Their screens are still to be approved.
+- The app's source will be public under GPL-3.0 by its release (D7).
 
 The screens and a clickable prototype are in the design canvas linked
 from the README. This document records what was decided, what is assumed
@@ -41,22 +41,24 @@ uses:
 The Mac's per-device permissions apply to every connection. Neither a
 Bonjour advertisement nor a listing in the directory grants anything.
 
-The app never hosts. Once Daylight Macs work, it will also connect to
-computers running Sunshine or another GameStream host, without Clipboard
-& Files (D6).
+The app never hosts. It will also connect to computers running Sunshine
+or another GameStream host on the same network, without Clipboard & Files
+(D6).
 
 ## 2. Decisions
 
-D1 to D5 were agreed with Purinda on 21 December 2026, and D6 after them.
+D1 to D5 were agreed with Purinda on 21 December 2026, D6 on 22 December
+and D7 on 24 December.
 
 | | Decision | Consequence |
 |---|---|---|
 | D1 | Client code lives in a new shared repository, `daylight-kit`, used by this app and later by the Mac app. | One copy of the direct protocol. The Mac app keeps its own copy until a separate, agreed migration. |
 | D2 | Sign-in is optional. On the same network the app finds, pairs with and connects to Macs without an account. Sign in with Apple, in Settings, only adds connections over the internet, and uses the native iOS sheet. | Changed in the first screen review. Connecting on the same network without an account needs C3. Sign-in needs a native token route for the iOS app (C1). |
-| D3 | App Store distribution. The app and kit contain only Nerdstorm's own code plus permissively licensed libraries. | Nothing from moonlight-common-c, Sunshine or other third-party GPL code. Pairing, input encoding and media handling are written for the kit. The licence for the kit and app is Purinda's call before release. |
+| D3 | App Store distribution. The app and kit contain only Nerdstorm's own code plus permissively licensed libraries. | D7 makes one exception, in the app only. The kit still has nothing from moonlight-common-c, Sunshine or other third-party GPL code: pairing, input encoding and media handling are written for it. |
 | D4 | First release: the core desktop plus clipboard and files. | iPhone and iPad. Find and pair Macs on the same network, connect, see and hear the desktop, control it by touch, keyboard and pointer, share text and files, and optionally sign in to connect over the internet. |
 | D5 | The app uses the Mac app's design language: the Daylight icon, the Alpine Dawn artwork for each Mac, and the Mac's colours, type and wording. | Requested in the first screen review. The app's look follows `docs/mockups/daylight.css` and the computer picker in the Mac app. |
-| D6 | The app also connects to computers running Sunshine or another GameStream host, once Daylight Macs work, and without Clipboard & Files. | They have no direct link, so the kit needs its own GameStream client. D3 still holds: it's our own code, with nothing from moonlight-common-c or Sunshine. |
+| D6 | The app also connects to computers running Sunshine or another GameStream host, without Clipboard & Files. | They have no direct link, so they need a GameStream client (D7), and work only on the same network. |
+| D7 | The GameStream client uses moonlight-common-c, the library the Mac app uses, and the app's source is made public under GPL-3.0 by its release. | The library's licence has allowed app stores since 26 September 2026, if the source is also available under the GPL without a store's terms. The app and the kit it contains must both be public by then, under terms that allow this. The client is a module of its own in this repository, so it can be replaced, and the kit never depends on it. |
 
 ## 3. Assumptions
 
@@ -421,7 +423,7 @@ goes to the computer that was chosen, even if another answers meanwhile.
 |---|---|---|
 | `DaylightWire` | Byte reading and writing, shared errors. | New. |
 | `DaylightIdentity` | Device key, self-signed certificate, RSA-PSS signatures with per-purpose contexts, pair ID. | The Mac's `DirectPeerIdentity`. Key and certificate creation, which the Mac does through moonlight-common-c, is written for the kit. |
-| `DaylightPairing` | Bonjour search for `_nvstream._tcp`, which also leads to the Mac's local direct connections (C3), the PIN pairing exchange with the Mac host, server certificate pinning. | Written for the kit against the Daylight host's pairing routes. The Mac client pairs through moonlight-common-c, which D3 rules out. |
+| `DaylightPairing` | Bonjour search for `_nvstream._tcp`, which also leads to the Mac's local direct connections (C3), the PIN pairing exchange with the Mac host, server certificate pinning. | Written for the kit against the Daylight host's pairing routes. The Mac client pairs through moonlight-common-c, which D3 keeps out of the kit. |
 | `DaylightAccount` | Native Apple sign-in exchange, session storage, the host directory, signed wake requests, account deletion. | The Mac's `AccountDiscovery` and `DirectWake`. |
 | `DaylightDirect` | Local connections to a paired Mac, asked for on UDP port 47989 (C3), rendezvous through the coordinator when signed in, signed claims, QUIC with pinned TLS 1.3, the control protocol, keep-alive and endings. | The Mac's `DirectRendezvous`, `DirectTransport`, `DirectControl` and `DirectClientSession`. |
 | `DaylightMedia` | Video reassembly and parity repair, VideoToolbox decoding, audio repair, Opus decoding and playback, keyframe requests, adaptive bitrate feedback. | The Mac's direct media receivers. Lost packets are rebuilt by nanors, the MIT-licensed library the Mac uses. |
@@ -430,6 +432,11 @@ goes to the computer that was chosen, even if another answers meanwhile.
 
 Each module is tested on its own with synthetic fixtures. Network tests
 use loopback only.
+
+Sunshine and other GameStream computers use none of these for pairing or
+the desktop. Their client is a module in this repository, built on
+moonlight-common-c (D7), and the app reaches both through the same
+pairing and connection services.
 
 ### 5.3 App structure
 
@@ -473,7 +480,7 @@ Where each stands on 22 December 2026.
 | Connecting on the same network without an account needs C3 in the Mac host, which has been tested only on loopback. | Test it between real devices, and release a Mac app that has it before this app. The app can't connect to a Mac without it on the same network. |
 | Local Network access is declined. | Nothing works without it, so Welcome says what it is for, and the app explains how to turn it on with Open Settings. |
 | App Review needs a Mac to test with. | A demo video and review notes. Optionally a review Mac reachable over the internet. |
-| Code provenance for D3. | The kit is written fresh against the Daylight host's behaviour, and D6's GameStream client will be our own code too. Purinda confirms the licence and provenance before release. |
+| Code provenance for D3. | The kit is written fresh against the Daylight host's behaviour. Whoever writes the kit doesn't read moonlight-common-c, and whoever writes the GameStream module (D7) doesn't write the kit. Purinda confirms the licences and provenance before release. |
 | Video at high resolutions on older iPhones. | Resolution defaults to 1080p Full HD and bitrate to Automatic, as on the Mac. HEVC only where hardware decodes it. |
 
 ## 8. Milestones
@@ -492,7 +499,7 @@ Each milestone is a set of focused commits with tests.
 6. Input encoding and keyboard mapping.
 7. The app's screens.
 8. Clipboard and files.
-9. TestFlight build, privacy details and App Review notes.
-
-Sunshine and other GameStream computers (D6) follow once Daylight Macs
-work.
+9. Sunshine and other GameStream computers (D6): their screens, once
+   approved, then pairing, then the desktop.
+10. TestFlight build, privacy details, App Review notes, and the app's
+    and the kit's source made public (D7).
