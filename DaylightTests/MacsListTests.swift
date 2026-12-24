@@ -332,4 +332,15 @@ struct MacsListTests {
         }
         #expect(cards.map(\.id) == [twin.id, nine.id, ten.id])
     }
+
+    /// A pairing with Sunshine is for this network alone, whatever the
+    /// account lists with its ID.
+    @Test func neverListsASunshineComputerFromTheAccount() {
+        let linux = AccountMac(id: SampleMacs.linuxID, name: "Not Linux", isOnline: true)
+        let macs = list(nearby: searched, pairs: [SampleMacs.pairedLinux], account: .signedIn,
+                        accountMacs: .loaded([linux]))
+        #expect(macs.account == .hidden)
+        #expect(macs.otherPaired == [MacCard(id: SampleMacs.linuxID, name: "Linux PC", status: .notOnThisNetwork,
+                                             kind: .sunshine)])
+    }
 }

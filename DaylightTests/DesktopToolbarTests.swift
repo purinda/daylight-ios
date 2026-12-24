@@ -52,6 +52,16 @@ struct DesktopToolbarTests {
         }
     }
 
+    /// Sunshine shares nothing, so its toolbar offers nothing to share with.
+    @Test func leavesOutClipboardAndFilesWhereNothingCanBeShared() {
+        let root = DesktopToolbar(pointerMode: .touch, startTyping: {}, switchPointerMode: {}, openSharing: nil,
+                                  openControls: {}, disconnect: {})
+        let without = UIHostingController(rootView: root.dynamicTypeSize(.large))
+            .sizeThatFits(in: UIView.layoutFittingExpandedSize)
+        // The button is 104 points wide, with 2 between it and the next.
+        #expect(without.width == size(.touch, .large, .regular).width - 106)
+    }
+
     /// Without its name, only the pointer button's symbol says which mode
     /// is on.
     @Test func thePointerButtonsSymbolSaysTheModeOnlyWithoutItsName() {

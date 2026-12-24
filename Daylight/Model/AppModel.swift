@@ -933,8 +933,11 @@ final class AppModel {
         return mac
     }
 
+    /// The Mac on the account. A pairing with Sunshine is for this network
+    /// alone, whatever the account lists with its ID.
     private func accountMac(_ id: MacID) -> AccountMac? {
-        guard account == .signedIn, case .loaded(let macs) = accountMacs else { return nil }
+        guard account == .signedIn, case .loaded(let macs) = accountMacs,
+              !pairs.contains(where: { $0.id == id && $0.kind == .sunshine }) else { return nil }
         return macs.first { $0.id == id }
     }
 

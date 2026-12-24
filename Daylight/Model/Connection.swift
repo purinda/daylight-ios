@@ -58,6 +58,14 @@ struct ConnectionAlert: Equatable, Sendable {
             return String(localized: "Update Daylight on \(name) and this \(device), then try again.")
         case .failed(.unsupported):
             return String(localized: "Choose a supported resolution and bitrate for \(name) in Settings.")
+        case .failed(.otherAppRunning):
+            return String(localized: "Another app is running in Sunshine on \(name). Close it there, then try again.")
+        case .failed(.desktopDidNotStart):
+            return String(localized: "Sunshine couldn’t start the desktop. Check that \(name)’s display is on and that Sunshine’s Applications has one named Desktop.")
+        case .failed(.notPaired):
+            return String(localized: "\(name) no longer accepts this \(device). Forget \(name) in Settings, then pair with it again.")
+        case .ended(.lost) where mac.kind == .sunshine:
+            return Self.checkOnTheNetwork(name, mac.kind, self.device)
         case .failed(.noPath), .ended(.lost):
             return String(localized: "Check that \(name) is still hosting. If the problem continues, try another network.")
         case .ended(.endedByHost):
@@ -82,7 +90,8 @@ struct ConnectionAlert: Equatable, Sendable {
     /// that may resume, or nothing when the Mac or its owner must act first.
     var retry: Retry? {
         switch reason {
-        case .failed(.notFound), .failed(.noAnswer), .failed(.notOnline), .failed(.noPath): .tryAgain
+        case .failed(.notFound), .failed(.noAnswer), .failed(.notOnline), .failed(.noPath),
+             .failed(.otherAppRunning), .failed(.desktopDidNotStart): .tryAgain
         case .failed: nil
         case .ended(.endedByHost), .ended(.lost), .ended(.background): .reconnect
         case .ended: nil

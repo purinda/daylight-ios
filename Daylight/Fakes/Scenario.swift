@@ -131,6 +131,18 @@ enum Scenario: String, CaseIterable, Sendable {
     case toolbarHidden
     /// The key row with fn on, showing F1 to F12, which no board draws.
     case functionKeys
+    /// The desktop of the computer running Sunshine, with its toolbar.
+    case desktopSunshine
+    /// The same with the keyboard and its key row, with ctrl latched.
+    case keyboardSunshine
+    /// The computer running Sunshine shows another application.
+    case sunshineOtherApp
+    /// Sunshine couldn't start the desktop.
+    case sunshineDidNotStart
+    /// Sunshine no longer accepts this device.
+    case sunshineRemoved
+    /// The connection to the computer running Sunshine was lost.
+    case sunshineLost
     /// Clipboard & Files over the desktop, with a file on its way and one
     /// arrived (Sharing).
     case sharing
@@ -175,15 +187,18 @@ enum Scenario: String, CaseIterable, Sendable {
              .localNetworkOff, .localNetworkOffSignedIn, .pairStart, .pairAgain, .pairAgainOnAccount, .pairPIN,
              .pairFailed, .pairDone, .sunshineFound, .pairSunshine, .pairSunshineAgain, .pairSunshinePIN,
              .pairSunshineFailed, .pairSunshineDone, .enterAddress, .addressNotFound, .connecting, .connectError, .connectNoAnswer,
-             .sessionEnded, .signInAgainFailed, .accountDeleted:
+             .sessionEnded, .signInAgainFailed, .accountDeleted, .sunshineOtherApp, .sunshineDidNotStart,
+             .sunshineRemoved, .sunshineLost:
             return AppNavigation()
-        case .desktop:
+        case .desktop, .desktopSunshine:
             // The toolbar stays, rather than hiding after a few seconds.
             return AppNavigation(desktop: DesktopChrome(sleep: { _ in try await suspendUntilCancelled() }))
         case .touchControls:
             return AppNavigation(desktop: DesktopChrome(sheet: .controls, sleep: { _ in try await suspendUntilCancelled() }))
         case .desktopKeyboard:
             return AppNavigation(desktop: DesktopChrome(isTyping: true, keyRow: KeyRow(latched: .command)))
+        case .keyboardSunshine:
+            return AppNavigation(desktop: DesktopChrome(isTyping: true, keyRow: KeyRow(latched: .control)))
         case .toolbarHidden:
             // The toolbar hides at once, rather than after a few seconds.
             return AppNavigation(desktop: DesktopChrome(sleep: { _ in }))
@@ -498,6 +513,24 @@ enum Scenario: String, CaseIterable, Sendable {
                 model.connect(to: studio.id)
                 return model.connectTask
             })
+        case .desktopSunshine, .keyboardSunshine, .sunshineOtherApp, .sunshineDidNotStart, .sunshineRemoved,
+             .sunshineLost:
+            let outcome: FakeConnectionService.Outcome = switch self {
+            case .sunshineOtherApp: .fail(.otherAppRunning)
+            case .sunshineDidNotStart: .fail(.desktopDidNotStart)
+            case .sunshineRemoved: .fail(.notPaired)
+            default: .connect
+            }
+            let isLost = self == .sunshineLost
+            return Setup(nearby: .found([studio, linux]), pairs: Self.bothPaired + [SampleMacs.pairedLinux],
+                         connection: outcome, start: { model, connections in
+                             model.connect(to: linux.id)
+                             let connecting = model.connectTask
+                             return Task {
+                                 await connecting?.value
+                                 if isLost { connections.session?.end(.lost) }
+                             }
+                         })
         case .sharing:
             return Self.sharing([.permissions(.all), .transfer(Self.sending), .transfer(Self.received)])
         case .sharingChecking:

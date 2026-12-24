@@ -27,6 +27,13 @@ enum ConnectionFailure: Error, Equatable, Sendable {
     case unsupported
     /// No way through the network was found.
     case noPath
+    /// A computer running Sunshine is showing an application other than its
+    /// desktop. This and the next two are only for those computers.
+    case otherAppRunning
+    /// Sunshine couldn't start its desktop.
+    case desktopDidNotStart
+    /// Sunshine no longer accepts this device.
+    case notPaired
 }
 
 /// Why a desktop session ended (section 4.6).

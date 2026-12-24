@@ -61,6 +61,33 @@ struct ConnectionAlertTests {
         #expect(alert.retry == row.retry)
     }
 
+    static let sunshineRows: [Row] = [
+        Row(reason: .failed(.notFound), title: "Couldn’t connect to Linux PC",
+            message: "Check that Sunshine is running on Linux PC and that it’s on the same Wi‑Fi as this iPhone, then try again.",
+            retry: .tryAgain),
+        Row(reason: .failed(.otherAppRunning), title: "Couldn’t connect to Linux PC",
+            message: "Another app is running in Sunshine on Linux PC. Close it there, then try again.",
+            retry: .tryAgain),
+        Row(reason: .failed(.desktopDidNotStart), title: "Couldn’t connect to Linux PC",
+            message: "Sunshine couldn’t start the desktop. Check that Linux PC’s display is on and that Sunshine’s Applications has one named Desktop.",
+            retry: .tryAgain),
+        Row(reason: .failed(.notPaired), title: "Couldn’t connect to Linux PC",
+            message: "Linux PC no longer accepts this iPhone. Forget Linux PC in Settings, then pair with it again.",
+            retry: nil),
+        Row(reason: .ended(.lost), title: "Connection lost",
+            message: "Check that Sunshine is running on Linux PC and that it’s on the same Wi‑Fi as this iPhone, then try again.",
+            retry: .reconnect),
+    ]
+
+    @Test(arguments: sunshineRows)
+    func speaksOfSunshineWhereItRuns(_ row: Row) {
+        let linux = MacSummary(id: SampleMacs.linuxID, name: "Linux PC", kind: .sunshine)
+        let alert = ConnectionAlert(mac: linux, reason: row.reason, device: .iPhone)
+        #expect(alert.title == row.title)
+        #expect(alert.message == row.message)
+        #expect(alert.retry == row.retry)
+    }
+
     @Test func namesTheIPadOnAnIPad() {
         let blocked = ConnectionAlert(mac: .studio, reason: .failed(.blocked), device: .iPad)
         #expect(blocked.message == "On Studio Mac, open Paired Devices and check Allow Connections for this iPad.")

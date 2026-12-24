@@ -52,7 +52,7 @@ struct DesktopView: View {
                     DesktopToolbar(pointerMode: model.desktopPointerMode,
                                    startTyping: { chrome.startTyping() },
                                    switchPointerMode: switchPointerMode,
-                                   openSharing: { chrome.open(.sharing) },
+                                   openSharing: mac?.kind == .sunshine ? nil : { chrome.open(.sharing) },
                                    openControls: { chrome.open(.controls) },
                                    disconnect: { model.disconnect() })
                         .padding(.top, 10)
@@ -78,7 +78,7 @@ struct DesktopView: View {
                 .accessibilityHidden(true)
             DesktopKeyboard(isTyping: chrome.isTyping,
                             keys: keys,
-                            row: KeyRowView(row: chrome.keyRow,
+                            row: KeyRowView(row: chrome.keyRow, kind: mac?.kind ?? .mac,
                                             press: { keys.type(chrome.press($0)) },
                                             toggle: { chrome.toggle($0) },
                                             toggleFunctionKeys: { chrome.toggleFunctionKeys() },
@@ -144,13 +144,15 @@ struct DesktopView: View {
         }
     }
 
-    /// The name of the Mac whose desktop this is.
-    private var macName: String {
+    /// The computer whose desktop this is.
+    private var mac: MacSummary? {
         switch model.connection {
-        case .connecting(let mac), .connected(let mac), .ended(let mac): mac.name
-        case .idle: ""
+        case .connecting(let mac), .connected(let mac), .ended(let mac): mac
+        case .idle: nil
         }
     }
+
+    private var macName: String { mac?.name ?? "" }
 
     private func switchPointerMode() {
         model.switchDesktopPointerMode(to: model.desktopPointerMode == .trackpad ? .touch : .trackpad)
@@ -168,7 +170,8 @@ struct DesktopToolbar: View {
     let pointerMode: PointerMode
     let startTyping: () -> Void
     let switchPointerMode: () -> Void
-    let openSharing: () -> Void
+    /// Nil for a computer that can't share, which has no Clipboard & Files.
+    let openSharing: (() -> Void)?
     let openControls: () -> Void
     let disconnect: () -> Void
 
@@ -206,8 +209,10 @@ struct DesktopToolbar: View {
             ToolbarButton(form: form, title: Text(pointerMode.name),
                           spokenName: Text("Pointer mode: \(pointerMode.name)"),
                           symbol: form.pointerSymbol(for: pointerMode), width: 76, action: switchPointerMode)
-            ToolbarButton(form: form, title: Text("Clipboard & Files"), symbol: "clipboard", width: 104,
-                          action: openSharing)
+            if let openSharing {
+                ToolbarButton(form: form, title: Text("Clipboard & Files"), symbol: "clipboard", width: 104,
+                              action: openSharing)
+            }
             ToolbarButton(form: form, title: Text("Controls"), symbol: "hand.raised", width: 76,
                           action: openControls)
             Rectangle()

@@ -1,13 +1,16 @@
 import SwiftUI
 
 /// The extra key row above the keyboard (DesktopKeyboard): esc, tab, ⌃, ⌥, ⇧
-/// and ⌘, which latch, the arrows or F1 to F12, fn, and Hide Keyboard. The
+/// and ⌘, or for a computer running Sunshine ctrl, alt, ⇧ and win, which
+/// latch, the arrows or F1 to F12, fn, and Hide Keyboard. The
 /// keys scroll sideways when they don't fit, stop with a whole key at the
 /// start of the row, and keep their place as its width changes. Like the
 /// system keyboard's, its labels stop growing at the largest standard text
 /// size, and each key shows in the large content viewer beyond that.
 struct KeyRowView: View {
     let row: KeyRow
+    /// Whose keys these are: a Mac's, or a PC's.
+    var kind = ComputerKind.mac
     let press: (MacKey) -> Void
     let toggle: (KeyModifiers) -> Void
     let toggleFunctionKeys: () -> Void
@@ -26,10 +29,18 @@ struct KeyRowView: View {
                     KeyRowLayout(visibleWidth: visibleWidth) {
                         KeyButton(title: "esc") { press(.escape) }
                         KeyButton(title: "tab") { press(.tab) }
-                        modifier("⌃", label: "Control", .control)
-                        modifier("⌥", label: "Option", .option)
-                        modifier("⇧", label: "Shift", .shift)
-                        modifier("⌘", label: "Command", .command)
+                        switch kind {
+                        case .mac:
+                            modifier("⌃", label: "Control", .control)
+                            modifier("⌥", label: "Option", .option)
+                            modifier("⇧", label: "Shift", .shift)
+                            modifier("⌘", label: "Command", .command)
+                        case .sunshine:
+                            modifier("ctrl", label: "Control", .control, font: .subheadline)
+                            modifier("alt", label: "Alt", .option, font: .subheadline)
+                            modifier("⇧", label: "Shift", .shift)
+                            modifier("win", label: "Windows", .command, font: .subheadline)
+                        }
                         if row.showsFunctionKeys {
                             ForEach(1...12, id: \.self) { number in
                                 KeyButton(title: "F\(number)") { press(.function(number)) }
@@ -101,8 +112,9 @@ struct KeyRowView: View {
         if now.visibleWidth != visibleWidth { visibleWidth = now.visibleWidth }
     }
 
-    private func modifier(_ symbol: String, label: LocalizedStringKey, _ modifier: KeyModifiers) -> some View {
-        KeyButton(title: symbol, label: label, isOn: row.latched.contains(modifier), font: .body) {
+    private func modifier(_ title: String, label: LocalizedStringKey, _ modifier: KeyModifiers,
+                          font: DaylightFont = .body) -> some View {
+        KeyButton(title: title, label: label, isOn: row.latched.contains(modifier), font: font) {
             toggle(modifier)
         }
     }

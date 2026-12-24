@@ -149,8 +149,11 @@ struct MacsList: Equatable, Sendable {
         // name this device knows its Mac by, as the account lists it or else
         // as it was paired, since what the computer says isn't known to be
         // true.
+        // A pairing with Sunshine is for this network alone, whatever the
+        // account lists with its ID.
+        let sunshine = Set(pairs.filter { $0.kind == .sunshine }.map(\.id))
         let onAccount: [MacID: AccountMac] = if status == .signedIn, case .loaded(let macs) = accountMacs {
-            Dictionary(macs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            Dictionary(macs.filter { !sunshine.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         } else {
             [:]
         }
@@ -193,6 +196,7 @@ struct MacsList: Equatable, Sendable {
         case (.signedIn, .unavailable(let retrying)):
             account = .unavailable(retrying: retrying)
         case (.signedIn, .loaded(let macs)):
+            let macs = macs.filter { !sunshine.contains($0.id) }
             accountIDs = Set(macs.map(\.id))
             // Hosting Macs come first, as the boards show them: they are
             // the ones that connect, and away from home their cards are

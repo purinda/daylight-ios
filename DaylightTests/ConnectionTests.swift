@@ -134,8 +134,20 @@ struct ConnectionTests {
         #expect(harness.connections.routes.isEmpty)
     }
 
+    /// Its pairing works on this network only, whatever the account lists.
+    @Test func neverConnectsToSunshineOverTheInternet() async {
+        let onAccount = AccountMac(id: SampleMacs.linuxID, name: "Linux PC", isOnline: true)
+        let harness = Harness(nearby: .found([]), pairs: [SampleMacs.pairedLinux], signedIn: true,
+                              accountMacs: .macs([onAccount]))
+        harness.model.becameActive()
+        harness.model.connect(to: SampleMacs.linuxID)
+        #expect(harness.connections.routes.isEmpty)
+        let linux = MacSummary(id: SampleMacs.linuxID, name: "Linux PC", kind: .sunshine)
+        #expect(harness.model.alert == ConnectionAlert(mac: linux, reason: .failed(.notFound), device: .iPhone))
+    }
+
     @Test(arguments: [ConnectionFailure.notFound, .noAnswer, .notOnline, .busy, .blocked, .incompatible, .unsupported,
-                      .noPath])
+                      .noPath, .otherAppRunning, .desktopDidNotStart, .notPaired])
     func showsWhyAConnectionFailed(_ failure: ConnectionFailure) async {
         let harness = Harness(nearby: .found([studio]), pairs: [SampleMacs.pairedStudio],
                               connectionOutcome: .fail(failure))
