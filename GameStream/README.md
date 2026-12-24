@@ -4,10 +4,14 @@ The client for computers running Sunshine or another GameStream host
 (`docs/design.md`, D6 and D7). It has no UI, and the app reaches it through
 the same services as a Daylight Mac's own connection.
 
-Ready so far: the library, reading what a host says about itself, which
-tells a Daylight Mac from another host, pairing with a PIN, and checking
-that a paired computer is still the same one. The app finds and pairs with
-these computers. It can't open their desktops yet.
+It reads what a host says about itself, which tells a Daylight Mac from
+another host, pairs with a PIN, checks that a paired computer is still the
+same one, and opens its desktop: picture, stereo sound, pointer, keys and
+text. One desktop is open at a time, since the library keeps its state in
+globals. `DesktopStreams` starts each only once the one before has ended.
+
+It has been tested against stand-ins on this machine, not yet with a real
+Sunshine computer.
 
 Each pairing has a key and certificate of its own, and pins the computer's
 certificate. This device shows its certificate only to a computer that has
@@ -52,4 +56,6 @@ read this module or the library.
 | `HostRequest.swift`, `HTTPReply.swift` | The Daylight Mac app's `SunshineHTTP.swift` |
 | `ClientCredentials.swift` | The Daylight Mac app's `PairingStore.swift` |
 | `PairingHandshake.swift`, `GameStreamClient.swift` | The Daylight Mac app's `PairingHandshake.swift` and `SunshineSessionClient.swift` |
+| `VideoAccessUnit.swift` | The Daylight Mac app's own picture parser, in `DaylightDesktop` |
+| `HostKey.swift` | The key tables in the Daylight Mac app's `Keyboard.swift` and `PasteKey.swift` |
 | `StandInHost.swift`, `LoopbackServer.swift` in the tests | The Daylight Mac app's `SunshineFixture.swift` and `LoopbackServer.swift` |

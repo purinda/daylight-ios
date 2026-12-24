@@ -9,8 +9,8 @@ account's directory, a UDP rendezvous, then an encrypted QUIC link
 straight to the Mac. The coordinator never carries the desktop, input,
 clipboard or files.
 
-The app does not host. A Mac running Daylight with hosting turned on is
-the only thing it connects to.
+The app does not host. It connects to Macs running Daylight with hosting
+turned on, and on the same network to computers running Sunshine.
 
 ## Status
 
@@ -23,6 +23,10 @@ Touches on the picture drive the Mac's pointer in both pointer modes, as
 Touch Controls describes them, except that a pinch doesn't zoom in
 Trackpad mode yet. On iPad a mouse or trackpad joined to the device drives
 the Mac directly.
+
+Computers running Sunshine open in the same desktop screen, with their
+sound but without Clipboard & Files. That client has been tested only
+against stand-ins, not yet with a real Sunshine computer.
 
 Away from home, sign in on both ends after local pairing. Daylight uses the
 account directory and STUN to reach an online Mac over IPv4 UDP. Some

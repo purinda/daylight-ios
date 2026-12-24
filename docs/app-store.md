@@ -234,8 +234,10 @@ form. The [dedicated support page](store-pages/support.md) remains a draft.
   GPL-3.0 (design D7), and the app to show third-party licences. Neither
   is done, so don't release a build made from there until both are.
 - From `8352e54` on, the app also lists and pairs with computers running
-  Sunshine, but can't open their desktops yet. Don't submit a build until
-  that works or Sunshine is left out of it.
+  Sunshine, and from `6ccaa84` on it opens their desktops. That has been
+  tested only against stand-ins. Before submitting, test pairing, picture,
+  sound, input and reconnecting with a real Sunshine computer, and 4K at 60
+  pictures a second on a real device.
 - Test the exact release build with its production account origin. Each
   uploaded revision needs a new build number. Keep automatic release off
   until the Mac download and support pages are available.

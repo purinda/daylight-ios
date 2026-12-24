@@ -42,7 +42,7 @@ uses:
 The Mac's per-device permissions apply to every connection. Neither a
 Bonjour advertisement nor a listing in the directory grants anything.
 
-The app never hosts. It will also connect to computers running Sunshine
+The app never hosts. It also connects to computers running Sunshine
 or another GameStream host on the same network, without Clipboard & Files
 (D6).
 
@@ -178,6 +178,10 @@ else.
    deadline as the Mac.
 4. The desktop appears. A failure explains what to check, using the same
    advice as the Mac client (section 4.6).
+5. A computer running Sunshine connects only on the same network, whatever
+   the account lists. It has 35 seconds, since it may have to wake a
+   display. The app asks for the application named Desktop, and returns to
+   it if it's already running. It never closes another application.
 
 ### 4.4 Desktop
 
@@ -226,6 +230,18 @@ else.
   tapping finger for Touch. VoiceOver reads the same names either way, and
   at the accessibility text sizes, touching and holding a button shows its
   name in large type.
+
+- For a computer running Sunshine the toolbar has no Clipboard & Files,
+  and the key row has ctrl, alt, ⇧ and win in place of the Mac's
+  modifiers.
+- Text for such a computer is typed as the keys of a US keyboard, and only
+  what that lacks as text. A computer set to another layout therefore types
+  some signs wrongly. Sunshine on Linux enters other text through a
+  shortcut that not every app takes.
+- On a keyboard joined to this device, Command is that computer's Windows
+  key. It goes down only with another key, since alone it opens a menu.
+- That computer's sound pauses when headphones are unplugged, until others
+  are connected or a desktop is opened again.
 
 ### 4.5 Clipboard and files
 
@@ -295,6 +311,16 @@ A file in the list says how it is doing:
 | Forgetting a Mac didn't work | Couldn't forget Studio Mac | Studio Mac is still paired with this iPhone. Try again, or restart this iPhone if it keeps happening. | Try Again, OK |
 | Local Network off, signed out | Local Network Is Off | Daylight needs Local Network access to find and pair with your Macs. Turn on Local Network for Daylight in Settings. | Open Settings |
 | Local Network off, signed in | Local Network Is Off (inline, On This Network) | Turn on Local Network for Daylight in Settings to find and pair with Macs on this Wi-Fi. | Open Settings |
+
+For a computer running Sunshine:
+
+| Reason | Title | Message | Actions |
+|---|---|---|---|
+| Not found on this network | Couldn't connect to Linux PC | Check that Sunshine is running on Linux PC and that it's on the same Wi-Fi as this iPhone, then try again. | Try Again, OK |
+| Another application is running | Couldn't connect to Linux PC | Another app is running in Sunshine on Linux PC. Close it there, then try again. | Try Again, OK |
+| The desktop didn't start | Couldn't connect to Linux PC | Sunshine couldn't start the desktop. Check that Linux PC's display is on and that Sunshine's Applications has one named Desktop. | Try Again, OK |
+| This device was removed there | Couldn't connect to Linux PC | Linux PC no longer accepts this iPhone. Forget Linux PC in Settings, then pair with it again. | OK |
+| Lost | Connection lost | Check that Sunshine is running on Linux PC and that it's on the same Wi-Fi as this iPhone, then try again. | Reconnect, OK |
 
 Account problems never block Macs on this network: they keep working
 while the On Your Account section shows the problem. In the same way,
