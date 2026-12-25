@@ -2,8 +2,8 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// The Mac's picture on the desktop screen (section 4.4): each picture as
-/// soon as it is decoded, whole and never stretched, with black around it
+/// The Mac's picture on the desktop screen (section 4.4): the freshest
+/// picture on each refresh, whole and never stretched, with black around it
 /// where the screen and the picture differ in shape. `PictureFit` tells
 /// where in this view the picture is.
 ///
@@ -40,7 +40,8 @@ final class PictureHostView: UIView {
 
     /// The pictures on show, the view that draws them and what gives it
     /// each one.
-    private var showing: (pictures: any DesktopPictures, view: PictureLayerView, feed: PictureFeed)?
+    private var showing: (pictures: any DesktopPictures, view: PictureLayerView,
+                          pacer: PicturePacer, clock: CADisplayLink?)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -67,7 +68,8 @@ final class PictureHostView: UIView {
             // the last has gone.
             showing.pictures.show(nil)
             showing.view.removeFromSuperview()
-            showing.feed.stop()
+            showing.clock?.invalidate()
+            showing.pacer.stop()
         }
         showing = nil
         guard let wanted else { return }
@@ -78,8 +80,42 @@ final class PictureHostView: UIView {
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(view)
         let feed = PictureFeed(renderer: view.displayLayer.sampleBufferRenderer)
-        showing = (wanted, view, feed)
-        wanted.show { feed.show($0) }
+        let pacer = PicturePacer(feed: feed)
+        let timed = wanted as? any TimedDesktopPictures
+        let clock = window?.windowScene.flatMap { scene in
+            pacer.clock(in: scene, frameRate: timed?.frameRate ?? PictureSettings.frameRate)
+        }
+        showing = (wanted, view, pacer, clock)
+        if clock == nil {
+            // A display without a refresh clock can still show pictures.
+            wanted.show { feed.show($0) }
+        } else if let timed {
+            timed.showTimed { pacer.offer($0, stamp: $1) }
+        } else {
+            wanted.show { pacer.offer($0) }
+        }
+    }
+}
+
+private extension PicturePacer {
+    /// The link retains only the pacer, never the view or the session.
+    @MainActor
+    func clock(in scene: UIWindowScene, frameRate: Int) -> CADisplayLink? {
+        let link: CADisplayLink?
+        if #available(iOS 27.0, *) {
+            link = scene.displayLink(target: self, selector: #selector(tick(_:)))
+        } else {
+            link = scene.screen.displayLink(withTarget: self, selector: #selector(tick(_:)))
+        }
+        let rate = Float(min(scene.screen.maximumFramesPerSecond, frameRate))
+        guard let link, rate > 0 else { return nil }
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, rate), maximum: rate, preferred: rate)
+        link.add(to: .main, forMode: .common)
+        return link
+    }
+
+    @objc func tick(_ link: CADisplayLink) {
+        refresh()
     }
 }
 

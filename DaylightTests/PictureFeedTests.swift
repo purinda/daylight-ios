@@ -16,12 +16,18 @@ private final class StandInRenderer: PictureRendering {
         var asked: [Asked] = []
         var samples: [CMSampleBuffer] = []
         var mustBeFlushed = false
+        var isReadyForMoreMediaData = true
     }
 
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
 
     var asked: [Asked] { state.withLockUnchecked(\.asked) }
     var samples: [CMSampleBuffer] { state.withLockUnchecked(\.samples) }
+
+    var isReadyForMoreMediaData: Bool {
+        get { state.withLockUnchecked(\.isReadyForMoreMediaData) }
+        set { state.withLockUnchecked { $0.isReadyForMoreMediaData = newValue } }
+    }
 
     var mustBeFlushed: Bool {
         get { state.withLockUnchecked(\.mustBeFlushed) }
@@ -133,5 +139,76 @@ struct PictureFeedTests {
             try await group.waitForAll()
         }
         #expect(renderer.asked == Array(repeating: .enqueue, count: 400))
+    }
+}
+
+/// Drive a display tick at a time, independently of the simulator's refresh rate.
+struct PicturePacerTests {
+    @Test func onlyTheNewestPictureGetsTheNextRefresh() throws {
+        let renderer = StandInRenderer()
+        let pacer = PicturePacer(feed: PictureFeed(renderer: renderer))
+        let first = try madeUpPicture(width: 64, height: 36)
+        let last = try madeUpPicture(width: 64, height: 36)
+        for _ in 0..<100 { pacer.offer(first) }
+        pacer.offer(last)
+        #expect(renderer.samples.isEmpty)
+        pacer.refresh()
+        pacer.refresh()
+        #expect(renderer.samples.count == 1)
+        #expect(renderer.samples.first?.imageBuffer === last)
+    }
+
+    @Test func rejectsLatePicturesEvenAfterPresentationAndAcrossWrap() throws {
+        let renderer = StandInRenderer()
+        let pacer = PicturePacer(feed: PictureFeed(renderer: renderer))
+        let old = try madeUpPicture(width: 64, height: 36)
+        let new = try madeUpPicture(width: 64, height: 36)
+        pacer.offer(old, stamp: PictureStamp(number: .max, ticks: .max - 300))
+        pacer.offer(new, stamp: PictureStamp(number: 0, ticks: 449))
+        pacer.offer(old, stamp: PictureStamp(number: .max, ticks: .max - 300))
+        pacer.refresh()
+        pacer.offer(old, stamp: PictureStamp(number: 0, ticks: 449))
+        pacer.offer(old, stamp: PictureStamp(number: 1, ticks: 300))
+        pacer.refresh()
+        #expect(renderer.samples.count == 1)
+        #expect(renderer.samples.first?.imageBuffer === new)
+        pacer.offer(old, stamp: PictureStamp(number: 2, ticks: 449))
+        pacer.refresh()
+        #expect(renderer.samples.count == 2)
+    }
+
+    @Test func aBusyRendererNeverBuildsABacklogAndCanRecoverFromFailure() throws {
+        let renderer = StandInRenderer()
+        let pacer = PicturePacer(feed: PictureFeed(renderer: renderer))
+        renderer.isReadyForMoreMediaData = false
+        for _ in 0..<10 {
+            pacer.offer(try madeUpPicture(width: 64, height: 36))
+            pacer.refresh()
+        }
+        let newest = try madeUpPicture(width: 64, height: 36)
+        pacer.offer(newest)
+        pacer.refresh()
+        #expect(renderer.asked.isEmpty)
+        renderer.isReadyForMoreMediaData = true
+        pacer.refresh()
+        #expect(renderer.asked == [.enqueue])
+        #expect(renderer.samples.first?.imageBuffer === newest)
+        renderer.isReadyForMoreMediaData = false
+        renderer.mustBeFlushed = true
+        pacer.offer(try madeUpPicture(width: 64, height: 36))
+        pacer.refresh()
+        #expect(renderer.asked == [.enqueue, .flush(removingPicture: false), .enqueue])
+    }
+
+    @Test func stoppingDiscardsPendingAndLatePictures() throws {
+        let renderer = StandInRenderer()
+        let pacer = PicturePacer(feed: PictureFeed(renderer: renderer))
+        let picture = try madeUpPicture(width: 64, height: 36)
+        pacer.offer(picture)
+        pacer.stop()
+        pacer.refresh()
+        pacer.offer(picture)
+        pacer.refresh()
+        #expect(renderer.asked == [.flush(removingPicture: true)])
     }
 }

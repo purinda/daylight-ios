@@ -11,6 +11,8 @@ protocol PictureRendering: AnyObject {
     /// is flushed.
     var mustBeFlushed: Bool { get }
 
+    var isReadyForMoreMediaData: Bool { get }
+
     /// Takes a picture to show.
     func enqueue(_ sample: CMSampleBuffer)
 
@@ -39,7 +41,7 @@ extension AVSampleBufferVideoRenderer: PictureRendering {
 /// and in place of the one before.
 ///
 /// Nothing waits here and no pixels are copied: a picture goes to the
-/// renderer as the decoder made it, on the thread it came on, marked to be
+/// renderer as the decoder made it, on the calling thread, marked to be
 /// shown at once. A renderer that failed is flushed, and goes on from the
 /// picture in hand.
 final class PictureFeed: Sendable {
@@ -57,6 +59,14 @@ final class PictureFeed: Sendable {
 
     init(renderer: any PictureRendering) {
         state = OSAllocatedUnfairLock(uncheckedState: State(renderer: renderer))
+    }
+
+    /// When the display is behind, keep only the latest decoded picture
+    /// outside the renderer. A failed renderer can resume after a flush.
+    var isReady: Bool {
+        state.withLockUnchecked { state in
+            !state.stopped && (state.renderer.mustBeFlushed || state.renderer.isReadyForMoreMediaData)
+        }
     }
 
     /// Shows `pixels` now. Does nothing once stopped.

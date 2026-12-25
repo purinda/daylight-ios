@@ -61,6 +61,16 @@ struct DesktopPictureViewTests {
         }
     }
 
+    @Test func aDirectStreamPresentsTheNewestPictureOnItsDisplay() async throws {
+        let stage = try Stage(space: CGSize(width: 400, height: 300))
+        defer { stage.close() }
+        let pictures = Burst()
+        stage.host.pictures = pictures
+        try await stage.untilItDraws(.green, at: 0.5, 0.5)
+        stage.host.pictures = nil
+        #expect(stage.shade(at: 0.5, 0.5) == .black)
+    }
+
     @Test func goesOnFromTheNextPictureAfterItsLayerIsFlushed() async throws {
         let stage = try Stage(space: CGSize(width: 400, height: 300))
         defer { stage.close() }
@@ -174,6 +184,24 @@ struct DesktopPictureViewTests {
         try await until { !pictures.isShowing }
         #expect(pictures.shows == 1 && pictures.stops == 1)
         #expect(host.subviews.isEmpty)
+    }
+}
+
+/// A late duplicate must not replace the most recent direct frame.
+private final class Burst: TimedDesktopPictures {
+    let frameRate = 120
+
+    func showTimed(_ show: (@Sendable (CVPixelBuffer, PictureStamp) -> Void)?) {
+        guard let show else { return }
+        do {
+            let first = try madeUpPicture(width: 320, height: 180, shade: .red)
+            let second = try madeUpPicture(width: 320, height: 180, shade: .green)
+            show(first, PictureStamp(number: 1, ticks: 750))
+            show(second, PictureStamp(number: 2, ticks: 1_500))
+            show(first, PictureStamp(number: 1, ticks: 750))
+        } catch {
+            Issue.record(error)
+        }
     }
 }
 
