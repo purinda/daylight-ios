@@ -89,10 +89,8 @@ final class PictureHostView: UIView {
         if clock == nil {
             // A display without a refresh clock can still show pictures.
             wanted.show { feed.show($0) }
-        } else if let timed {
-            timed.showTimed { pacer.offer($0, stamp: $1) }
         } else {
-            wanted.show { pacer.offer($0) }
+            pacer.start(wanted)
         }
     }
 }

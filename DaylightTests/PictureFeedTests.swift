@@ -144,6 +144,22 @@ struct PictureFeedTests {
 
 /// Drive a display tick at a time, independently of the simulator's refresh rate.
 struct PicturePacerTests {
+    @Test func alreadyDecodedPicturePaintsAtAttachmentAndLaterPicturesWaitForRefresh() throws {
+        let pictures = StandInPictures()
+        let renderer = StandInRenderer()
+        let pacer = PicturePacer(feed: PictureFeed(renderer: renderer))
+        let first = try madeUpPicture(width: 64, height: 36)
+        let next = try madeUpPicture(width: 64, height: 36)
+        pictures.send(first)
+        pacer.start(pictures)
+        defer { pictures.show(nil) }
+        #expect(renderer.samples.first?.imageBuffer === first)
+        pictures.send(next)
+        #expect(renderer.samples.count == 1)
+        pacer.refresh()
+        #expect(renderer.samples.last?.imageBuffer === next)
+    }
+
     @Test func onlyTheNewestPictureGetsTheNextRefresh() throws {
         let renderer = StandInRenderer()
         let pacer = PicturePacer(feed: PictureFeed(renderer: renderer))

@@ -18,6 +18,17 @@ final class PicturePacer: Sendable {
         self.feed = feed
     }
 
+    /// Attachment can synchronously return an already decoded picture.
+    /// Paint it during the initial layout, then use the display clock.
+    func start(_ pictures: any DesktopPictures) {
+        if let timed = pictures as? any TimedDesktopPictures {
+            timed.showTimed { [self] in offer($0, stamp: $1) }
+        } else {
+            pictures.show { [self] in offer($0) }
+        }
+        refresh()
+    }
+
     func offer(_ pixels: CVPixelBuffer, stamp: PictureStamp? = nil) {
         state.withLockUnchecked { state in
             guard !state.stopped else { return }
