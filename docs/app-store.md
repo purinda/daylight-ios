@@ -116,7 +116,7 @@ Daylight is open source under the GPL-3.0 licence.
 | A Mac's sound | Verify stereo playback with a physical device and a Mac sending sound. The test host sends silence. |
 | 4K | A test on a real device. |
 | Clipboard and files | A test between a real device and a real Mac, in all four directions. |
-| Sunshine | A test with a real Sunshine computer. Until then, leave its section out, and hold the release, since the app itself offers it. |
+| Sunshine | The simulator passed the Linux host checks. Keep this section and the release on hold until the signed build passes on a physical device. |
 | The Mac app | A public version newer than 1.3.0. Version 1.3.0 can't serve this app, and isn't notarised, so macOS may warn people who open it. |
 | daylight-rd.app | That newer version being its download. The site itself is live. |
 | Open source | This app's source and the kit's being public under GPL-3.0 (design D7). |
@@ -322,8 +322,12 @@ policy page that is gone too. Submit a newer build.
   the libraries in the final build. Review the source and history of both
   the app and kit before making their release sources available under
   GPL-3.0 (design D7). Both repositories are still private.
-- Sunshine desktops have been tested only against stand-ins. Include 4K at
-  60 pictures a second in the physical device checks below.
+- The iPhone 18 Pro simulator paired with Sunshine on Linux, reconnected
+  after a server restart and decoded H.264 up to 4K. The host received
+  absolute and relative pointer movement and left Shift down and up.
+  The simulator decoded nonzero stereo samples from a test tone and
+  received no audio frames with host audio disabled. These short runs
+  do not verify sustained 4K at 60 fps or audible playback on hardware.
 - Build with `DAYLIGHT_ACCOUNT_ORIGIN=https://api.daylight-rd.app` and
   a new build number. Check the origin in the archived app before uploading.
   Keep automatic release off until the Mac download and support pages are
@@ -337,8 +341,8 @@ tokens, clipboard contents or personal files in the test report.
 
 - [ ] Open a Mac over Wi-Fi with Sound on and off. Check stereo playback,
   interruption by a call, headphone removal and reconnecting.
-- [ ] Pair with a Sunshine host on the LAN. Verify video, sound, pointer,
-  keyboard and reconnect after disconnect.
+- [ ] Pair with a Sunshine host on the LAN. Verify sustained 4K at 60 fps,
+  audible stereo playback, pointer, keyboard and reconnect after disconnect.
 - [ ] Pair locally, sign in on both devices and switch the phone to cellular.
   Open the Mac, send a file and copy text each way. Check recovery when the
   network drops and bitrate changes when bandwidth falls.

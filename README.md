@@ -32,9 +32,10 @@ headphones keeps the stream quiet until headphones reconnect or a new
 desktop opens. The desktop stays usable if sound cannot start.
 
 Computers running Sunshine open in the same desktop screen, with their
-sound but without Clipboard & Files. The simulator has found a real
-Sunshine host through Bonjour and by address. Desktop streaming from
-Sunshine still needs verification on a paired device.
+sound but without Clipboard & Files. The simulator has discovered a Linux
+Sunshine host through Bonjour and by address, paired, streamed video up
+to 4K, decoded stereo sound, sent pointer and keyboard input and reconnected.
+Sustained playback and controls still need testing on a physical device.
 
 Away from home, sign in on both ends after local pairing. Daylight uses the
 account directory and STUN to reach an online Mac over IPv4 UDP. Some
@@ -145,6 +146,16 @@ audio frames in memory, disconnects and reconnects with sound off through
 the app's connection service. It saves no pictures or sound. Use `720p`,
 `1080p`, `1440p` or `2160p`. This checks the negotiated size and continued
 delivery. Test sustained frame rate and audible playback on hardware.
+
+By default the test requires at least one second of decoded stereo audio,
+even when the desktop is silent. For a specific host setup, append one of
+these options to `stream` or `input` after the resolution.
+
+- `--expect-audio-signal` also requires nonzero samples. Play a test tone
+  on the host's captured output during the first stream.
+- `--host-audio-disabled` requires zero decoded audio frames. Use it only
+  when Sunshine has `stream_audio = disabled`. The client still requests
+  sound, so this checks the host's setting.
 
 For a separate input check, focus an input test window on an idle host.
 Run `./scripts/test-sunshine.sh input linux.local` and verify a move to

@@ -5,9 +5,17 @@ cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 usage() {
     echo "Usage: $0 bonjour|probe|pair|check HOST" >&2
-    echo "       $0 stream|input HOST [720p|1080p|1440p|2160p]" >&2
+    echo "       $0 stream|input HOST [720p|1080p|1440p|2160p] [--host-audio-disabled|--expect-audio-signal]" >&2
     exit 2
 }
+unset TEST_RUNNER_DAYLIGHT_SUNSHINE_AUDIO
+case "${!#}" in
+    --host-audio-disabled|--expect-audio-signal)
+        [[ "$1" == stream || "$1" == input ]] || usage
+        export TEST_RUNNER_DAYLIGHT_SUNSHINE_AUDIO="${!#}"
+        set -- "${@:1:$#-1}"
+        ;;
+esac
 [[ $# -ge 2 && $# -le 3 && "${2:-}" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || usage
 if [[ $# == 3 ]]; then
     [[ "$1" == stream || "$1" == input ]] || usage

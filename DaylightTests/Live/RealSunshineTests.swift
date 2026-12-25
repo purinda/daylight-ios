@@ -153,16 +153,30 @@ struct RealSunshineTests {
         defer { desktop.pictures.show(nil) }
         let audio = try #require(desktop.sound)
         audio.open()
-        var samples = 0
+        var stereoFrames = 0
+        var hasSignal = false
         let end = ContinuousClock.now + .seconds(4)
         while ContinuousClock.now < end && !ended.withLock({ $0 }) {
-            samples += audio.read(480).count
+            let audioBlock = audio.read(480)
+            stereoFrames += audioBlock.count
+            if !hasSignal {
+                hasSignal = audioBlock.samples.prefix(2 * audioBlock.count).contains { $0 != 0 }
+            }
             try await Task.sleep(for: .milliseconds(10))
         }
         let pictures = frames.withLock { $0 }
-        print("Sunshine \(resolution.rawValue) in 4 seconds, \(pictures) pictures and \(samples) stereo frames")
+        print("Sunshine \(resolution.rawValue) in 4 seconds, \(pictures) pictures and " +
+              "\(stereoFrames) stereo frames, signal \(hasSignal)")
         #expect(pictures >= 3)
-        #expect(samples >= 48_000)
+        // Still request sound from the client. A host configured with
+        // stream_audio=disabled should send no audio, even on request.
+        let expectation = Self.environment["DAYLIGHT_SUNSHINE_AUDIO"]
+        if expectation == "--host-audio-disabled" {
+            #expect(stereoFrames == 0)
+        } else {
+            #expect(stereoFrames >= 48_000)
+            if expectation == "--expect-audio-signal" { #expect(hasSignal) }
+        }
         #expect(!ended.withLock { $0 })
     }
 }
