@@ -45,6 +45,22 @@ struct RealSunshineTests {
         let entered = try await unpaired.find(at: host)
         try #require(entered.kind == .sunshine && !entered.isPaired && entered.id.hostID == info.id)
         if Self.environment["DAYLIGHT_SUNSHINE_PROBE"] == "probe" { return }
+        if Self.environment["DAYLIGHT_SUNSHINE_PROBE"] == "expire" {
+            // A new identity for this attempt only. Never print the PIN
+            // or replace the simulator's saved pairing.
+            let pin = try PairingPIN.random()
+            let start = ContinuousClock.now
+            do {
+                _ = try await client.pair(with: info.id, host: host, port: port, pin: pin.digits)
+                Issue.record("An unanswered request unexpectedly paired")
+            } catch {
+                #expect(error == .pinExpired)
+            }
+            #expect(start.duration(to: .now) >= GameStreamClient.pinTime)
+            let after = try await client.info(host: host, port: port)
+            #expect(after.id == info.id)
+            return
+        }
 
         let verified = try await verifyPairing(on: host, id: info.id, store: store)
         let pairings = DevicePairings(macs: StandInPairings([]), sunshine: store)

@@ -47,13 +47,17 @@ public struct GameStreamClient: Sendable {
     /// request.
     public func pair(with id: UUID, host: String, port: UInt16,
                      pin: String) async throws(GameStreamError) -> PairedComputer {
+        // The PIN is already on screen while we check the host and make
+        // credentials. Do not restart its clock when we send /pair.
+        let pinDeadline = ContinuousClock.now + pinTime
         let info = try await info(host: host, port: port)
         guard info.id == id else { throw .unreachable }
         guard !info.isDaylight else { throw .daylightMac }
         let credentials = try ClientCredentials.make()
         let handshake = try PairingHandshake(credentials: credentials, pin: pin, deviceName: deviceName,
                                              protocolVersion: info.protocolVersion)
-        let certificate = try await handshake.run(host: host, port: port, securePort: info.securePort, pinTime: pinTime)
+        let certificate = try await handshake.run(host: host, port: port, securePort: info.securePort,
+                                                  pinDeadline: pinDeadline)
         let computer = PairedComputer(id: id, name: info.name, host: host, port: port,
                                       certificate: certificate, credentials: credentials)
         // Its word that it's paired counts only over the pinned connection.

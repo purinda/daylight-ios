@@ -70,6 +70,28 @@ struct PairingTests {
         #expect(host.history.last == "/unpair")
     }
 
+    @Test func aCloseAtThePINDeadlineCountsAsExpiry() {
+        let deadline = ContinuousClock.now
+        #expect(GameStreamError.unreachable.waitingForPIN(until: deadline) == .pinExpired)
+        #expect(GameStreamError.cancelled.waitingForPIN(until: deadline) == .cancelled)
+        #expect(GameStreamError.localNetworkDenied.waitingForPIN(until: deadline) == .localNetworkDenied)
+        #expect(GameStreamError.wrongPIN.waitingForPIN(until: deadline) == .wrongPIN)
+    }
+
+    @Test func neverSendsAnAlreadyExpiredPIN() async throws {
+        let host = try StandInHost()
+        host.behave(.dropsPINRequest(lookupDelay: 0.1))
+        await #expect(throws: GameStreamError.pinExpired) { try await host.pair(pinTime: .milliseconds(50)) }
+        #expect(host.history == ["/serverinfo"])
+    }
+
+    @Test func aConnectionLostBeforeTheDeadlineIsNotAnExpiredPIN() async throws {
+        let host = try StandInHost()
+        host.behave(.dropsPINRequest(lookupDelay: 0))
+        await #expect(throws: GameStreamError.unreachable) { try await host.pair() }
+        #expect(host.history == ["/serverinfo", "/pair", "/unpair"])
+    }
+
     @Test func neverAsksAnotherComputer() async throws {
         let host = try StandInHost()
         await #expect(throws: GameStreamError.unreachable) { try await host.pair(id: UUID()) }

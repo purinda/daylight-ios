@@ -13,6 +13,8 @@ final class StandInHost: @unchecked Sendable {
         case wrongPIN
         /// Nobody has entered the PIN yet.
         case waitsForPIN
+        /// Sunshine may close the connection without returning a status.
+        case dropsPINRequest(lookupDelay: TimeInterval)
         /// It answers a request to pair with this status.
         case refusesPairing(Int)
         /// It can't prove that the certificate it sent is its own.
@@ -117,6 +119,7 @@ final class StandInHost: @unchecked Sendable {
         let fields: String
         switch (isSecure, path) {
         case (_, "/serverinfo"):
+            if case .dropsPINRequest(let delay) = behavior { Thread.sleep(forTimeInterval: delay) }
             let id = isSecure && behavior == .changesID ? UUID() : id
             let isDaylight = behavior == .daylight || (isSecure && behavior == .olderDaylight)
             fields = """
@@ -130,6 +133,7 @@ final class StandInHost: @unchecked Sendable {
                 """
         case (false, "/pair"):
             switch behavior {
+            case .dropsPINRequest: throw FixtureError.dropConnection
             case .waitsForPIN:
                 waiting.continuation.yield()
                 return nil

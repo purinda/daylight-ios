@@ -41,13 +41,13 @@ final class PairingHandshake {
         LiFreePairingContext(context)
     }
 
-    /// Pairs with the host at `host`, whose owner has `pinTime` to enter
+    /// Pairs with the host at `host`, whose owner has until `pinDeadline` to enter
     /// the PIN there. Returns the certificate the host proved is its own.
     ///
     /// Whenever it fails after the host heard of it, or is cancelled, it
     /// asks the host to forget the request.
     func run(host: String, port: UInt16, securePort: UInt16,
-             pinTime: Duration) async throws(GameStreamError) -> Data {
+             pinDeadline: ContinuousClock.Instant) async throws(GameStreamError) -> Data {
         let identity = try credentials.identity()
         var certificate: Data?
         var reply: Data?
@@ -85,6 +85,15 @@ final class PairingHandshake {
                 continue
             }
             let waitsForPIN = step.timeoutMs == 0
+            let timeout: Duration
+            if waitsForPIN {
+                timeout = ContinuousClock.now.duration(to: pinDeadline)
+                // This is the first request. If it never goes out, there
+                // is nothing to withdraw with /unpair.
+                guard timeout > .zero else { throw .pinExpired }
+            } else {
+                timeout = .milliseconds(Int(step.timeoutMs))
+            }
             do throws(GameStreamError) {
                 var request = HostRequest(host: host, port: port)
                 if step.useHttps {
@@ -98,12 +107,12 @@ final class PairingHandshake {
                 let answer = try await request.send(
                     path, query: query, post: step.postBody.map { Data(bytes: $0, count: step.postBodyLength) },
                     contentType: step.contentType.map { String(cString: $0) },
-                    timeout: waitsForPIN ? pinTime : .milliseconds(Int(step.timeoutMs))
+                    timeout: timeout
                 )
                 try Self.check(answer.body)
                 reply = answer.body
             } catch {
-                failure = waitsForPIN && error == .timedOut ? .pinExpired : error
+                failure = waitsForPIN ? error.waitingForPIN(until: pinDeadline) : error
             }
         }
     }
@@ -132,6 +141,18 @@ final class PairingHandshake {
         case LI_PS_CRYPTO_ERROR: .unverified
         case LI_PS_INVALID_RESP, LI_PS_MISSING_RESP: .invalidReply
         default: .declined
+        }
+    }
+}
+
+extension GameStreamError {
+    /// Sunshine can close an unanswered request without a reply before
+    /// the local timeout callback runs. An earlier drop is a network failure.
+    func waitingForPIN(until deadline: ContinuousClock.Instant) -> Self {
+        switch self {
+        case .timedOut: .pinExpired
+        case .unreachable where ContinuousClock.now >= deadline: .pinExpired
+        default: self
         }
     }
 }

@@ -141,6 +141,11 @@ The simulator saves this test pairing separately in its Keychain. Check
 uses the saved certificate and exercises discovery again. To revoke test
 access, remove just that device in Sunshine.
 
+To check expiry separately, run `./scripts/test-sunshine.sh expire linux.local`
+on an idle host and leave the request unanswered for five minutes.
+The test uses a fresh identity, checks the expiry error and verifies that
+the same host still answers. It keeps the saved test pairing intact.
+
 The stream test opens Desktop twice. It counts decoded video and stereo
 audio frames in memory, disconnects and reconnects with sound off through
 the app's connection service. It saves no pictures or sound. Use `720p`,

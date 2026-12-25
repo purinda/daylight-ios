@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 usage() {
-    echo "Usage: $0 bonjour|probe|pair|check HOST" >&2
+    echo "Usage: $0 bonjour|probe|pair|check|expire HOST" >&2
     echo "       $0 stream|input HOST [720p|1080p|1440p|2160p] [--host-audio-disabled|--expect-audio-signal]" >&2
     exit 2
 }
@@ -25,7 +25,7 @@ export TEST_RUNNER_DAYLIGHT_SUNSHINE_HOST="$2"
 unset TEST_RUNNER_DAYLIGHT_SUNSHINE_PROBE TEST_RUNNER_DAYLIGHT_SUNSHINE_PAIR_DIR
 unset TEST_RUNNER_DAYLIGHT_SUNSHINE_STREAM TEST_RUNNER_DAYLIGHT_SUNSHINE_INPUT
 case "$1" in
-    bonjour|probe) export TEST_RUNNER_DAYLIGHT_SUNSHINE_PROBE="$1" ;;
+    bonjour|probe|expire) export TEST_RUNNER_DAYLIGHT_SUNSHINE_PROBE="$1" ;;
     pair)
         # The PIN is for a person at this terminal, never an Xcode build setting.
         mkdir -p build
