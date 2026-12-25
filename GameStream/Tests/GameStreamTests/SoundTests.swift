@@ -100,6 +100,10 @@ struct SoundTests {
         let sound = try Self.sound()
         sound.end()
         #expect(!sound.start())
+        // The in-memory reader used by LAN tests cannot reopen it either.
+        sound.open()
+        Self.send(8, to: sound)
+        #expect(sound.read(480).count == 0)
         sound.stop()
         sound.end()
     }
