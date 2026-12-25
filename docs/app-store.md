@@ -319,15 +319,32 @@ policy page that is gone too. Submit a newer build.
   before answering for a replacement build. Check third-party notices,
   source distribution requirements and the policy's scope as well.
   Check the deployed service and its providers against the privacy disclosure.
-- From `8352e54` on, the app links moonlight-common-c. Its app store
-  exception needs this app's source, and the kit's, to be public under
-  GPL-3.0 (design D7), and the app to show third-party licences. Neither
-  is done, so don't release a build made from there until both are.
-- From `8352e54` on, the app also lists and pairs with computers running
-  Sunshine, and from `6ccaa84` on it opens their desktops. That has been
-  tested only against stand-ins. Before submitting, test pairing, picture,
-  sound, input and reconnecting with a real Sunshine computer, and 4K at 60
-  pictures a second on a real device.
-- Test the exact release build with its production account origin. Each
-  uploaded revision needs a new build number. Keep automatic release off
-  until the Mac download and support pages are available.
+- Settings → Licences lists third-party software. Check the notices against
+  the libraries in the final build. Review the source and history of both
+  the app and kit before making their release sources available under
+  GPL-3.0 (design D7). Both repositories are still private.
+- Sunshine desktops have been tested only against stand-ins. Include 4K at
+  60 pictures a second in the physical device checks below.
+- Build with `DAYLIGHT_ACCOUNT_ORIGIN=https://api.daylight-rd.app` and
+  a new build number. Check the origin in the archived app before uploading.
+  Keep automatic release off until the Mac download and support pages are
+  available.
+
+### Checks on the signed build
+
+Record the iOS and Mac builds, device models and networks for each run.
+Use a dedicated test account for deletion. Never include sign-in codes,
+tokens, clipboard contents or personal files in the test report.
+
+- [ ] Open a Mac over Wi-Fi with Sound on and off. Check stereo playback,
+  interruption by a call, headphone removal and reconnecting.
+- [ ] Pair with a Sunshine host on the LAN. Verify video, sound, pointer,
+  keyboard and reconnect after disconnect.
+- [ ] Pair locally, sign in on both devices and switch the phone to cellular.
+  Open the Mac, send a file and copy text each way. Check recovery when the
+  network drops and bitrate changes when bandwidth falls.
+- [ ] Sign out, sign in again and delete the test account. Check that every
+  device loses account access and local pairings still work.
+- [ ] Revoke access from Apple Account settings on a separate run. Verify
+  that the coordinator invalidates existing sessions. Exercise unavailable
+  token handling with the coordinator's test service.
