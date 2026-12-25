@@ -345,10 +345,21 @@ Choosing a paired Mac opens its settings, as in the Mac app:
 
 - Picture: Resolution is 720p HD, 1080p Full HD, 1440p QHD or 4K UHD
   (2160p), with 1080p Full HD by default. Bitrate is Automatic by
-  default, or Manual in whole Mbps from 5 to 150. Frame rate is fixed at
-  60 fps. A summary line shows the result, such as
-  "1920 × 1080 · 60 fps · Automatic". The settings are stored on this
-  device for each Mac.
+  default, or Manual in whole Mbps from 5 to 150. The device saves
+  resolution and bitrate for each Mac. Daylight chooses the frame rate
+  at each connection. The summary shows the target, for example
+  "1920 × 1080 · Up to 120 fps · Automatic" or
+  "1920 × 1080 · 60 fps · Automatic".
+  - A local Daylight connection can request up to 120 fps on a 120 Hz
+    display at 720p, 1080p or 1440p. Manual needs at least the Automatic
+    bitrate for that size (9, 20 or 36 Mbps respectively). The app never
+    increases a manual bitrate to reach a higher frame rate.
+  - Sunshine, internet connections, 4K, lower bitrate settings, Low Power
+    Mode and serious or critical thermal pressure keep the 60 fps target.
+  - The host display, available bandwidth and device refresh rate can
+    reduce the actual frame rate. Daylight shows the first decoded frame
+    immediately, then takes the newest available frame on each display
+    refresh. When several frames arrive together, it skips the older ones.
 - Forget Studio Mac… asks "Forget Studio Mac?", then removes its pairing
   and picture settings from this device. Paired Devices on the Mac stay
   unchanged. If the pairing can't be removed, both stay, and so does the
