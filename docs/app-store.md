@@ -113,10 +113,10 @@ Daylight is open source under the GPL-3.0 licence.
 | Internet connections | A test from a real device on another network, with Sign in with Apple and the deployed account service. |
 | Pinch to zoom | A released Mac app that says where its pointer is, and a test with a real Mac. Without that Mac app, a pinch in Trackpad mode does nothing. |
 | Mouse and trackpad on iPad | A test on a real iPad. |
-| A Mac's sound | The app playing it. Until then, leave "and hear" out of the heading, the sentence about sound, "sound" from the keywords, and "sound" from what travels straight between the devices. |
+| A Mac's sound | Verify stereo playback with a physical device and a Mac sending sound. The test host sends silence. |
 | 4K | A test on a real device. |
 | Clipboard and files | A test between a real device and a real Mac, in all four directions. |
-| Sunshine | A test with a real Sunshine computer. Until then, leave its section out, and hold the release, since the app itself offers it. |
+| Sunshine | The simulator passed the Linux host checks. Keep this section and the release on hold until the signed build passes on a physical device. |
 | The Mac app | A public version newer than 1.3.0. Version 1.3.0 can't serve this app, and isn't notarised, so macOS may warn people who open it. |
 | daylight-rd.app | That newer version being its download. The site itself is live. |
 | Open source | This app's source and the kit's being public under GPL-3.0 (design D7). |
@@ -302,10 +302,9 @@ policy page that is gone too. Submit a newer build.
 
 - The Mac host must support the local direct connection introduced after
   Mac version 1.3.0. Verify the publicly downloadable host before linking it.
-- The Daylight desktop path leaves sound on the Mac. Trackpad mode also
-  advertises pinch to zoom, which works only with a Mac that says where its
-  pointer is, and so not with Mac version 1.3.0 or a computer running
-  Sunshine. Reconcile these screens with the shipping features before review.
+- Pinch to zoom in Trackpad mode requires a Mac that reports its pointer
+  position. Verify this with the shipping host. Mac version 1.3.0 and
+  Sunshine do not provide the pointer position.
 - Verify Apple sign-in, sign-out, deletion, local network denial and recovery,
   pairing and streaming on physical devices. Check the toolbar with VoiceOver.
 - Recheck the screenshot sets against the final iPhone and iPad screens.
@@ -319,15 +318,36 @@ policy page that is gone too. Submit a newer build.
   before answering for a replacement build. Check third-party notices,
   source distribution requirements and the policy's scope as well.
   Check the deployed service and its providers against the privacy disclosure.
-- From `8352e54` on, the app links moonlight-common-c. Its app store
-  exception needs this app's source, and the kit's, to be public under
-  GPL-3.0 (design D7), and the app to show third-party licences. Neither
-  is done, so don't release a build made from there until both are.
-- From `8352e54` on, the app also lists and pairs with computers running
-  Sunshine, and from `6ccaa84` on it opens their desktops. That has been
-  tested only against stand-ins. Before submitting, test pairing, picture,
-  sound, input and reconnecting with a real Sunshine computer, and 4K at 60
-  pictures a second on a real device.
-- Test the exact release build with its production account origin. Each
-  uploaded revision needs a new build number. Keep automatic release off
-  until the Mac download and support pages are available.
+- Settings → Licences lists third-party software. Check the notices against
+  the libraries in the final build. Review the source and history of both
+  the app and kit before making their release sources available under
+  GPL-3.0 (design D7). Both repositories are still private.
+- The iPhone 18 Pro simulator paired with Sunshine on Linux, reconnected
+  after a server restart and decoded H.264 up to 4K. The host received
+  absolute and relative pointer movement and left Shift down and up.
+  The simulator decoded nonzero stereo samples from a test tone and
+  received no audio frames with host audio disabled. These short runs
+  do not verify sustained 4K at 60 fps or audible playback on hardware.
+- Build with `DAYLIGHT_ACCOUNT_ORIGIN=https://api.daylight-rd.app` and
+  a new build number. Check the origin in the archived app before uploading.
+  Keep automatic release off until the Mac download and support pages are
+  available.
+
+### Checks on the signed build
+
+Record the iOS and Mac builds, device models and networks for each run.
+Use a dedicated test account for deletion. Never include sign-in codes,
+tokens, clipboard contents or personal files in the test report.
+
+- [ ] Open a Mac over Wi-Fi with Sound on and off. Check stereo playback,
+  interruption by a call, headphone removal and reconnecting.
+- [ ] Pair with a Sunshine host on the LAN. Verify sustained 4K at 60 fps,
+  audible stereo playback, pointer, keyboard and reconnect after disconnect.
+- [ ] Pair locally, sign in on both devices and switch the phone to cellular.
+  Open the Mac, send a file and copy text each way. Check recovery when the
+  network drops and bitrate changes when bandwidth falls.
+- [ ] Sign out, sign in again and delete the test account. Check that every
+  device loses account access and local pairings still work.
+- [ ] Revoke access from Apple Account settings on a separate run. Verify
+  that the coordinator invalidates existing sessions. Exercise unavailable
+  token handling with the coordinator's test service.

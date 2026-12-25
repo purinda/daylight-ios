@@ -65,17 +65,21 @@ struct DirectDialer: DesktopDialing {
         do {
             let session = try await DirectSession.launch(request, over: link)
             let media = try await DesktopMedia.play(session, ended: ended)
-            return PlayingDesktop(session: session, pictures: PlayingPictures(media), receivedFolder: receivedFolder)
+            return PlayingDesktop(session: session, pictures: PlayingPictures(media),
+                                  sound: media.sound, receivedFolder: receivedFolder)
         } catch {
             throw .launch(error)
         }
     }
 }
 
+extension MacSound: SoundStream {}
+
 /// A desktop that DaylightMedia plays.
 private struct PlayingDesktop: OpenDesktop {
     let session: DirectSession
     let pictures: any DesktopPictures
+    let sound: (any SoundStream)?
     let receivedFolder: URL
 
     @MainActor

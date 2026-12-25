@@ -1,6 +1,29 @@
 import AVFAudio
 import os
 
+/// Sound that comes from a computer, and plays once it's told to.
+protocol SoundStream: AnyObject, Sendable {
+    /// Plays from now on, afresh if it already did. False if it can't.
+    func start() -> Bool
+    func stop()
+}
+
+/// Owns playback for the lifetime of an open desktop. Closing or dropping
+/// the session releases the output even if the screen still holds a picture.
+final class DesktopPlayback: Sendable {
+    private let stream: any SoundStream
+    private let sound: DesktopSound
+
+    init?(_ stream: (any SoundStream)?, on sound: DesktopSound) {
+        guard let stream else { return nil }
+        self.stream = stream
+        self.sound = sound
+        sound.play(stream)
+    }
+
+    deinit { sound.stop(stream) }
+}
+
 /// The part of the app's audio session that a desktop's sound needs.
 protocol SoundOutput: Sendable {
     /// Takes the output for playing, which pauses other apps' audio.
@@ -23,6 +46,7 @@ final class DesktopSound: @unchecked Sendable {
     private var observers: [any NSObjectProtocol] = []
     // These belong to `queue`.
     private var stream: (any SoundStream)?
+    private var ownsOutput = false
     private var isInterrupted = false
     private var isUnplugged = false
 
@@ -65,7 +89,7 @@ final class DesktopSound: @unchecked Sendable {
             guard self.stream === stream else { return }
             self.stream = nil
             stream.stop()
-            output.deactivate()
+            releaseOutput()
         }
     }
 
@@ -99,11 +123,22 @@ final class DesktopSound: @unchecked Sendable {
         guard let stream, !isInterrupted, !isUnplugged else { return }
         do {
             try output.activate()
-            if !stream.start() { Self.log.error("The desktop's sound can't play") }
+            ownsOutput = true
+            if stream.start() { return }
+            Self.log.error("The desktop's sound can't play")
         } catch {
             // The desktop goes on without it.
             Self.log.error("The audio session can't play: \(String(describing: error), privacy: .public)")
         }
+        // Keep the stream for a route change or media reset, but let other
+        // apps play while this desktop is silent.
+        releaseOutput()
+    }
+
+    private func releaseOutput() {
+        guard ownsOutput else { return }
+        ownsOutput = false
+        output.deactivate()
     }
 
     private static let log = Logger(subsystem: "org.nerdstorm.daylight.ios", category: "sound")

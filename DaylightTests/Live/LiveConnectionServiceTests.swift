@@ -24,11 +24,11 @@ struct LiveConnectionServiceTests {
         #expect(rig.dialer.calls.count == 1 && call.host == Rig.pairedStudio)
         // Not at its name, which anything on the network can answer to.
         #expect(call.address == IPv4Address("192.168.1.20"))
-        #expect(call.request == LaunchRequest(PictureSettings(), allowsHEVC: true))
+        #expect(call.request == LaunchRequest(PictureSettings(), allowsHEVC: true, playsSound: true))
     }
 
     @Test func asksForThePictureChosenForTheMac() async throws {
-        let rig = Rig(allowsHEVC: false)
+        let rig = Rig(allowsHEVC: false, playsSound: false)
         let picture = PictureSettings(resolution: .qhd, bitrate: .manual(mbps: 47))
         _ = try await rig.connect(picture: picture)
 
@@ -116,6 +116,8 @@ struct LiveConnectionServiceTests {
 
         // It's closed, and nothing says that a desktop ended.
         #expect(rig.dialer.desktops.map(\.stops) == [1] && rig.ends.count == 0)
+        await rig.sound.untilIdle()
+        #expect(rig.output.log.isEmpty)
         rig.dialer.end(.timedOut)
         await mainActorCatchesUp()
         #expect(rig.ends.count == 0)
@@ -197,6 +199,8 @@ struct LiveConnectionServiceTests {
 
         await #expect(throws: CancellationError.self) { try await connecting.value }
         #expect(rig.dialer.desktops.map(\.stops) == [1])
+        await rig.sound.untilIdle()
+        #expect(rig.output.log.isEmpty)
     }
 
     @Test func aFailureAfterThePersonCancelsSaysNothing() async throws {
@@ -210,6 +214,32 @@ struct LiveConnectionServiceTests {
         await #expect(throws: CancellationError.self) { try await connecting.value }
     }
 
+    // MARK: Sound
+
+    @Test(arguments: [(false, true), (true, false), (false, false)])
+    func leavesOtherAudioAloneWhenEitherSideDisablesSound(_ enabled: Bool, _ allowed: Bool) async throws {
+        let rig = Rig(playsSound: enabled)
+        rig.dialer.allowsSound = allowed
+        let session = try await rig.connect()
+        #expect(rig.dialer.calls.first?.request.audio == enabled)
+        session.disconnect()
+        await rig.sound.untilIdle()
+        #expect(rig.output.log.isEmpty)
+    }
+
+    @Test func keepsTheDesktopOpenWhenAudioIsUnavailable() async throws {
+        let rig = Rig()
+        rig.output.fails = true
+        let session = try await rig.connect()
+        let desktop = try #require(rig.dialer.desktops.first)
+        let stream = try #require(desktop.sound as? StandInSound)
+        await rig.sound.untilIdle()
+        #expect(stream.log.isEmpty)
+        session.send(.text("a"))
+        #expect(desktop.sent.count == 1 && desktop.stops == 0 && rig.ends.count == 0)
+        session.disconnect()
+    }
+
     // MARK: An open desktop
 
     @Test(arguments: [(EndReason.endedByHost, SessionEnd.endedByHost), (.revoked, .revoked),
@@ -220,6 +250,10 @@ struct LiveConnectionServiceTests {
         #expect(rig.ends.count == 0)
         rig.dialer.end(reason)
         #expect(try await rig.ends.next() == told)
+        await rig.sound.untilIdle()
+        #expect(rig.output.log == ["activate", "deactivate"])
+        let sound = try #require(rig.dialer.desktops.first?.sound as? StandInSound)
+        #expect(sound.log == ["start", "stop"])
 
         // Whatever comes after the first ending changes nothing, and
         // nothing more goes to the Mac.
@@ -238,6 +272,8 @@ struct LiveConnectionServiceTests {
             }
         }
         #expect(rig.dialer.desktops.map(\.stops) == [1])
+        await rig.sound.untilIdle()
+        #expect(rig.output.log == ["activate", "deactivate"])
         rig.dialer.end(.disconnected)
         await mainActorCatchesUp()
         #expect(rig.ends.count == 0)
@@ -246,7 +282,12 @@ struct LiveConnectionServiceTests {
     @Test func disconnectingEndsTheDesktopAndReportsNothing() async throws {
         let rig = Rig()
         let session = try await rig.connect()
+        let stream = try #require(rig.dialer.desktops.first?.sound as? StandInSound)
+        await rig.sound.untilIdle()
+        #expect(stream.log == ["start"])
         session.disconnect()
+        await rig.sound.untilIdle()
+        #expect(stream.log == ["start", "stop"] && rig.output.log == ["activate", "deactivate"])
         #expect(rig.dialer.desktops.map(\.stops) == [1])
 
         rig.dialer.end(.disconnected)

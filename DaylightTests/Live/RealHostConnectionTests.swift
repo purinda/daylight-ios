@@ -85,8 +85,10 @@ struct RealHostConnectionTests {
                 try await connector.connect(onLocalNetworkAt: address, port: wakePort)
             })
         }
+        let output = StandInOutput()
+        let sound = DesktopSound(output: output, center: NotificationCenter())
         let service = LiveConnectionService(store: StandInPairings([paired]), dialer: dialer, account: account,
-                                            allowsHEVC: HardwareDecoding.supports(.hevc))
+                                            sound: sound, playsSound: { true })
         let ends = Reports<SessionEnd>()
 
         // Returns once the first picture is decoded, so there is one to
@@ -94,6 +96,10 @@ struct RealHostConnectionTests {
         let connected = try await service.connect(route, picture: PictureSettings(resolution: .hd),
                                                   ended: ends.report)
         let session = try #require(connected as? LiveDesktopSession)
+        // The test Mac supplies silence. Check that audio was negotiated
+        // and the app took the output, without interrupting other apps.
+        await sound.untilIdle()
+        #expect(output.log == ["activate"])
         let media = try await value(of: "media.json", in: directory, as: Media.self) { $0.desktops == 1 }
         #expect(media.bitrateKbps > 0 && media.bitrateKbps <= 9_000)
         #expect(session.takesInput && session.pictureSize == CGSize(width: 1280, height: 720))
@@ -173,6 +179,8 @@ struct RealHostConnectionTests {
 
         // The Mac hears that the desktop ended, and lets go of what was held.
         session.disconnect()
+        await sound.untilIdle()
+        #expect(output.log == ["activate", "deactivate"])
         let after = try await lines(of: "input", in: directory) { $0.last == "release" }
         #expect(after.count == pointed.count + drags + 1)
         await mainActorCatchesUp()

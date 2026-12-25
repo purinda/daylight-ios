@@ -15,19 +15,25 @@ final class LiveConnectionService: ConnectionService {
     private let account: LiveAccountService?
     private let store: any PairedHostStore
     private let dialer: any DesktopDialing
+    private let sound: DesktopSound
+    private let playsSound: @MainActor () -> Bool
     private let allowsHEVC: Bool
     private let pause: @Sendable (Duration) async throws -> Void
 
     /// Connects to the Macs whose pairings `store` keeps, with `dialer`.
+    /// `playsSound` reads the current preference for each connection.
     /// `allowsHEVC` says whether a Mac may send HEVC, which is for a device
     /// that decodes it in hardware, as it says of itself unless a test says
     /// otherwise. Tests supply `pause`, the wait that the deadline is.
     init(store: any PairedHostStore, dialer: any DesktopDialing, account: LiveAccountService? = nil,
+         sound: DesktopSound, playsSound: @escaping @MainActor () -> Bool,
          allowsHEVC: Bool = HardwareDecoding.supports(.hevc),
          pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.store = store
         self.account = account
         self.dialer = dialer
+        self.sound = sound
+        self.playsSound = playsSound
         self.allowsHEVC = allowsHEVC
         self.pause = pause
     }
@@ -35,7 +41,9 @@ final class LiveConnectionService: ConnectionService {
     func connect(_ route: ConnectionRoute, picture: PictureSettings,
                  ended: @escaping @MainActor (SessionEnd) -> Void) async throws -> any DesktopSession {
         let (host, endpoint) = try place(of: route)
-        guard let request = LaunchRequest(picture, allowsHEVC: allowsHEVC) else { throw ConnectionFailure.unsupported }
+        guard let request = LaunchRequest(picture, allowsHEVC: allowsHEVC, playsSound: playsSound()) else {
+            throw ConnectionFailure.unsupported
+        }
         let endings = Endings()
         let deadline = Deadline()
         let dialing = Task { [dialer] () async -> Result<any OpenDesktop, DialFailure> in
@@ -67,7 +75,7 @@ final class LiveConnectionService: ConnectionService {
                 desktop.stop()
                 throw error
             }
-            let session = LiveDesktopSession(desktop, ended: ended)
+            let session = LiveDesktopSession(desktop, sound: sound, ended: ended)
             endings.session = session
             return session
         case .failure(let failure):
@@ -152,14 +160,16 @@ final class LiveDesktopSession: DesktopSession {
     private var ended: (@MainActor (SessionEnd) -> Void)?
     private var sharing: (any SharingChannel)?
     private var pointer: PointerMessages
+    private var playback: DesktopPlayback?
 
     /// The session of `desktop`, which has shown its first picture.
-    init(_ desktop: any OpenDesktop, ended: @escaping @MainActor (SessionEnd) -> Void) {
+    init(_ desktop: any OpenDesktop, sound: DesktopSound, ended: @escaping @MainActor (SessionEnd) -> Void) {
         self.desktop = desktop
         self.ended = ended
         pictureSize = desktop.pictureSize
         pictures = desktop.pictures
         takesInput = desktop.takesInput
+        playback = DesktopPlayback(desktop.sound, on: sound)
         pointer = PointerMessages(width: Int(desktop.pictureSize.width), height: Int(desktop.pictureSize.height))
     }
 
@@ -208,6 +218,7 @@ final class LiveDesktopSession: DesktopSession {
     }
 
     private func close() {
+        playback = nil
         desktop = nil
         ended = nil
         sharing?.stop()

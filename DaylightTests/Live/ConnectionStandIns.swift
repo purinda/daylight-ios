@@ -79,6 +79,7 @@ final class StandInDesktop: OpenDesktop {
 
     let pictureSize: CGSize
     let takesInput: Bool
+    let sound: (any SoundStream)?
     @MainActor private(set) var sharing: StandInChannel?
     @MainActor func openSharing(_ update: @escaping @MainActor @Sendable (SharingUpdate) -> Void) -> any SharingChannel {
         let channel = StandInChannel(update: update)
@@ -91,7 +92,8 @@ final class StandInDesktop: OpenDesktop {
     var pictures: any DesktopPictures { shown }
     private let state = OSAllocatedUnfairLock(initialState: State())
 
-    init(pictureSize: CGSize, takesInput: Bool) {
+    init(pictureSize: CGSize, takesInput: Bool, sound: (any SoundStream)? = nil) {
+        self.sound = sound
         self.pictureSize = pictureSize
         self.takesInput = takesInput
     }
@@ -133,6 +135,7 @@ final class StandInDialer: DesktopDialing {
     var answer = Answer.open
     /// Whether the Mac takes this device's pointer and keys.
     var takesInput = true
+    var allowsSound = true
     /// Whether an attempt waits until `letGo()`, or until it's given up.
     var holds = false
     /// Whether an attempt that was given up answers all the same, as one
@@ -174,7 +177,8 @@ final class StandInDialer: DesktopDialing {
         }
         // The Mac sends the size it was asked for.
         let desktop = StandInDesktop(pictureSize: CGSize(width: request.width, height: request.height),
-                                     takesInput: takesInput)
+                                     takesInput: takesInput,
+                                     sound: request.audio && allowsSound ? StandInSound() : nil)
         desktops.append(desktop)
         return desktop
     }
@@ -284,11 +288,16 @@ struct ConnectionRig {
     /// Why each desktop ended, as the service reported it.
     let ends = Reports<SessionEnd>()
     let kept = KeptSessions()
+    let output = StandInOutput()
+    let sound: DesktopSound
     let service: LiveConnectionService
 
-    init(pairings: [PairedHost] = [pairedStudio], account: LiveAccountService? = nil, allowsHEVC: Bool = true) {
+    init(pairings: [PairedHost] = [pairedStudio], account: LiveAccountService? = nil,
+         allowsHEVC: Bool = true, playsSound: Bool = true) {
+        sound = DesktopSound(output: output, center: NotificationCenter())
         self.pairings = StandInPairings(pairings)
-        service = LiveConnectionService(store: self.pairings, dialer: dialer, account: account, allowsHEVC: allowsHEVC,
+        service = LiveConnectionService(store: self.pairings, dialer: dialer, account: account,
+                                        sound: sound, playsSound: { playsSound }, allowsHEVC: allowsHEVC,
                                         pause: { [deadline] in try await deadline.pause($0) })
     }
 

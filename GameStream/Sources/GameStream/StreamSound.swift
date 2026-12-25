@@ -82,11 +82,17 @@ public final class StreamSound: @unchecked Sendable {
         decoder = nil
     }
 
-    // Tests read it themselves, since there may be nothing to play on.
-    func open() { GSSoundSetOpen(sound, true) }
+    // Tests can read the ring instead of starting an audio unit. A real
+    // host can end the session and reset the reader during either call.
+    func open() {
+        lock.withLock {
+            if !isEnded { GSSoundSetOpen(sound, true) }
+        }
+    }
+
     func read(_ frames: Int) -> (count: Int, samples: [Int16]) {
         var samples = [Int16](repeating: 1, count: frames * 2)
-        let count = GSSoundRead(sound, &samples, UInt32(frames))
+        let count = lock.withLock { GSSoundRead(sound, &samples, UInt32(frames)) }
         return (Int(count), samples)
     }
 }

@@ -21,7 +21,7 @@ final class SunshineConnectionService: ConnectionService {
 
     /// `playsSound` says whether a desktop opened now has sound. Tests
     /// supply `pause`, the wait that the deadline is, and `time`.
-    init(store: SunshineStore, desktops: any SunshineDesktopOpening, sound: DesktopSound = DesktopSound(),
+    init(store: SunshineStore, desktops: any SunshineDesktopOpening, sound: DesktopSound,
          playsSound: @escaping @MainActor () -> Bool, allowsHEVC: Bool = HardwareDecoding.supports(.hevc),
          time: any BackgroundTime = SystemBackgroundTime(), center: NotificationCenter = .default,
          pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
@@ -131,25 +131,20 @@ final class SunshineDesktopSession: DesktopSession {
     /// Nil once the desktop has ended.
     private var desktop: (any OpenSunshineDesktop)?
     private var ended: (@MainActor (SessionEnd) -> Void)?
-    private let sound: DesktopSound
+    private var playback: DesktopPlayback?
     private var input: SunshineInput
 
     init(_ desktop: any OpenSunshineDesktop, sound: DesktopSound, ended: @escaping @MainActor (SessionEnd) -> Void) {
         self.desktop = desktop
-        self.sound = sound
         self.ended = ended
         pictureSize = desktop.pictureSize
         pictures = desktop.pictures
         input = SunshineInput(width: Int(desktop.pictureSize.width), height: Int(desktop.pictureSize.height))
-        if let stream = desktop.sound { sound.play(stream) }
+        playback = DesktopPlayback(desktop.sound, on: sound)
     }
 
     /// A desktop nobody holds any more is ended, as if disconnected.
-    deinit {
-        guard let desktop else { return }
-        if let stream = desktop.sound { sound.stop(stream) }
-        desktop.stop()
-    }
+    deinit { desktop?.stop() }
 
     /// The desktop ended other than by `disconnect()`.
     func hostEnded(_ end: DesktopEnd) {
@@ -182,7 +177,7 @@ final class SunshineDesktopSession: DesktopSession {
         guard let desktop else { return }
         self.desktop = nil
         ended = nil
-        if let stream = desktop.sound { sound.stop(stream) }
+        playback = nil
         desktop.stop()
     }
 }

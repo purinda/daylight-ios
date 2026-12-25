@@ -23,7 +23,10 @@ struct InternetDesktopTests {
         let session = try await rig.connect(route)
         let call = try #require(rig.dialer.calls.first)
         #expect(call.host == paired && call.address == nil)
+        #expect(call.request.audio)
         session.disconnect()
+        await rig.sound.untilIdle()
+        #expect(rig.output.log == ["activate", "deactivate"])
 
         await service.signOut()
         await #expect(throws: ConnectionFailure.noPath) { _ = try await rig.connect(route) }

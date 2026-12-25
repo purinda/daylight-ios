@@ -12,13 +12,6 @@ protocol OpenSunshineDesktop: AnyObject, Sendable {
     func stop()
 }
 
-/// Sound that comes from a computer, and plays once it's told to.
-protocol SoundStream: AnyObject, Sendable {
-    /// Plays from now on, afresh if it already did. False if it can't.
-    func start() -> Bool
-    func stop()
-}
-
 /// Opens those desktops, as GameStream does over the network. Tests use a
 /// stand-in.
 protocol SunshineDesktopOpening: Sendable {

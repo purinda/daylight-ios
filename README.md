@@ -25,9 +25,17 @@ Mac's pointer, which needs a Mac that says where its pointer is. For any
 other computer, a pinch does nothing in that mode. On iPad a mouse or
 trackpad joined to the device drives the Mac directly.
 
+Sound in Settings applies when opening a desktop. A Mac streams stereo
+audio over the same direct connection when allowed by its owner. Audio
+starts after the first picture. A call pauses playback, and unplugging
+headphones keeps the stream quiet until headphones reconnect or a new
+desktop opens. The desktop stays usable if sound cannot start.
+
 Computers running Sunshine open in the same desktop screen, with their
-sound but without Clipboard & Files. That client has been tested only
-against stand-ins, not yet with a real Sunshine computer.
+sound but without Clipboard & Files. The simulator has discovered a Linux
+Sunshine host through Bonjour and by address, paired, streamed video up
+to 4K, decoded stereo sound, sent pointer and keyboard input and reconnected.
+Sustained playback and controls still need testing on a physical device.
 
 Away from home, sign in on both ends after local pairing. Daylight uses the
 account directory and STUN to reach an online Mac over IPv4 UDP. Some
@@ -40,7 +48,7 @@ the system paste button to send text to the Mac. Choose Send a File to
 upload. Incoming files appear in Files under Daylight → Received only
 after verification. A failed sharing stream leaves the desktop connected.
 
-Outstanding work includes sound and real-world mobile network checks. The
+Physical devices still need sound and mobile network checks. The
 iPad mouse and trackpad support has been tested only in the simulator.
 Pinch to zoom in Trackpad mode has been tested there with the Mac app's own
 host code and a made-up desktop, but not with a real Mac. No released Mac
@@ -100,9 +108,10 @@ The app looks for real Macs on this network, and keeps its pairings in the
 Keychain. A debug build launched with `-scenario` and a name from
 `Daylight/Fakes/Scenario.swift`, such as `-scenario away`, opens in one of
 the canvas's states on sample Macs instead, and `-scenario demo` runs the
-whole app on them. Scenarios, tests and previews never use the network or
-the app's pairings. To render every scenario's screens to PNG files, in
-light and dark and at a large text size, for comparing with the canvas:
+whole app on them. Scenarios and previews use sample data. The opt-in
+host tests below make network connections with their own pairings.
+To render every scenario's screens to PNG files, in light and dark and
+at a large text size, for comparing with the canvas:
 
 ```
 TEST_RUNNER_DAYLIGHT_RENDER_DIR=/path/to/folder xcodebuild test \
@@ -110,6 +119,53 @@ TEST_RUNNER_DAYLIGHT_RENDER_DIR=/path/to/folder xcodebuild test \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO \
   -only-testing:DaylightTests/ScreenRenders
 ```
+
+### Test against Sunshine
+
+Use a Sunshine host you control with the default ports and a Desktop
+entry. Run these commands on a private terminal. Replace `linux.local`
+with its Bonjour name or LAN IPv4 address.
+
+```sh
+./scripts/test-sunshine.sh bonjour linux.local
+./scripts/test-sunshine.sh probe linux.local
+./scripts/test-sunshine.sh pair linux.local
+./scripts/test-sunshine.sh check linux.local
+./scripts/test-sunshine.sh stream linux.local 1080p
+```
+
+Bonjour checks the automatic list with no saved addresses. Probe checks
+the address entered manually. Both match the server ID. Pair prints a
+one-time PIN if needed. Enter it in Sunshine for **Daylight iOS Test**.
+The simulator saves this test pairing separately in its Keychain. Check
+uses the saved certificate and exercises discovery again. To revoke test
+access, remove just that device in Sunshine.
+
+To check expiry separately, run `./scripts/test-sunshine.sh expire linux.local`
+on an idle host and leave the request unanswered for five minutes.
+The test uses a fresh identity, checks the expiry error and verifies that
+the same host still answers. It keeps the saved test pairing intact.
+
+The stream test opens Desktop twice. It counts decoded video and stereo
+audio frames in memory, disconnects and reconnects with sound off through
+the app's connection service. It saves no pictures or sound. Use `720p`,
+`1080p`, `1440p` or `2160p`. This checks the negotiated size and continued
+delivery. Test sustained frame rate and audible playback on hardware.
+
+By default the test requires at least one second of decoded stereo audio,
+even when the desktop is silent. For a specific host setup, append one of
+these options to `stream` or `input` after the resolution.
+
+- `--expect-audio-signal` also requires nonzero samples. Play a test tone
+  on the host's captured output during the first stream.
+- `--host-audio-disabled` requires zero decoded audio frames. Use it only
+  when Sunshine has `stream_audio = disabled`. The client still requests
+  sound, so this checks the host's setting.
+
+For a separate input check, focus an input test window on an idle host.
+Run `./scripts/test-sunshine.sh input linux.local` and verify a move to
+the centre, a small relative move, then left Shift down and up. This
+mode sends no text or clicks. Only the host can confirm receipt.
 
 ### Test against the Mac host
 
@@ -126,8 +182,10 @@ test Keychain item. It never injects input into the real desktop.
 ./scripts/test-host.sh internet
 ```
 
-Both modes pair by PIN, open a desktop, draw its video, send input, exchange
-Unicode text and files in both directions, verify the bytes, and disconnect.
+Both modes pair by PIN, open a desktop, draw its video, negotiate audio,
+send input, exchange Unicode text and files in both directions, verify the
+bytes, and disconnect. The Mac fixture sends silence. The test checks
+audio session activation and release. Check audible playback separately.
 Internet mode also runs account sign-in against a test server, a signed
 invitation and answer, loopback STUN, and two simulated routers that
 translate ports and require outbound traffic before a packet can enter.

@@ -10,8 +10,9 @@ same one, and opens its desktop: picture, stereo sound, pointer, keys and
 text. One desktop is open at a time, since the library keeps its state in
 globals. `DesktopStreams` starts each only once the one before has ended.
 
-It has been tested against stand-ins on this machine, not yet with a real
-Sunshine computer.
+The [LAN tests](../README.md#test-against-sunshine) have verified discovery,
+pairing, video, stereo audio, input and reconnects from the simulator to
+Sunshine on Linux. The package tests use stand-ins.
 
 Each pairing has a key and certificate of its own, and pins the computer's
 certificate. This device shows its certificate only to a computer that has
