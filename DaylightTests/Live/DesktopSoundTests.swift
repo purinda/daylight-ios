@@ -80,11 +80,30 @@ struct DesktopSoundTests {
         #expect(output.log.last == "deactivate" && next.log == ["start", "stop"])
     }
 
+    @Test func givesTheOutputBackImmediatelyWhenPlaybackCannotStart() async {
+        let sound = DesktopSound(output: output, center: center)
+        let failing = UnplayableStream()
+        sound.play(failing)
+        await sound.untilIdle()
+        #expect(output.log == ["activate", "deactivate"])
+        sound.stop(failing)
+        await sound.untilIdle()
+        #expect(output.log == ["activate", "deactivate"])
+    }
+
     @Test func playsNothingWithoutTheOutput() async {
         output.fails = true
         let sound = DesktopSound(output: output, center: center)
         sound.play(stream)
         await sound.untilIdle()
         #expect(stream.log.isEmpty)
+        sound.stop(stream)
+        await sound.untilIdle()
+        #expect(output.log.isEmpty)
     }
+}
+
+private final class UnplayableStream: SoundStream {
+    func start() -> Bool { false }
+    func stop() {}
 }

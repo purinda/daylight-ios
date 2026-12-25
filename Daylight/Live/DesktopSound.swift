@@ -46,6 +46,7 @@ final class DesktopSound: @unchecked Sendable {
     private var observers: [any NSObjectProtocol] = []
     // These belong to `queue`.
     private var stream: (any SoundStream)?
+    private var ownsOutput = false
     private var isInterrupted = false
     private var isUnplugged = false
 
@@ -88,7 +89,7 @@ final class DesktopSound: @unchecked Sendable {
             guard self.stream === stream else { return }
             self.stream = nil
             stream.stop()
-            output.deactivate()
+            releaseOutput()
         }
     }
 
@@ -122,11 +123,22 @@ final class DesktopSound: @unchecked Sendable {
         guard let stream, !isInterrupted, !isUnplugged else { return }
         do {
             try output.activate()
-            if !stream.start() { Self.log.error("The desktop's sound can't play") }
+            ownsOutput = true
+            if stream.start() { return }
+            Self.log.error("The desktop's sound can't play")
         } catch {
             // The desktop goes on without it.
             Self.log.error("The audio session can't play: \(String(describing: error), privacy: .public)")
         }
+        // Keep the stream for a route change or media reset, but let other
+        // apps play while this desktop is silent.
+        releaseOutput()
+    }
+
+    private func releaseOutput() {
+        guard ownsOutput else { return }
+        ownsOutput = false
+        output.deactivate()
     }
 
     private static let log = Logger(subsystem: "org.nerdstorm.daylight.ios", category: "sound")
