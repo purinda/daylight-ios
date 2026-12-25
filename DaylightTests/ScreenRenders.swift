@@ -51,6 +51,22 @@ struct ScreenRenders {
         }
     }
 
+    /// Let the same settings page show its ProMotion state on simulators
+    /// whose display link only supports 60 Hz.
+    @Test(arguments: renderedScenarios.filter { $0 == .macDetail || $0 == .macDetailManual }, Variant.allCases)
+    func renderHighRefreshSettings(_ scenario: Scenario, _ variant: Variant) async throws {
+        let folder = try #require(renderFolder)
+        let (model, ready) = scenario.prepare()
+        await ready.value
+        let display = PictureDisplay(maximumFramesPerSecond: 120, lowPower: false, thermalState: .nominal)
+        let root = RootView(model: model, navigation: scenario.makeNavigation())
+            .environment(\.pictureDisplay, display)
+        let shown = try await show(root, variant)
+        defer { shown.close() }
+        let name = "\(scenario.rawValue)-120-\(variant.rawValue)"
+        try shown.picture().write(to: folder.appending(path: "\(name).png"))
+    }
+
     /// What shows in place of Macs while Daylight can't start, with the
     /// alerts of Start Again.
     enum StartScreen: String, CaseIterable, Sendable {

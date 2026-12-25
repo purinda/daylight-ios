@@ -27,6 +27,20 @@ struct LiveConnectionServiceTests {
         #expect(call.request == LaunchRequest(PictureSettings(), allowsHEVC: true, playsSound: true))
     }
 
+    @Test func highRefreshChangesOnlyTheLocalRequestRate() async throws {
+        let rig = Rig(display: PictureDisplay(maximumFramesPerSecond: 120, lowPower: false, thermalState: .nominal))
+        _ = try await rig.connect()
+        let request = try #require(rig.dialer.calls.first?.request)
+        #expect(request.frameRate == 120)
+        #expect(request.startBitrate == 20_000 && request.maximumBitrate == 20_000)
+        #expect(request.allowsHEVC && request.audio && request.sharing == .all)
+
+        _ = try await rig.connect(picture: PictureSettings(bitrate: .manual(mbps: 5)))
+        let limited = try #require(rig.dialer.calls.last?.request)
+        #expect(limited.frameRate == 60)
+        #expect(limited.maximumBitrate == 5_000)
+    }
+
     @Test func asksForThePictureChosenForTheMac() async throws {
         let rig = Rig(allowsHEVC: false, playsSound: false)
         let picture = PictureSettings(resolution: .qhd, bitrate: .manual(mbps: 47))

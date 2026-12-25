@@ -18,6 +18,7 @@ final class LiveConnectionService: ConnectionService {
     private let sound: DesktopSound
     private let playsSound: @MainActor () -> Bool
     private let allowsHEVC: Bool
+    private let display: @MainActor () -> PictureDisplay
     private let pause: @Sendable (Duration) async throws -> Void
 
     /// Connects to the Macs whose pairings `store` keeps, with `dialer`.
@@ -28,6 +29,7 @@ final class LiveConnectionService: ConnectionService {
     init(store: any PairedHostStore, dialer: any DesktopDialing, account: LiveAccountService? = nil,
          sound: DesktopSound, playsSound: @escaping @MainActor () -> Bool,
          allowsHEVC: Bool = HardwareDecoding.supports(.hevc),
+         display: @escaping @MainActor () -> PictureDisplay = { .current },
          pause: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.store = store
         self.account = account
@@ -35,13 +37,15 @@ final class LiveConnectionService: ConnectionService {
         self.sound = sound
         self.playsSound = playsSound
         self.allowsHEVC = allowsHEVC
+        self.display = display
         self.pause = pause
     }
 
     func connect(_ route: ConnectionRoute, picture: PictureSettings,
                  ended: @escaping @MainActor (SessionEnd) -> Void) async throws -> any DesktopSession {
         let (host, endpoint) = try place(of: route)
-        guard let request = LaunchRequest(picture, allowsHEVC: allowsHEVC, playsSound: playsSound()) else {
+        guard let request = LaunchRequest(picture, allowsHEVC: allowsHEVC, playsSound: playsSound(),
+                                          display: display(), local: !endpoint.isRemote) else {
             throw ConnectionFailure.unsupported
         }
         let endings = Endings()

@@ -3,7 +3,7 @@ import Foundation
 /// The picture a paired Mac sends this device, chosen in the Mac's
 /// settings and stored on this device for each Mac (section 4.7).
 struct PictureSettings: Codable, Hashable, Sendable {
-    /// The frame rate, fixed on iPhone and iPad.
+    /// The standard rate for Sunshine and ordinary direct sessions.
     static let frameRate = 60
 
     var resolution: Resolution = .fullHD
@@ -11,9 +11,19 @@ struct PictureSettings: Codable, Hashable, Sendable {
 
     /// The result in one line: "1920 × 1080 · 60 fps · Automatic", or
     /// "· 20 Mbps" when manual.
-    var summary: String {
+    var summary: String { summary(frameRate: Self.frameRate) }
+
+    func summary(frameRate: Int) -> String {
         // Plain digits: a pixel count never takes a thousands separator.
         let size = "\(resolution.width) × \(resolution.height)"
+        if frameRate > Self.frameRate {
+            switch bitrate {
+            case .automatic:
+                return String(localized: "\(size) · Up to \(frameRate) fps · Automatic")
+            case .manual(let mbps):
+                return String(localized: "\(size) · Up to \(frameRate) fps · \(mbps) Mbps")
+            }
+        }
         switch bitrate {
         case .automatic:
             return String(localized: "\(size) · \(Self.frameRate) fps · Automatic")

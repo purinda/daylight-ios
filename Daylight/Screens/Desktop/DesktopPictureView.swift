@@ -102,11 +102,15 @@ private extension PicturePacer {
     @MainActor
     func clock(in scene: UIWindowScene, frameRate: Int) -> CADisplayLink? {
         let link: CADisplayLink?
+        #if compiler(>=6.4)
         if #available(iOS 27.0, *) {
             link = scene.displayLink(target: self, selector: #selector(tick(_:)))
         } else {
             link = scene.screen.displayLink(withTarget: self, selector: #selector(tick(_:)))
         }
+        #else
+        link = scene.screen.displayLink(withTarget: self, selector: #selector(tick(_:)))
+        #endif
         let rate = Float(min(scene.screen.maximumFramesPerSecond, frameRate))
         guard let link, rate > 0 else { return nil }
         link.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, rate), maximum: rate, preferred: rate)

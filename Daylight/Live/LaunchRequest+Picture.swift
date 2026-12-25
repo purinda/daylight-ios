@@ -17,16 +17,20 @@ extension PictureSettings {
         case .manual(let mbps):
             return mbps * 1000
         case .automatic:
-            let fullHD = Resolution.fullHD.width * Resolution.fullHD.height
-            let megabits = (resolution.width * resolution.height * Self.automaticAtFullHD + fullHD / 2) / fullHD
-            return megabits * 1000
+            return automaticKilobits
         }
+    }
+
+    var automaticKilobits: Int {
+        let fullHD = Resolution.fullHD.width * Resolution.fullHD.height
+        let megabits = (resolution.width * resolution.height * Self.automaticAtFullHD + fullHD / 2) / fullHD
+        return megabits * 1000
     }
 }
 
 extension LaunchRequest {
-    /// The desktop that `picture` asks a Mac for: its size at 60 pictures a
-    /// second, starting at the bitrate it may go up to, as the Mac client
+    /// The desktop that `picture` asks a Mac for, at the rate the display
+    /// supports, starting at the bitrate it may go up to, as the Mac client
     /// asks. HEVC is allowed only if `allowsHEVC`, which is for a device
     /// that decodes it in hardware.
     ///
@@ -34,10 +38,12 @@ extension LaunchRequest {
     /// it and which clipboard and file directions to allow for this device.
     ///
     /// Nil if the bitrate isn't one the Mac takes.
-    init?(_ picture: PictureSettings, allowsHEVC: Bool, playsSound: Bool) {
+    init?(_ picture: PictureSettings, allowsHEVC: Bool, playsSound: Bool,
+          display: PictureDisplay = .standard, local: Bool = true) {
         guard picture.bitrate.isValid else { return nil }
         self.init(width: picture.resolution.width, height: picture.resolution.height,
-                  frameRate: PictureSettings.frameRate, allowsHEVC: allowsHEVC, audio: playsSound,
+                  frameRate: display.frameRate(for: picture, kind: .mac, local: local),
+                  allowsHEVC: allowsHEVC, audio: playsSound,
                   startBitrate: picture.kilobits, maximumBitrate: picture.kilobits, sharing: .all)
     }
 }

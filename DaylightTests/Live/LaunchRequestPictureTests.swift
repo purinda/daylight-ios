@@ -38,6 +38,14 @@ struct LaunchRequestPictureTests {
         #expect(request.audio == playsSound && request.sharing == .all)
     }
 
+    @Test func aRemoteMacStaysAt60OnAHighRefreshDisplay() throws {
+        let display = PictureDisplay(maximumFramesPerSecond: 120, lowPower: false, thermalState: .nominal)
+        let request = try #require(LaunchRequest(PictureSettings(), allowsHEVC: true, playsSound: true,
+                                                display: display, local: false))
+        #expect(request.frameRate == 60)
+        #expect(request.maximumBitrate == 20_000)
+    }
+
     @Test func automaticStaysWithinWhatManualAllows() {
         for resolution in Resolution.allCases {
             let megabits = PictureSettings(resolution: resolution).kilobits / 1000

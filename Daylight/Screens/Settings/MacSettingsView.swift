@@ -1,5 +1,10 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Previews and screen renders can supply a display the simulator lacks.
+    @Entry var pictureDisplay: PictureDisplay?
+}
+
 /// A paired Mac's settings (MacDetail): its picture, kept on this device
 /// for the Mac, and Forget. Changes apply as they are made.
 struct MacSettingsView: View {
@@ -12,6 +17,7 @@ struct MacSettingsView: View {
     @State private var draft: BitrateDraft
     @FocusState private var typingMbps: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.pictureDisplay) private var pictureDisplay
     @ScaledMetric(relativeTo: .body) private var artSize: CGFloat = 56
     @ScaledMetric(relativeTo: .footnote) private var pickerWidth: CGFloat = 190
     @ScaledMetric(relativeTo: .body) private var fieldWidth: CGFloat = 64
@@ -28,6 +34,10 @@ struct MacSettingsView: View {
     private var mac: MacSummary? { model.pairedMac(id) ?? lastSeen }
     private var settings: PictureSettings { model.pictureSettings(for: id) }
     private var isManual: Bool { settings.bitrate != .automatic }
+    private var frameRate: Int {
+        guard let mac else { return PictureSettings.frameRate }
+        return (pictureDisplay ?? .current).frameRate(for: settings, kind: mac.kind, local: mac.hostName != nil)
+    }
 
     var body: some View {
         ScrollView {
@@ -117,7 +127,7 @@ struct MacSettingsView: View {
             } else if draft.bitrate == nil {
                 Footnote(Text("Enter whole Mbps from 5 to 150.").foregroundStyle(Color(.warning)), top: 7)
             }
-            Footnote(Text(settings.summary).monospacedDigit(), top: 7)
+            Footnote(Text(settings.summary(frameRate: frameRate)).monospacedDigit(), top: 7)
         }
     }
 

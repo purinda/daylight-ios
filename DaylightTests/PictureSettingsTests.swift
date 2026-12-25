@@ -79,3 +79,47 @@ struct PictureSettingsTests {
         #expect(try JSONDecoder().decode(PictureSettings.self, from: data) == settings)
     }
 }
+
+struct PictureDisplayTests {
+    let fast = PictureDisplay(maximumFramesPerSecond: 120, lowPower: false, thermalState: .nominal)
+
+    @Test(arguments: [Resolution.hd, .fullHD, .qhd])
+    func aLocalMacCanUseHighRefreshWithEnoughBandwidth(_ resolution: Resolution) {
+        let picture = PictureSettings(resolution: resolution)
+        let normal = picture.automaticKilobits / 1000
+        let manual = PictureSettings(resolution: resolution, bitrate: .manual(mbps: normal))
+        let reduced = PictureSettings(resolution: resolution, bitrate: .manual(mbps: normal - 1))
+        #expect(fast.frameRate(for: picture, kind: .mac, local: true) == 120)
+        #expect(fast.frameRate(for: manual, kind: .mac, local: true) == 120)
+        #expect(fast.frameRate(for: reduced, kind: .mac, local: true) == 60)
+    }
+
+    @Test func regularScreensAndResourceLimitsKeepTheStandardRate() {
+        for display in [
+            PictureDisplay.standard,
+            PictureDisplay(maximumFramesPerSecond: 0, lowPower: false, thermalState: .nominal),
+            PictureDisplay(maximumFramesPerSecond: 120, lowPower: true, thermalState: .nominal),
+            PictureDisplay(maximumFramesPerSecond: 120, lowPower: false, thermalState: .serious),
+            PictureDisplay(maximumFramesPerSecond: 120, lowPower: false, thermalState: .critical)
+        ] {
+            #expect(display.frameRate(for: PictureSettings(), kind: .mac, local: true) == 60)
+        }
+    }
+
+    @Test func noHighRefreshForSunshineInternet4KOrLowBitrate() {
+        let picture = PictureSettings()
+        #expect(fast.frameRate(for: picture, kind: .sunshine, local: true) == 60)
+        #expect(fast.frameRate(for: picture, kind: .mac, local: false) == 60)
+        #expect(fast.frameRate(for: PictureSettings(resolution: .uhd), kind: .mac, local: true) == 60)
+        let limited = PictureSettings(bitrate: .manual(mbps: 5))
+        #expect(fast.frameRate(for: limited, kind: .mac, local: true) == 60)
+    }
+
+    @Test func theSummaryShowsAnUpperLimitOnlyOnEligibleDesktops() {
+        let automatic = PictureSettings()
+        let manual = PictureSettings(bitrate: .manual(mbps: 20))
+        #expect(automatic.summary(frameRate: 120) == "1920 × 1080 · Up to 120 fps · Automatic")
+        #expect(manual.summary(frameRate: 120) == "1920 × 1080 · Up to 120 fps · 20 Mbps")
+        #expect(automatic.summary(frameRate: 60) == "1920 × 1080 · 60 fps · Automatic")
+    }
+}

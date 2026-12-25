@@ -293,12 +293,12 @@ struct ConnectionRig {
     let service: LiveConnectionService
 
     init(pairings: [PairedHost] = [pairedStudio], account: LiveAccountService? = nil,
-         allowsHEVC: Bool = true, playsSound: Bool = true) {
+         allowsHEVC: Bool = true, playsSound: Bool = true, display: PictureDisplay = .standard) {
         sound = DesktopSound(output: output, center: NotificationCenter())
         self.pairings = StandInPairings(pairings)
         service = LiveConnectionService(store: self.pairings, dialer: dialer, account: account,
                                         sound: sound, playsSound: { playsSound }, allowsHEVC: allowsHEVC,
-                                        pause: { [deadline] in try await deadline.pause($0) })
+                                        display: { display }, pause: { [deadline] in try await deadline.pause($0) })
     }
 
     /// Connects to Studio Mac on this network, or by another route.
