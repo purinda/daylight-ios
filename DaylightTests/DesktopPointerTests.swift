@@ -24,15 +24,37 @@ struct DesktopPointerTests {
 
     // MARK: Trackpad mode
 
+    @Test func crossingTheTapRadiusSendsOnlyTheExcessImmediately() {
+        var pointer = Self.pointer(.trackpad)
+        _ = pointer.touchBegan(1, at: point(100, 100), time: 0)
+        expect(pointer.touchMoved(1, to: point(109, 100), time: 0.1), sends: [])
+        expect(pointer.touchMoved(1, to: point(119, 100), time: 0.2),
+               sends: [Self.middle, .move(right: 9, down: 0)])
+        expect(pointer.touchMoved(1, to: point(120, 100), time: 0.3), sends: [.move(right: 1, down: 0)])
+        expect(pointer.touchEnded(1, time: 0.4), sends: [])
+    }
+
+    @Test func theTapRadiusAppliesOnceInTheDirectionOfTravel() {
+        var pointer = Self.pointer(.trackpad)
+        _ = pointer.touchBegan(1, at: point(100, 100), time: 0)
+        expect(pointer.touchMoved(1, to: point(94, 108), time: 0.1), sends: [])
+        expect(pointer.touchEnded(1, time: 0.2), sends: [Self.middle] + Self.click)
+
+        _ = pointer.touchBegan(2, at: point(100, 100), time: 1)
+        expect(pointer.touchMoved(2, to: point(88, 116), time: 1.2), sends: [.move(right: -6, down: 8)])
+        // Reversing direction within a stroke doesn't bring the tap guard back.
+        expect(pointer.touchMoved(2, to: point(100, 100), time: 1.4), sends: [.move(right: 12, down: -16)])
+        expect(pointer.touchEnded(2, time: 1.5), sends: [])
+    }
+
     @Test func aFingerMovesThePointerByAsMuchAsItMoves() {
         var pointer = Self.pointer(.trackpad)
         expect(pointer.touchBegan(1, at: point(700, 50), time: 0), sends: [])
         // Nothing until it has moved for certain.
         expect(pointer.touchMoved(1, to: point(706, 50), time: 0.1), sends: [])
-        expect(pointer.touchMoved(1, to: point(711, 50), time: 0.2), sends: [])
-        // Then as far as the finger goes from there, wherever the finger
-        // is. The middle comes first: the Mac counts from there.
-        expect(pointer.touchMoved(1, to: point(731, 50), time: 0.7), sends: [Self.middle, .move(right: 20, down: 0)])
+        // The middle comes first, then the part beyond the tap radius.
+        expect(pointer.touchMoved(1, to: point(711, 50), time: 0.2), sends: [Self.middle, .move(right: 1, down: 0)])
+        expect(pointer.touchMoved(1, to: point(731, 50), time: 0.7), sends: [.move(right: 20, down: 0)])
         expect(pointer.touchMoved(1, to: point(731, 10), time: 1.2), sends: [.move(right: 0, down: -40)])
         // A finger that is told of again where it is sends nothing.
         expect(pointer.touchMoved(1, to: point(731, 10), time: 1.25), sends: [])
@@ -42,7 +64,7 @@ struct DesktopPointerTests {
 
         // The next stroke goes on from wherever the Mac's pointer is.
         _ = pointer.touchBegan(2, at: point(100, 300), time: 5)
-        _ = pointer.touchMoved(2, to: point(100, 320), time: 5.5)
+        expect(pointer.touchMoved(2, to: point(100, 320), time: 5.5), sends: [.move(right: 0, down: 10)])
         expect(pointer.touchMoved(2, to: point(60, 325), time: 6), sends: [.move(right: -40, down: 5)])
         expect(pointer.touchEnded(2, time: 6.1), sends: [])
     }
@@ -58,9 +80,11 @@ struct DesktopPointerTests {
 
         var pointer = Self.pointer(.trackpad)
         _ = pointer.touchBegan(1, at: point(100, 200), time: 0)
-        _ = pointer.touchMoved(1, to: point(120, 200), time: 0.01)
+        // The first 10 points are for taps. All 20 count towards speed.
+        expect(pointer.touchMoved(1, to: point(120, 200), time: 0.01),
+               sends: [Self.middle, .move(right: 30, down: 0)])
         // 30 points in a fiftieth of a second is 1500 a second.
-        expect(pointer.touchMoved(1, to: point(150, 200), time: 0.03), sends: [Self.middle, .move(right: 90, down: 0)])
+        expect(pointer.touchMoved(1, to: point(150, 200), time: 0.03), sends: [.move(right: 90, down: 0)])
         // Two touches told of at the same moment move it as a slow one.
         expect(pointer.touchMoved(1, to: point(158, 204), time: 0.03), sends: [.move(right: 8, down: 4)])
     }
@@ -71,8 +95,8 @@ struct DesktopPointerTests {
         var pointer = DesktopPointer(mode: .trackpad, viewport: DesktopViewport(picture: Self.picture, in: Self.space),
                                      limits: DesktopPointer.Limits(travel: 2.5))
         _ = pointer.touchBegan(1, at: point(100, 200), time: 0)
-        _ = pointer.touchMoved(1, to: point(120, 200), time: 1)
-        expect(pointer.touchMoved(1, to: point(140, 190), time: 2), sends: [Self.middle, .move(right: 50, down: -25)])
+        expect(pointer.touchMoved(1, to: point(120, 200), time: 1), sends: [Self.middle, .move(right: 25, down: 0)])
+        expect(pointer.touchMoved(1, to: point(140, 190), time: 2), sends: [.move(right: 50, down: -25)])
         // And a quick stroke across an iPhone crosses a desktop 1920
         // points wide as it comes.
         var usual = Self.pointer(.trackpad)
@@ -94,8 +118,8 @@ struct DesktopPointerTests {
     @Test func aSwipePastTheEdgeAndThenATapStillClicks() {
         var pointer = Self.pointer(.trackpad)
         _ = pointer.touchBegan(1, at: point(100, 100), time: 0)
-        _ = pointer.touchMoved(1, to: point(120, 100), time: 1)
-        expect(pointer.touchMoved(1, to: point(5120, 100), time: 61), sends: [Self.middle, .move(right: 5000, down: 0)])
+        expect(pointer.touchMoved(1, to: point(120, 100), time: 1), sends: [Self.middle, .move(right: 10, down: 0)])
+        expect(pointer.touchMoved(1, to: point(5120, 100), time: 61), sends: [.move(right: 5000, down: 0)])
         expect(pointer.touchMoved(1, to: point(9120, 4100), time: 201), sends: [.move(right: 4000, down: 4000)])
         expect(pointer.touchEnded(1, time: 202), sends: [])
 
@@ -304,8 +328,8 @@ struct DesktopPointerTests {
         // Changing mode moves nothing by itself.
         expect(pointer.switchMode(to: .trackpad), sends: [])
         _ = pointer.touchBegan(4, at: point(100, 100), time: 3)
-        _ = pointer.touchMoved(4, to: point(120, 100), time: 4)
-        expect(pointer.touchMoved(4, to: point(150, 100), time: 5), sends: [Self.middle, .move(right: 30, down: 0)])
+        expect(pointer.touchMoved(4, to: point(120, 100), time: 4), sends: [Self.middle, .move(right: 10, down: 0)])
+        expect(pointer.touchMoved(4, to: point(150, 100), time: 5), sends: [.move(right: 30, down: 0)])
         #expect(pointer.placement == .trackpad)
     }
 

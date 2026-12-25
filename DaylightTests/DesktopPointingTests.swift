@@ -86,7 +86,7 @@ struct DesktopPointingTests {
         pointing.touchesMoved([3: point(300, 150), 4: point(300, 230)], time: 9.2)
         pointing.touchesEnded([3, 4], time: 9.3)
         #expect(sent.inputs == [Self.middle] + Self.click
-            + [.move(right: 30, down: 10), .scroll(right: 0, down: 30)])
+            + [.move(right: 10, down: 0), .move(right: 30, down: 10), .scroll(right: 0, down: 30)])
     }
 
     @Test func aTapInTouchModeClicksWhereItLands() {

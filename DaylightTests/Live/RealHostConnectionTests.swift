@@ -215,7 +215,7 @@ struct RealHostConnectionTests {
         // first touch puts it, 500 points to the right.
         pointing.touchesBegan([(3, CGPoint(x: 100, y: 100))], time: 1)
         pointing.touchesMoved([3: CGPoint(x: 111, y: 100)], time: 1.5)
-        pointing.touchesMoved([3: CGPoint(x: 611, y: 100)], time: 11.5)
+        pointing.touchesMoved([3: CGPoint(x: 610, y: 100)], time: 11.5)
         pointing.touchesEnded([3], time: 12)
         try await until { Self.isNear(pointing.reported, x: 1140, y: 360) }
         guard case .shown(let end)? = pointing.reported else { throw NeverHappened() }
@@ -225,11 +225,13 @@ struct RealHostConnectionTests {
         #expect(abs(try #require(followed.point(of: end)).x - (session.pictureSize.width - 64)) < 0.001)
         #expect(pointing.magnification == followed.magnification)
 
-        let input = try await lines(of: "input", in: directory) { $0.count >= written + 2 }
-        #expect(Array(input.dropFirst(written)) == ["3 0 0 0 640 360 1279 719", "4 0 0 0 500 0 0 0"])
+        let input = try await lines(of: "input", in: directory) { $0.count >= written + 3 }
+        #expect(Array(input.dropFirst(written)) == [
+            "3 0 0 0 640 360 1279 719", "4 0 0 0 1 0 0 0", "4 0 0 0 499 0 0 0"
+        ])
         pointing.close()
         #expect(pointing.reported == nil)
-        return 2
+        return 3
     }
 
     /// Whether the pointer is within a pixel of `x` and `y` in the picture,

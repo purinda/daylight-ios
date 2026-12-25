@@ -184,7 +184,8 @@ struct DesktopPointer: Sendable {
         switch gesture {
         case .resting(var touch, let followsTap):
             guard let point = points[touch.id] else { break }
-            guard Self.distance(point, touch.start) > limits.slop else {
+            let distance = Self.distance(point, touch.start)
+            guard distance > limits.slop else {
                 touch.last = point
                 touch.lastTime = time
                 gesture = .resting(touch, followsTap: followsTap)
@@ -195,8 +196,15 @@ struct DesktopPointer: Sendable {
                 gesture = .spent
                 break
             }
-            if followsTap, held == nil { sent += press(.primary, at: point) ?? [] }
-            // The pointer goes on from here, not from where the finger came down.
+            if followsTap {
+                if held == nil { sent += press(.primary, at: point) ?? [] }
+            } else {
+                // Start at the edge of the tap radius. Waiting for the next
+                // sample would discard however far this one went past it.
+                let edge = CGPoint(x: touch.start.x + (point.x - touch.start.x) / distance * limits.slop,
+                                   y: touch.start.y + (point.y - touch.start.y) / distance * limits.slop)
+                sent += move(from: touch, to: point, time: time, relativeTo: edge)
+            }
             touch.last = point
             touch.lastTime = time
             gesture = .moving(touch)
@@ -414,13 +422,16 @@ struct DesktopPointer: Sendable {
     // MARK: What the gestures do
 
     /// One finger moved while it moves the pointer.
-    private mutating func move(from touch: Touch, to point: CGPoint, time: TimeInterval) -> [PointerInput] {
+    private mutating func move(from touch: Touch, to point: CGPoint, time: TimeInterval,
+                               relativeTo origin: CGPoint? = nil) -> [PointerInput] {
         switch mode {
         case .trackpad:
-            let delta = CGVector(dx: point.x - touch.last.x, dy: point.y - touch.last.y)
+            // Use the actual samples for acceleration even on the first move.
             let elapsed = time - touch.lastTime
-            let speed = elapsed > 0 ? Double(hypot(delta.dx, delta.dy)) / elapsed : 0
+            let speed = elapsed > 0 ? Double(Self.distance(point, touch.last)) / elapsed : 0
             let scale = limits.travel * Self.gain(atSpeed: speed)
+            let origin = origin ?? touch.last
+            let delta = CGVector(dx: point.x - origin.x, dy: point.y - origin.y)
             guard delta.dx != 0 || delta.dy != 0 else { return [] }
             return start() + [.move(right: delta.dx * scale, down: delta.dy * scale)]
         case .touch:
