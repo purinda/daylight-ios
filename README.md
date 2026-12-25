@@ -62,10 +62,19 @@ an alert.
 
 - [docs/design.md](docs/design.md): decisions, assumptions, journeys,
   architecture, changes needed elsewhere, risks and milestones.
-- Screens and clickable prototype (private to Purinda until shared):
-  https://claude.ai/artifact/WA5Gm4P4ztwvLMxs8rWMee
-- The protocol and media code lives in the sibling repository
-  `daylight-kit`, referenced as a local package until both are on GitHub.
+
+## Source for iOS 1.0 (3)
+
+Daylight is available under the [GNU General Public License, version 3](LICENSE),
+with the App Store Distribution Exception. Third-party components retain
+[their own licences](Daylight/Resources/Licences).
+
+Build 3 uses the app code at `173594a` and
+[DaylightKit at `e92ac67`](https://github.com/purinda/daylight-kit/tree/e92ac67854424c3b820fa2065352c446439b09c4).
+Keep the `daylight-ios` and `daylight-kit` directories beside each other.
+[GameStream/prepare-core.sh](GameStream/prepare-core.sh) pins the sources
+and checksums of the native dependencies for Sunshine. The release uses
+`DAYLIGHT_ACCOUNT_ORIGIN=https://api.daylight-rd.app`.
 
 ## Building
 
