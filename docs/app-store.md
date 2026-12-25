@@ -20,6 +20,7 @@ Review the wording against the final feature set before submission.
 | Availability | 175 storefronts on release |
 | Privacy URL | [Daylight Privacy Policy](https://daylight-rd.app/privacy/) |
 | Support URL | [Daylight Support](https://daylight-rd.app/support/) |
+| Marketing URL | [Daylight](https://daylight-rd.app/) |
 | Keywords | remote,desktop,computer,screen,trackpad,keyboard,mouse,control,local,network |
 | Copyright | 2026 Nerdstorm Pty Ltd |
 
@@ -255,8 +256,8 @@ The version remains in **Prepare for Submission**. The draft status follows.
 
 - **App Information** needs the publisher's content rights declaration and
   age rating questionnaire.
-- **App Privacy** was saved with the older policy URL, which has to change
-  to the one above. An admin still needs to publish the disclosure. The draft lists User ID for App Functionality, linked to
+- **App Privacy** has the policy URL above. An admin still needs to publish
+  the disclosure. The draft lists User ID for App Functionality, linked to
   identity, with no tracking. Verify that against the deployed services.
 - **Pricing and Availability** has the US base price and automatic local
   equivalents saved. All 175 storefronts showed Available on App Release.
@@ -283,9 +284,9 @@ The [privacy policy](https://daylight-rd.app/privacy/) and the
 [support page](https://daylight-rd.app/support/) are maintained in the
 website's own repository, and only there. Settings links to both.
 
-Build 1 links to the older policy on nerdstorm.com.au, which is being
-removed, so submit a newer build. The store record was saved with the
-older addresses too. Change them there before submitting.
+The store record has these addresses since 25 December 2026. Builds 1 and 2
+use the first account server address, which is gone, and build 1 links to a
+policy page that is gone too. Submit a newer build.
 
 - Confirm that the support inbox is monitored. Link the tested Mac download
   from the support page. Test both pages without a login on iPhone and iPad.
