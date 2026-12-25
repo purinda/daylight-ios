@@ -1,6 +1,29 @@
 import AVFAudio
 import os
 
+/// Sound that comes from a computer, and plays once it's told to.
+protocol SoundStream: AnyObject, Sendable {
+    /// Plays from now on, afresh if it already did. False if it can't.
+    func start() -> Bool
+    func stop()
+}
+
+/// Owns playback for the lifetime of an open desktop. Closing or dropping
+/// the session releases the output even if the screen still holds a picture.
+final class DesktopPlayback: Sendable {
+    private let stream: any SoundStream
+    private let sound: DesktopSound
+
+    init?(_ stream: (any SoundStream)?, on sound: DesktopSound) {
+        guard let stream else { return nil }
+        self.stream = stream
+        self.sound = sound
+        sound.play(stream)
+    }
+
+    deinit { sound.stop(stream) }
+}
+
 /// The part of the app's audio session that a desktop's sound needs.
 protocol SoundOutput: Sendable {
     /// Takes the output for playing, which pauses other apps' audio.

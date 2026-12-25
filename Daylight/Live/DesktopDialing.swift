@@ -11,6 +11,8 @@ protocol OpenDesktop: Sendable {
     var pictureSize: CGSize { get }
     /// The pictures, as they are decoded.
     var pictures: any DesktopPictures { get }
+    /// Nil when Sound is off or the Mac has not granted audio.
+    var sound: (any SoundStream)? { get }
     /// Whether the Mac takes this device's pointer and keys.
     var takesInput: Bool { get }
 

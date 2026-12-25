@@ -153,14 +153,15 @@ extension AppModel {
                                 pairings: sunshine)
         let discovery = LiveDiscoveryService(checks: checks, store: store)
         let preferences = StoredPreferences(.standard)
+        let sound = DesktopSound()
         return AppModel(identity: macs.identity, store: store, discovery: discovery,
                         preferences: preferences,
                         networkPaths: SystemNetworkPaths(),
                         account: accountService(builtInto: Bundle.main.infoDictionary),
-                        dialer: DirectDialer(identity: macs.identity),
+                        dialer: DirectDialer(identity: macs.identity), sound: sound,
                         sunshine: SunshineConnectionService(
                             store: sunshine, desktops: SunshineDesktops(streams: DesktopStreams(client: gameStream)),
-                            playsSound: { preferences.playsSound }))
+                            sound: sound, playsSound: { preferences.playsSound }))
     }
 
     /// The app on the computers `discovery` finds and the pairings `store`
@@ -174,12 +175,13 @@ extension AppModel {
     convenience init(identity: DeviceIdentity, store: any PairingStore, discovery: LiveDiscoveryService,
                      preferences: any Preferences,
                      networkPaths: any NetworkPathMonitoring, account: any AccountService = noAccount(),
-                     dialer: any DesktopDialing, sunshine: any ConnectionService) {
+                     dialer: any DesktopDialing, sound: DesktopSound, sunshine: any ConnectionService) {
         self.init(device: .current, discovery: discovery,
                   pairing: LivePairingService(identity: identity, device: .current, store: store, discovery: discovery),
                   account: account,
                   connections: ComputerConnections(
-                      macs: LiveConnectionService(store: store, dialer: dialer, account: account as? LiveAccountService),
+                      macs: LiveConnectionService(store: store, dialer: dialer, account: account as? LiveAccountService,
+                                                  sound: sound, playsSound: { preferences.playsSound }),
                       sunshine: sunshine, store: store),
                   preferences: preferences, clipboard: SystemClipboard(), networkPaths: networkPaths)
     }

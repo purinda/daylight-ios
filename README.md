@@ -25,6 +25,12 @@ Mac's pointer, which needs a Mac that says where its pointer is. For any
 other computer, a pinch does nothing in that mode. On iPad a mouse or
 trackpad joined to the device drives the Mac directly.
 
+Sound in Settings applies when opening a desktop. A Mac streams stereo
+audio over the same direct connection when allowed by its owner. Audio
+starts after the first picture. A call pauses playback, and unplugging
+headphones keeps the stream quiet until headphones reconnect or a new
+desktop opens. The desktop stays usable if sound cannot start.
+
 Computers running Sunshine open in the same desktop screen, with their
 sound but without Clipboard & Files. That client has been tested only
 against stand-ins, not yet with a real Sunshine computer.
@@ -40,7 +46,7 @@ the system paste button to send text to the Mac. Choose Send a File to
 upload. Incoming files appear in Files under Daylight → Received only
 after verification. A failed sharing stream leaves the desktop connected.
 
-Outstanding work includes sound and real-world mobile network checks. The
+Physical devices still need sound and mobile network checks. The
 iPad mouse and trackpad support has been tested only in the simulator.
 Pinch to zoom in Trackpad mode has been tested there with the Mac app's own
 host code and a made-up desktop, but not with a real Mac. No released Mac
@@ -126,8 +132,10 @@ test Keychain item. It never injects input into the real desktop.
 ./scripts/test-host.sh internet
 ```
 
-Both modes pair by PIN, open a desktop, draw its video, send input, exchange
-Unicode text and files in both directions, verify the bytes, and disconnect.
+Both modes pair by PIN, open a desktop, draw its video, negotiate audio,
+send input, exchange Unicode text and files in both directions, verify the
+bytes, and disconnect. The Mac fixture sends silence. The test checks
+audio session activation and release. Check audible playback separately.
 Internet mode also runs account sign-in against a test server, a signed
 invitation and answer, loopback STUN, and two simulated routers that
 translate ports and require outbound traffic before a packet can enter.

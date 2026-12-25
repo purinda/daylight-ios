@@ -77,6 +77,7 @@ struct AppStartTests {
         #expect(device.dialer.calls.count == 1 && call.host.hostID == LiveDiscovery.studio.id)
         #expect(call.address == IPv4Address("192.168.1.20"))
         #expect(call.request.width == 2560 && call.request.height == 1440)
+        #expect(call.request.audio)
 
         // What the keyboard types goes to that desktop, and Disconnect ends
         // it.
@@ -84,6 +85,13 @@ struct AppStartTests {
         #expect(device.dialer.desktops.map(\.sent.count) == [1])
         device.model.disconnect()
         #expect(device.dialer.desktops.map(\.stops) == [1] && device.model.connection == .idle)
+
+        // Sound can change between connections without relaunching the app.
+        device.model.setPlaysSound(false)
+        device.model.connect(to: studio.id)
+        await device.model.connectTask?.value
+        #expect(device.dialer.calls.map { $0.request.audio } == [true, false])
+        device.model.disconnect()
     }
 
     /// What the Mac says when it declines is what the alert says. Nothing
@@ -425,6 +433,7 @@ private struct ThisDevice {
         discovery = LiveDiscoveryService(checks: checks, store: store, browser: browser,
                                          paths: StandInPaths())
         model = AppModel(identity: macs.identity, store: store, discovery: discovery, preferences: FakePreferences(),
-                         networkPaths: FakeNetworkPaths(), dialer: dialer, sunshine: sunshine)
+                         networkPaths: FakeNetworkPaths(), dialer: dialer,
+                         sound: DesktopSound(output: StandInOutput(), center: NotificationCenter()), sunshine: sunshine)
     }
 }

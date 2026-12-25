@@ -113,7 +113,7 @@ Daylight is open source under the GPL-3.0 licence.
 | Internet connections | A test from a real device on another network, with Sign in with Apple and the deployed account service. |
 | Pinch to zoom | A released Mac app that says where its pointer is, and a test with a real Mac. Without that Mac app, a pinch in Trackpad mode does nothing. |
 | Mouse and trackpad on iPad | A test on a real iPad. |
-| A Mac's sound | The app playing it. Until then, leave "and hear" out of the heading, the sentence about sound, "sound" from the keywords, and "sound" from what travels straight between the devices. |
+| A Mac's sound | Verify stereo playback with a physical device and a Mac sending sound. The test host sends silence. |
 | 4K | A test on a real device. |
 | Clipboard and files | A test between a real device and a real Mac, in all four directions. |
 | Sunshine | A test with a real Sunshine computer. Until then, leave its section out, and hold the release, since the app itself offers it. |
@@ -302,10 +302,9 @@ policy page that is gone too. Submit a newer build.
 
 - The Mac host must support the local direct connection introduced after
   Mac version 1.3.0. Verify the publicly downloadable host before linking it.
-- The Daylight desktop path leaves sound on the Mac. Trackpad mode also
-  advertises pinch to zoom, which works only with a Mac that says where its
-  pointer is, and so not with Mac version 1.3.0 or a computer running
-  Sunshine. Reconcile these screens with the shipping features before review.
+- Pinch to zoom in Trackpad mode requires a Mac that reports its pointer
+  position. Verify this with the shipping host. Mac version 1.3.0 and
+  Sunshine do not provide the pointer position.
 - Verify Apple sign-in, sign-out, deletion, local network denial and recovery,
   pairing and streaming on physical devices. Check the toolbar with VoiceOver.
 - Recheck the screenshot sets against the final iPhone and iPad screens.
