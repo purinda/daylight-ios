@@ -75,7 +75,7 @@ are wrong.
 | A5 | The device's pairing identity is an RSA-2048 key and self-signed certificate, made on the device and kept in its Keychain. It never leaves the device or syncs to iCloud. |
 | A6 | When signed in, the account session is a per-device bearer token in a non-synchronising Keychain item, as on the Mac. |
 | A7 | Only one desktop at a time. The session ends when the app moves to the background. Returning offers Reconnect. |
-| A8 | The Mac draws the pointer in the picture. The app does not draw its own pointer in the first release. |
+| A8 | On a Mac that supports separate cursor updates, the device draws the pointer above the picture. Older hosts, view-only sessions and Sunshine keep the pointer in the video. |
 | A9 | Stereo audio. Opus decoding uses the system's decoder unless testing shows it can't conceal lost packets well enough, in which case libopus (BSD licence) is bundled. |
 | A10 | Mac-to-iPhone clipboard text arrives automatically. iPhone-to-Mac text goes only when the user taps Paste to Mac, which uses the system paste button and so never triggers the paste permission prompt. |
 | A11 | Received files are saved to On My iPhone › Daylight › Received, visible in the Files app. Sending uses the system document picker. Files are limited to 8 GB, as on the Mac. |
@@ -184,6 +184,15 @@ else.
    it if it's already running. It never closes another application.
 
 ### 4.4 Desktop
+
+Daylight draws a local cursor only after the Mac confirms that it left the
+cursor out of the picture. The cursor follows the whole points sent to the
+Mac as soon as a finger moves past the 10-point tap guard. The Mac reports
+its current position, shape and the last input it processed. The device
+applies any later moves to that position, so a delayed report doesn't undo
+a newer movement. Both the cursor and the desktop use the same zoom and
+letterboxing. Standard pointer shapes are supported. A custom pointer may
+appear as an arrow.
 
 - Trackpad mode (default): one finger moves the pointer, tap clicks, a
   two-finger tap right-clicks, a two-finger drag scrolls, double-tap and

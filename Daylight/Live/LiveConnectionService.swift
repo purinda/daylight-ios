@@ -193,13 +193,18 @@ final class LiveDesktopSession: DesktopSession {
 
     func send(_ input: KeyboardInput) {
         guard let desktop, let messages = input.messages else { return }
-        desktop.send(messages)
+        if desktop.send(messages) {
+            (pictures as? any CursorPictures)?.cursor.accepted(messages.count)
+        }
     }
 
     func send(_ input: PointerInput) {
         guard let desktop else { return }
-        let messages = pointer.messages(for: input)
-        if !messages.isEmpty { desktop.send(messages) }
+        var motion: CursorMotion?
+        let messages = pointer.messages(for: input) { motion = $0 }
+        if !messages.isEmpty, desktop.send(messages) {
+            (pictures as? any CursorPictures)?.cursor.accepted(messages.count, motion: motion)
+        }
     }
 
     func startSharing(_ update: @escaping @MainActor (SharingUpdate) -> Void) {

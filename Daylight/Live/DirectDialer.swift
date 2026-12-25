@@ -64,8 +64,9 @@ struct DirectDialer: DesktopDialing {
         }
         do {
             let session = try await DirectSession.launch(request, over: link)
-            let media = try await DesktopMedia.play(session, ended: ended)
-            let pictures = PlayingPictures(media, frameRate: session.reply.frameRate)
+            let media = try await DesktopMedia.play(session, localCursor: session.reply.inputAllowed, ended: ended)
+            let pictures = PlayingPictures(media, frameRate: session.reply.frameRate,
+                                           size: CGSize(width: session.reply.width, height: session.reply.height))
             return PlayingDesktop(session: session, pictures: pictures,
                                   sound: media.sound, receivedFolder: receivedFolder)
         } catch {
@@ -109,11 +110,13 @@ private struct PlayingDesktop: OpenDesktop {
 
 /// The pictures of a desktop that DaylightMedia plays, as the app shows
 /// them.
-private final class PlayingPictures: TimedDesktopPictures {
+private final class PlayingPictures: TimedDesktopPictures, CursorPictures {
+    let cursor: LocalCursor
     private let media: DesktopMedia
     let frameRate: Int
 
-    init(_ media: DesktopMedia, frameRate: Int) {
+    init(_ media: DesktopMedia, frameRate: Int, size: CGSize) {
+        cursor = LocalCursor(picture: size)
         self.frameRate = frameRate
         self.media = media
     }
@@ -121,6 +124,10 @@ private final class PlayingPictures: TimedDesktopPictures {
     func showTimed(_ show: (@Sendable (CVPixelBuffer, PictureStamp) -> Void)?) {
         guard let show else { return media.show(nil) }
         media.show { show($0.pixels, PictureStamp(number: $0.number, ticks: $0.ticks)) }
+    }
+
+    func followCursor(_ take: (@Sendable (DesktopCursor) -> Void)?) {
+        media.followCursor(take)
     }
 
     func followPointer(_ take: (@Sendable (ReportedPointer) -> Void)?) {

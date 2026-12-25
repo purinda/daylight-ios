@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 
 /// What takes the touches on the desktop, and on iPad the mouse over it
-/// (section 4.4). It lies over the Mac's picture, in the same space, shows
-/// nothing itself and tells `pointing` of them all.
+/// (section 4.4). It lies over the Mac's picture, in the same space, and
+/// can show a cursor independently of video frames.
 struct DesktopTouchSurface: UIViewRepresentable {
     let pointing: DesktopPointing
     /// The size of the Mac's picture.
@@ -31,6 +31,7 @@ struct DesktopTouchSurface: UIViewRepresentable {
 
     static func dismantleUIView(_ view: TouchSurfaceView, coordinator: ()) {
         view.takenAway()
+        if view.pointing?.cursorView === view.cursorView { view.pointing?.cursorView = nil }
         view.pointing = nil
     }
 }
@@ -39,7 +40,10 @@ struct DesktopTouchSurface: UIViewRepresentable {
 /// over it, where they are in its own bounds, and of the size of those
 /// bounds.
 final class TouchSurfaceView: UIView {
-    var pointing: DesktopPointing?
+    let cursorView = DesktopCursorView()
+    var pointing: DesktopPointing? {
+        didSet { pointing?.cursorView = cursorView }
+    }
     /// The size of the Mac's picture.
     var picture = CGSize.zero
     var mode = PointerMode.trackpad
@@ -60,6 +64,8 @@ final class TouchSurfaceView: UIView {
         self.takesMouse = takesMouse
         super.init(frame: frame)
         backgroundColor = .clear
+        clipsToBounds = true
+        addSubview(cursorView)
         isMultipleTouchEnabled = true
         if takesMouse { takeMouse() }
     }

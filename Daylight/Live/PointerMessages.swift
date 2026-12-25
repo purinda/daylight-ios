@@ -24,20 +24,26 @@ struct PointerMessages {
     /// The messages that do `input` on the Mac, in order. None if there is
     /// nothing whole to send yet, or if the Mac has no way to take it: a
     /// number that isn't finite, or a place in a picture with no size.
-    mutating func messages(for input: PointerInput) -> [InputMessage] {
+    mutating func messages(for input: PointerInput, record: (CursorMotion) -> Void = { _ in }) -> [InputMessage] {
         switch input {
         case .move(let right, let down):
             guard right.isFinite, down.isFinite else { return [] }
             let dx = Self.whole(&self.right, adding: right)
             let dy = Self.whole(&self.down, adding: down)
-            return (try? [InputMessage.pointerMovement(dx: dx, dy: dy)]) ?? []
+            guard let message = try? InputMessage.pointerMovement(dx: dx, dy: dy) else { return [] }
+            record(.relative(dx, dy))
+            return [message]
         case .place(let x, let y):
             guard x.isFinite, y.isFinite else { return [] }
             // The last pixel on each side is where 1 is.
             let column = Int((min(max(x, 0), 1) * Double(width - 1)).rounded())
             let row = Int((min(max(y, 0), 1) * Double(height - 1)).rounded())
-            return (try? [InputMessage.pointerPosition(x: column, y: row, width: width, height: height)]) ?? []
+            guard let message = try? InputMessage.pointerPosition(x: column, y: row, width: width, height: height)
+            else { return [] }
+            record(.absolute(column, row))
+            return [message]
         case .button(let button, let pressed):
+            record(.button(button, pressed))
             return [.button(MouseButton(button), pressed: pressed)]
         // The Mac scrolls up or to the right for a positive amount, which
         // moves what is under the pointer down or to the left.

@@ -127,6 +127,14 @@ struct RealHostConnectionTests {
 
         // The Mac says where its pointer is as soon as it's asked. The
         // made-up desktop's is in the middle until something moves it.
+        let direct = try #require(session.pictures as? any CursorPictures)
+        let cursor = OSAllocatedUnfairLock<DesktopCursor?>(initialState: nil)
+        direct.followCursor { report in cursor.withLock { $0 = report } }
+        try await until { cursor.withLock { $0 != nil } }
+        let first = try #require(cursor.withLock { $0 })
+        #expect(first.visible && first.shape == .arrow)
+        #expect(first.displayWidth == 1280 && first.displayHeight == 720)
+        #expect(first.acknowledgedInputs == 0)
         let places = OSAllocatedUnfairLock(initialState: [ReportedPointer]())
         session.pictures?.followPointer { place in places.withLock { $0.append(place) } }
         try await until { !places.withLock(\.isEmpty) }
@@ -162,6 +170,9 @@ struct RealHostConnectionTests {
 
         // Its pointer went where it was sent, and it said so.
         try await until { Self.isNear(places.withLock(\.last), x: 645, y: 353) }
+        // Keys, pointer and scroll commands all share one ordered count.
+        try await until { cursor.withLock { $0?.acknowledgedInputs == UInt32(pointed.count) } }
+        direct.followCursor(nil)
         let drags = try await pinchAndDrag(session, isAt: CGPoint(x: 645, y: 353), in: directory,
                                            after: pointed.count)
         // Whoever asked first heard nothing more once another did.
@@ -194,11 +205,13 @@ struct RealHostConnectionTests {
                               after written: Int) async throws -> Int {
         // The picture fills its space, a point for each of its pixels.
         let pointing = DesktopPointing()
+        let glyph = DesktopCursorView()
+        pointing.cursorView = glyph
         pointing.send = { session.send($0) }
         pointing.show(picture: session.pictureSize, in: session.pictureSize, mode: .trackpad)
         // The Mac is asked again, and answers at once though nothing moved.
         pointing.follow(session.pictures)
-        try await until { pointing.reported != nil }
+        try await until { pointing.reported != nil && !glyph.isHidden }
         #expect(Self.isNear(pointing.reported, x: place.x, y: place.y), "\(String(describing: pointing.reported))")
 
         pointing.touchesBegan([(1, CGPoint(x: 200, y: 200)), (2, CGPoint(x: 300, y: 200))], time: 0)
@@ -224,12 +237,16 @@ struct RealHostConnectionTests {
         #expect(try #require(pinched.point(of: end)).x > session.pictureSize.width)
         #expect(abs(try #require(followed.point(of: end)).x - (session.pictureSize.width - 64)) < 0.001)
         #expect(pointing.magnification == followed.magnification)
+        let hotSpot = try #require(followed.point(of: end))
+        #expect(abs(glyph.frame.minX + glyph.hotSpot.x - hotSpot.x) < 0.01)
+        #expect(abs(glyph.frame.minY + glyph.hotSpot.y - hotSpot.y) < 0.01)
 
         let input = try await lines(of: "input", in: directory) { $0.count >= written + 3 }
         #expect(Array(input.dropFirst(written)) == [
             "3 0 0 0 640 360 1279 719", "4 0 0 0 1 0 0 0", "4 0 0 0 499 0 0 0"
         ])
         pointing.close()
+        #expect(glyph.isHidden)
         #expect(pointing.reported == nil)
         return 3
     }

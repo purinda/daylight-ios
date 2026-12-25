@@ -1,4 +1,5 @@
 import CoreGraphics
+import DaylightMedia
 import Foundation
 import Observation
 
@@ -22,6 +23,11 @@ final class DesktopPointing {
     @ObservationIgnored private(set) var pointer: DesktopPointer?
     /// The pictures of the desktop whose pointer is followed.
     @ObservationIgnored private var followed: (any DesktopPictures)?
+    @ObservationIgnored private var cursor: LocalCursor?
+    @ObservationIgnored weak var cursorView: DesktopCursorView? {
+        didSet { drawCursor() }
+    }
+
     /// Where the computer last said its pointer is. It may say so before
     /// the size of the desktop's space is known.
     @ObservationIgnored private(set) var reported: ReportedPointer?
@@ -44,16 +50,27 @@ final class DesktopPointing {
     func follow(_ pictures: (any DesktopPictures)?) {
         guard pictures !== followed else { return }
         followed?.followPointer(nil)
+        (followed as? any CursorPictures)?.followCursor(nil)
+        cursor = (pictures as? any CursorPictures)?.cursor
         followed = pictures
+        drawCursor()
         reported = nil
         guard let pictures else { return }
-        let newest = NewestPointer { [weak self, weak pictures] place in
+        let newest = NewestPointer<ReportedPointer> { [weak self, weak pictures] place in
             // One of a desktop that has closed may still come.
-            guard let self, let pictures, pictures === followed else { return }
+            guard let self, let pictures, pictures === followed, cursor?.place == nil else { return }
             reported = place
             act { $0.pointerReported(place); return [] }
         }
         pictures.followPointer { newest.came($0) }
+        if let direct = pictures as? any CursorPictures {
+            let latest = NewestPointer<DesktopCursor> { [weak self, weak pictures] report in
+                guard let self, let pictures, pictures === followed else { return }
+                cursor?.received(report)
+                updateCursor()
+            }
+            direct.followCursor { latest.came($0) }
+        }
     }
 
     /// The desktop shows a picture of `picture`'s size in a space of
@@ -174,12 +191,31 @@ final class DesktopPointing {
         let sent = change(&changed)
         pointer = changed
         sent.forEach(send)
+        updateCursor()
+    }
+
+    private func updateCursor() {
+        if let place = cursor?.place, place != reported {
+            reported = place
+            pointer?.pointerReported(place)
+        }
         settle()
+    }
+
+    private func drawCursor() {
+        guard let viewport = pointer?.viewport, let shape = cursor?.shape,
+              case .shown(let place) = cursor?.place, let point = viewport.point(of: place),
+              viewport.shows(at: point) else {
+            cursorView?.isHidden = true
+            return
+        }
+        cursorView?.show(shape, at: point)
     }
 
     /// Shows where the picture now is and which pointer is to be seen, and
     /// waits until the pointer next has to be told the time.
     private func settle() {
+        drawCursor()
         let magnification = pointer?.viewport.magnification ?? .none
         if magnification != self.magnification { self.magnification = magnification }
         let arrowHidesIn = pointer?.arrowHidesIn
