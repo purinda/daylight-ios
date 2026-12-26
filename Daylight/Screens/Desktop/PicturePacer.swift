@@ -9,10 +9,24 @@ final class PicturePacer: Sendable {
         var newest: CVPixelBuffer?
         var stamp: PictureStamp?
         var stopped = false
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        var decoded = 0
+        var replaced = 0
+        #endif
     }
 
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
     private let feed: PictureFeed
+
+    #if DAYLIGHT_SESSION_DIAGNOSTICS
+    var diagnosticCounts: (decoded: Int, replaced: Int) {
+        state.withLockUnchecked { ($0.decoded, $0.replaced) }
+    }
+
+    func observeSubmissions(_ observe: (@Sendable () -> Void)?) {
+        feed.observeSubmissions(observe)
+    }
+    #endif
 
     init(feed: PictureFeed) {
         self.feed = feed
@@ -33,6 +47,10 @@ final class PicturePacer: Sendable {
         state.withLockUnchecked { state in
             guard !state.stopped else { return }
             if let stamp, let previous = state.stamp, !stamp.follows(previous) { return }
+            #if DAYLIGHT_SESSION_DIAGNOSTICS
+            state.decoded += 1
+            if state.newest != nil { state.replaced += 1 }
+            #endif
             state.newest = pixels
             state.stamp = stamp
         }

@@ -50,12 +50,22 @@ final class PictureFeed: Sendable {
         /// What the last picture was like, kept while pictures are alike.
         var format: CMVideoFormatDescription?
         var stopped = false
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        var submitted: (@Sendable () -> Void)?
+        #endif
     }
 
     // The renderer isn't Sendable, but a display layer's renderer takes
     // pictures from any thread. The lock keeps one picture from arriving
     // while another does, or while the renderer is flushed.
     private let state: OSAllocatedUnfairLock<State>
+
+    #if DAYLIGHT_SESSION_DIAGNOSTICS
+    /// This observes enqueue, which is earlier than physical presentation.
+    func observeSubmissions(_ observe: (@Sendable () -> Void)?) {
+        state.withLockUnchecked { $0.submitted = observe }
+    }
+    #endif
 
     init(renderer: any PictureRendering) {
         state = OSAllocatedUnfairLock(uncheckedState: State(renderer: renderer))
@@ -78,6 +88,9 @@ final class PictureFeed: Sendable {
             }
             guard let sample = Self.sample(of: pixels, like: &state.format) else { return }
             state.renderer.enqueue(sample)
+            #if DAYLIGHT_SESSION_DIAGNOSTICS
+            state.submitted?()
+            #endif
         }
     }
 

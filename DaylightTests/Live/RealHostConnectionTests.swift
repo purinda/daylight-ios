@@ -87,6 +87,18 @@ struct RealHostConnectionTests {
         }
         let output = StandInOutput()
         let sound = DesktopSound(output: output, center: NotificationCenter())
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        if ProcessInfo.processInfo.environment["DAYLIGHT_BENCHMARK"] == "1" {
+            try #require(internet)
+            // The simulator can run the HEVC decoder in software. Request
+            // the same codec and frame rate on every synthetic network.
+            let bench = LiveConnectionService(store: StandInPairings([paired]), dialer: dialer, account: account,
+                                              sound: sound, playsSound: { true }, allowsHEVC: true,
+                                              display: { .standard })
+            try await DesktopBenchmark.run(bench, route: route, directory: directory)
+            return
+        }
+        #endif
         let service = LiveConnectionService(store: StandInPairings([paired]), dialer: dialer, account: account,
                                             sound: sound, playsSound: { true })
         let ends = Reports<SessionEnd>()

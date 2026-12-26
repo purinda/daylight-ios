@@ -43,6 +43,10 @@ final class PictureHostView: UIView {
     private var showing: (pictures: any DesktopPictures, view: PictureLayerView,
                           pacer: PicturePacer, clock: CADisplayLink?)?
 
+    #if DAYLIGHT_SESSION_DIAGNOSTICS
+    var diagnosticPacer: PicturePacer? { showing?.pacer }
+    #endif
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black

@@ -34,6 +34,10 @@ final class LocalCursor {
     private var content = CGRect.zero
     private var point: CGPoint?
     private var droppedThrough: UInt32?
+    #if DAYLIGHT_SESSION_DIAGNOSTICS
+    /// Magnitude of a correction after replaying pending input. No positions leave the cursor.
+    var observeCorrection: ((Double) -> Void)?
+    #endif
 
     nonisolated init(picture: CGSize) {
         self.picture = picture
@@ -78,6 +82,9 @@ final class LocalCursor {
               frame.width > 1, frame.height > 1 else { return }
         let distance = sent &- ack
         if let droppedThrough, sent &- droppedThrough < distance { return }
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        let predicted = point
+        #endif
         droppedThrough = nil
         acknowledged = ack
         report = cursor
@@ -102,6 +109,11 @@ final class LocalCursor {
         }
         dragging = held
         for entry in pending { apply(entry.motion) }
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        if let predicted, let point {
+            observeCorrection?(hypot(point.x - predicted.x, point.y - predicted.y))
+        }
+        #endif
     }
 
     private static func set(_ button: PointerButton, down: Bool, in buttons: inout Set<PointerButton>) {

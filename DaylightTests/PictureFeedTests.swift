@@ -52,6 +52,27 @@ private final class StandInRenderer: PictureRendering {
 
 /// How a desktop's pictures reach what draws them.
 struct PictureFeedTests {
+    #if DAYLIGHT_SESSION_DIAGNOSTICS
+    @Test func blockedRendererReportsReplacementsAndOnlyActualEnqueues() throws {
+        let renderer = StandInRenderer()
+        let pacer = PicturePacer(feed: PictureFeed(renderer: renderer))
+        let enqueued = OSAllocatedUnfairLock(initialState: 0)
+        pacer.observeSubmissions { enqueued.withLock { $0 += 1 } }
+        renderer.isReadyForMoreMediaData = false
+        pacer.offer(try madeUpPicture(width: 64, height: 36))
+        pacer.refresh()
+        pacer.offer(try madeUpPicture(width: 64, height: 36))
+        #expect(pacer.diagnosticCounts.decoded == 2)
+        #expect(pacer.diagnosticCounts.replaced == 1)
+        #expect(enqueued.withLock { $0 } == 0)
+        renderer.isReadyForMoreMediaData = true
+        pacer.refresh()
+        pacer.refresh()
+        #expect(enqueued.withLock { $0 } == 1)
+        #expect(renderer.asked == [.enqueue])
+    }
+    #endif
+
     @Test func givesEachPictureAtOnceAsItCame() throws {
         let renderer = StandInRenderer()
         let feed = PictureFeed(renderer: renderer)
