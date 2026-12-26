@@ -25,6 +25,7 @@ enum DesktopBenchmark {
         let durationMs: Int
         let scenario: String
         let seed: Int
+        let workload: String?
     }
 
     private struct Result: Encodable {
@@ -45,6 +46,7 @@ enum DesktopBenchmark {
         let unexpectedEnd: String?
         let cpuPercent: Double?
         let peakRSSBytes: Int?
+        let reference: BenchmarkReference.Summary?
     }
 
     static func run(_ service: LiveConnectionService, route: ConnectionRoute, directory: URL) async throws {
@@ -102,11 +104,14 @@ enum DesktopBenchmark {
         var patches = BenchmarkPatch()
         let times = OSAllocatedUnfairLock(initialState: [Double]())
         times.withLock { $0.reserveCapacity(limit) }
+        let reference = profile.workload == "reference-v2"
+            ? OSAllocatedUnfairLock(initialState: BenchmarkReference(limit: limit)) : nil
         let began = ContinuousClock.now
         let deadline = began + .milliseconds(profile.durationMs)
-        pacer.observeSubmissions {
+        pacer.observeSubmissions { pixels in
             let ms = began.duration(to: .now) / .milliseconds(1)
             times.withLock { if $0.count <= limit { $0.append(ms) } }
+            reference?.withLockUnchecked { $0.sample(pixels) }
         }
         direct.cursor.observeCorrection = { if corrections.count <= limit { corrections.append($0) } }
         defer {
@@ -138,6 +143,8 @@ enum DesktopBenchmark {
         let counts = pacer.diagnosticCounts
         let submissions = times.withLock { $0 }
         try #require(submissions.count <= limit && corrections.count <= limit)
+        let detail = reference?.withLock { $0.summary }
+        if let detail { try #require(detail.ticks.count == submissions.count) }
         let pacing = BenchmarkPacing(submitted: submissions, durationMs: duration)
         var failure: String?
         if ends.count > 0 {
@@ -155,7 +162,7 @@ enum DesktopBenchmark {
             cursorP95Ms: timings.percentile(95), correctionP95Px: corrections.percentile(95),
             patchSamples: patches.samples, patchPsnrDb: patches.psnr, unexpectedEnd: failure,
             cpuPercent: usage.flatMap { initial in final.map { ($0.cpuMs - initial.cpuMs) * 100 / duration } },
-            peakRSSBytes: final?.rss)
+            peakRSSBytes: final?.rss, reference: detail)
         try JSONEncoder().encode(result).write(to: directory.appending(component: "client.json"), options: .atomic)
         connected.disconnect()
         closed = true

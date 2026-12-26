@@ -57,11 +57,15 @@ struct PictureFeedTests {
         let renderer = StandInRenderer()
         let pacer = PicturePacer(feed: PictureFeed(renderer: renderer))
         let enqueued = OSAllocatedUnfairLock(initialState: 0)
-        pacer.observeSubmissions { enqueued.withLock { $0 += 1 } }
+        let latest = try madeUpPicture(width: 128, height: 72)
+        pacer.observeSubmissions { pixels in
+            #expect(CVPixelBufferGetWidth(pixels) == 128)
+            enqueued.withLock { $0 += 1 }
+        }
         renderer.isReadyForMoreMediaData = false
         pacer.offer(try madeUpPicture(width: 64, height: 36))
         pacer.refresh()
-        pacer.offer(try madeUpPicture(width: 64, height: 36))
+        pacer.offer(latest)
         #expect(pacer.diagnosticCounts.decoded == 2)
         #expect(pacer.diagnosticCounts.replaced == 1)
         #expect(enqueued.withLock { $0 } == 0)

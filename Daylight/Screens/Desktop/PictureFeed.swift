@@ -51,7 +51,7 @@ final class PictureFeed: Sendable {
         var format: CMVideoFormatDescription?
         var stopped = false
         #if DAYLIGHT_SESSION_DIAGNOSTICS
-        var submitted: (@Sendable () -> Void)?
+        var submitted: (@Sendable (CVPixelBuffer) -> Void)?
         #endif
     }
 
@@ -62,7 +62,7 @@ final class PictureFeed: Sendable {
 
     #if DAYLIGHT_SESSION_DIAGNOSTICS
     /// This observes enqueue, which is earlier than physical presentation.
-    func observeSubmissions(_ observe: (@Sendable () -> Void)?) {
+    func observeSubmissions(_ observe: (@Sendable (CVPixelBuffer) -> Void)?) {
         state.withLockUnchecked { $0.submitted = observe }
     }
     #endif
@@ -89,7 +89,7 @@ final class PictureFeed: Sendable {
             guard let sample = Self.sample(of: pixels, like: &state.format) else { return }
             state.renderer.enqueue(sample)
             #if DAYLIGHT_SESSION_DIAGNOSTICS
-            state.submitted?()
+            state.submitted?(pixels)
             #endif
         }
     }

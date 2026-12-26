@@ -23,7 +23,7 @@ final class PicturePacer: Sendable {
         state.withLockUnchecked { ($0.decoded, $0.replaced) }
     }
 
-    func observeSubmissions(_ observe: (@Sendable () -> Void)?) {
+    func observeSubmissions(_ observe: (@Sendable (CVPixelBuffer) -> Void)?) {
         feed.observeSubmissions(observe)
     }
     #endif
