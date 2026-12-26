@@ -178,6 +178,27 @@ struct RealHostConnectionTests {
         // Whoever asked first heard nothing more once another did.
         #expect(Self.isNear(places.withLock(\.last), x: 645, y: 353))
 
+        // Both choices use the existing session. The cursor must follow
+        // the display only after the new picture has decoded and the host
+        // has received the confirmation. Each handoff releases held input.
+        let displays = try #require(SessionDisplays(session.pictures))
+        defer { displays.close() }
+        try await until { displays.canChoose }
+        #expect(displays.options.map(\.title) == ["Laptop", "Studio"])
+        #expect(displays.active == 2)
+        direct.followCursor { report in cursor.withLock { $0 = report } }
+        defer { direct.followCursor(nil) }
+        for next: UInt8 in [1, 2] {
+            if next == 2 { try await Task.sleep(for: .milliseconds(250)) }
+            try #require(displays.choose(next))
+            try await until { displays.switching == nil }
+            try #require(displays.active == next && displays.failed == nil)
+            try await until { cursor.withLock { $0?.displayWidth == (next == 1 ? 1440 : 1280) } }
+            session.send(.text("Screen-\(next)"))
+            _ = try await lines(of: "input", in: directory) { $0.last == "text Screen-\(next)" }
+        }
+        #expect(output.log == ["activate"])
+
         if ProcessInfo.processInfo.environment["DAYLIGHT_OTHER_CLIENT_SHARING"] == "1" {
             try await share(session, in: directory, received: received)
         }
@@ -193,7 +214,8 @@ struct RealHostConnectionTests {
         await sound.untilIdle()
         #expect(output.log == ["activate", "deactivate"])
         let after = try await lines(of: "input", in: directory) { $0.last == "release" }
-        #expect(after.count == pointed.count + drags + 1)
+        #expect(after.count == pointed.count + drags + 5)
+        #expect(Array(after.suffix(5)) == ["release", "text Screen-1", "release", "text Screen-2", "release"])
         await mainActorCatchesUp()
         #expect(ends.count == 0)
     }
