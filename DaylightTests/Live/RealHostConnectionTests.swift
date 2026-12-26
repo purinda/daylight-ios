@@ -25,7 +25,7 @@ import UIKit
 /// Internet mode uses only a test-scoped Keychain item, deleted on exit,
 /// an isolated account server, and two NATs on loopback.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(ProcessInfo.processInfo.environment["DAYLIGHT_BENCHMARK"] == "1" ? .minutes(5) : .minutes(1)))
 struct RealHostConnectionTests {
     private struct Meeting: Decodable {
         let id: UUID

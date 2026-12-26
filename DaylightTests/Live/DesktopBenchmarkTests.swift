@@ -4,6 +4,18 @@ import Foundation
 import Testing
 
 struct DesktopBenchmarkTests {
+    @MainActor @Test func budgetsTheFullSoakAndBoundsOversizedProfiles() throws {
+        #expect(DesktopBenchmark.sampleLimit(durationMs: 0) == nil)
+        #expect(DesktopBenchmark.sampleLimit(durationMs: 15_000) == 4_096)
+        #expect(DesktopBenchmark.sampleLimit(durationMs: 180_001) == nil)
+        let limit = try #require(DesktopBenchmark.sampleLimit(durationMs: 180_000))
+        #expect(limit > 180 * 120)
+        let times = (0..<(180 * 60)).map { Double($0) * 1_000 / 60 }
+        let result = BenchmarkPacing(submitted: times, durationMs: 180_000)
+        #expect(result.stalls100 == 0)
+        #expect(result.intervals.count == 10_799)
+    }
+
     @Test func capturesInitialAndTerminalFreezesWithoutInflatingIntervalQuantiles() {
         let result = BenchmarkPacing(submitted: [350, 367, 490], durationMs: 700)
         #expect(result.intervals == [17, 123])

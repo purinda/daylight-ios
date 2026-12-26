@@ -14,6 +14,13 @@ import DaylightDirect
 /// sent input. Keep only aggregate metrics beyond this test.
 @MainActor
 enum DesktopBenchmark {
+    /// Budget two observations per 60 Hz tick, with room for scheduling
+    /// jitter. Reject overflow instead of silently losing the session tail.
+    static func sampleLimit(durationMs: Int) -> Int? {
+        guard (1...180_000).contains(durationMs) else { return nil }
+        return max(4_096, (durationMs / 1_000 + 1) * 120)
+    }
+
     private struct Profile: Decodable {
         let durationMs: Int
         let scenario: String
@@ -43,7 +50,7 @@ enum DesktopBenchmark {
     static func run(_ service: LiveConnectionService, route: ConnectionRoute, directory: URL) async throws {
         let profile = try JSONDecoder().decode(Profile.self,
                                                from: Data(contentsOf: directory.appending(component: "profile.json")))
-        try #require((1...35_000).contains(profile.durationMs))
+        let limit = try #require(sampleLimit(durationMs: profile.durationMs))
         let trace = ConnectionTrace()
         let id = trace.begin()
         trace.dialing(route)
@@ -83,9 +90,9 @@ enum DesktopBenchmark {
         // Make the impairment schedule relative to playback rather than
         // Xcode launch, invitation exchange or decoder warmup.
         try Data().write(to: directory.appending(component: "measuring"), options: .withoutOverwriting)
-        let limit = ContinuousClock.now + .seconds(2)
+        let armDeadline = ContinuousClock.now + .seconds(2)
         while !FileManager.default.fileExists(atPath: directory.appending(component: "armed").path) {
-            guard ContinuousClock.now < limit else { throw NeverHappened() }
+            guard ContinuousClock.now < armDeadline else { throw NeverHappened() }
             try await Task.sleep(for: .milliseconds(2))
         }
         let counters = pacer.diagnosticCounts
@@ -94,14 +101,14 @@ enum DesktopBenchmark {
         var corrections = [Double]()
         var patches = BenchmarkPatch()
         let times = OSAllocatedUnfairLock(initialState: [Double]())
-        times.withLock { $0.reserveCapacity(4_096) }
+        times.withLock { $0.reserveCapacity(limit) }
         let began = ContinuousClock.now
         let deadline = began + .milliseconds(profile.durationMs)
         pacer.observeSubmissions {
             let ms = began.duration(to: .now) / .milliseconds(1)
-            times.withLock { if $0.count < 4_096 { $0.append(ms) } }
+            times.withLock { if $0.count <= limit { $0.append(ms) } }
         }
-        direct.cursor.observeCorrection = { if corrections.count < 4_096 { corrections.append($0) } }
+        direct.cursor.observeCorrection = { if corrections.count <= limit { corrections.append($0) } }
         defer {
             pacer.observeSubmissions(nil)
             direct.cursor.observeCorrection = nil
@@ -130,6 +137,7 @@ enum DesktopBenchmark {
         let final = Self.usage()
         let counts = pacer.diagnosticCounts
         let submissions = times.withLock { $0 }
+        try #require(submissions.count <= limit && corrections.count <= limit)
         let pacing = BenchmarkPacing(submitted: submissions, durationMs: duration)
         var failure: String?
         if ends.count > 0 {
