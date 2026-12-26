@@ -119,8 +119,13 @@ final class AppModel {
     /// The network path as last reported, while it's watched.
     @ObservationIgnored private var networkPath: NetworkPath?
     @ObservationIgnored private var session: (any DesktopSession)? {
-        didSet { sharing = session.map { DesktopSharing(session: $0, clipboard: clipboard) } }
+        didSet {
+            displays?.close()
+            displays = SessionDisplays(session?.pictures)
+            sharing = session.map { DesktopSharing(session: $0, clipboard: clipboard) }
+        }
     }
+    private(set) var displays: SessionDisplays?
     /// What the open desktop shares with its Mac, while one is open.
     private(set) var sharing: DesktopSharing?
     /// Counts connection attempts, so a late report from an earlier attempt
@@ -865,14 +870,14 @@ final class AppModel {
 
     /// Sends what the keyboard typed or pressed to the open desktop's Mac.
     func send(_ input: KeyboardInput) {
-        guard case .connected = connection else { return }
+        guard case .connected = connection, displays?.switching == nil else { return }
         session?.send(input)
     }
 
     /// Sends what touches, or a trackpad or mouse joined to this device, ask
     /// of the open desktop's pointer.
     func send(_ input: PointerInput) {
-        guard case .connected = connection else { return }
+        guard case .connected = connection, displays?.switching == nil else { return }
         session?.send(input)
     }
 

@@ -110,7 +110,7 @@ private struct PlayingDesktop: OpenDesktop {
 
 /// The pictures of a desktop that DaylightMedia plays, as the app shows
 /// them.
-private final class PlayingPictures: TimedDesktopPictures, CursorPictures {
+private final class PlayingPictures: TimedDesktopPictures, CursorPictures, DisplayPictures {
     let cursor: LocalCursor
     private let media: DesktopMedia
     let frameRate: Int
@@ -124,6 +124,14 @@ private final class PlayingPictures: TimedDesktopPictures, CursorPictures {
     func showTimed(_ show: (@Sendable (CVPixelBuffer, PictureStamp) -> Void)?) {
         guard let show else { return media.show(nil) }
         media.show { show($0.pixels, PictureStamp(number: $0.number, ticks: $0.ticks)) }
+    }
+
+    func followDisplays(_ take: (@Sendable (DesktopDisplays) -> Void)?) {
+        media.followDisplays(take)
+    }
+
+    func chooseDisplay(_ id: UInt8) -> Bool {
+        media.chooseDisplay(id)
     }
 
     func followCursor(_ take: (@Sendable (DesktopCursor) -> Void)?) {
