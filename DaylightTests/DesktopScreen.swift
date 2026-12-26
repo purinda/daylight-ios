@@ -43,7 +43,7 @@ private struct DesktopScreen: View {
 /// unless told otherwise, and the session it sends to. The sample picture
 /// is 16:9, so it is 711 points wide in the middle of the window.
 @MainActor
-func desktop(on device: DeviceKind = .iPhone, pointerMode: PointerMode = .trackpad, pictures: StandInPictures? = nil,
+func desktop(on device: DeviceKind = .iPhone, pointerMode: PointerMode = .trackpad, pictures: (any DesktopPictures)? = nil,
              orientation: StandInOrientation = StandInOrientation(), phase: StandInPhase = StandInPhase(),
              size: CGSize = CGSize(width: 800, height: 400))
     async throws -> (UIWindow, Harness, DesktopChrome, FakeDesktopSession) {

@@ -236,6 +236,17 @@ struct DesktopPointingTests {
         pointing.touchesEnded([1, 2], time: 0.3)
     }
 
+    @Test func switchingToADifferentDisplayFitsItWithoutMovingThePointer() {
+        let pointing = makePointing()
+        pointing.show(picture: picture, in: space, mode: .touch)
+        pinch(pointing)
+        #expect(pointing.magnification != .none)
+        pointing.resetViewport()
+        #expect(pointing.magnification == .none)
+        #expect(pointing.pointer?.mode == .touch)
+        #expect(sent.inputs.isEmpty)
+    }
+
     @Test func aPinchInTouchModeMagnifiesThePictureAndSendsNothing() {
         let pointing = makePointing()
         pointing.show(picture: picture, in: space, mode: .touch)

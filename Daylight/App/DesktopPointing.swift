@@ -175,6 +175,15 @@ final class DesktopPointing {
         act { $0.letGo() }
     }
 
+    /// A new display can have a different shape in the same encoded frame.
+    /// Start it at fit while retaining the session's pointer mode and updates.
+    func resetViewport() {
+        guard let current = pointer else { return }
+        letGo()
+        pointer = nil
+        show(picture: current.viewport.picture, in: current.viewport.space, mode: current.mode)
+    }
+
     /// The desktop has closed. Whatever was held is let go of, and nothing
     /// of it is kept for the next.
     func close() {

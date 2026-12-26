@@ -25,6 +25,12 @@ Mac's pointer, which needs a Mac that says where its pointer is. For any
 other computer, a pinch does nothing in that mode. On iPad a mouse or
 trackpad joined to the device drives the Mac directly.
 
+When the Mac offers several displays, open **Display** on the desktop
+toolbar to choose one. The Mac sets the starting screen for each new
+connection. Input pauses during the handoff and zoom resets to show
+the new display. A failed change leaves the previous display selected.
+Older hosts, Sunshine and single-display Macs keep the existing toolbar.
+
 Sound in Settings applies when opening a desktop. A Mac streams stereo
 audio over the same direct connection when allowed by its owner. Audio
 starts after the first picture. A call pauses playback, and unplugging

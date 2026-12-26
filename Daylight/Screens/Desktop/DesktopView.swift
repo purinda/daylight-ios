@@ -27,7 +27,8 @@ struct DesktopView: View {
 
     /// Whether the desktop is open with no sheet or alert over it.
     private var isInFront: Bool {
-        isOpen && !chrome.isSheetUp && model.accountAlert == nil
+        isOpen && !chrome.isSheetUp && !chrome.showsDisplays && model.accountAlert == nil
+            && model.displays?.switching == nil && model.displays?.failed == nil
     }
 
     var body: some View {
@@ -42,6 +43,7 @@ struct DesktopView: View {
                         DesktopTouchSurface(pointing: pointing, picture: desktop.pictureSize,
                                             mode: model.desktopPointerMode, takesMouse: model.device == .iPad,
                                             arrowHidesIn: pointing.arrowHidesIn)
+                            .allowsHitTesting(isInFront)
                             .accessibilityHidden(true)
                     }
                 }
@@ -53,6 +55,8 @@ struct DesktopView: View {
                                    startTyping: { chrome.startTyping() },
                                    switchPointerMode: switchPointerMode,
                                    openSharing: mac?.kind == .sunshine ? nil : { chrome.open(.sharing) },
+                                   openDisplays: model.displays?.canChoose == true ? { chrome.openDisplays() } : nil,
+                                   showsDisplays: chrome.showsDisplays,
                                    openControls: { chrome.open(.controls) },
                                    disconnect: { model.disconnect() })
                         .padding(.top, 10)
@@ -65,13 +69,46 @@ struct DesktopView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if chrome.showsHint {
+            if let displays = model.displays, let notice = displays.notice {
+                DisplayNotice(notice: notice)
+                    .task(id: notice) {
+                        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                        if displays.notice == notice { displays.dismissNotice() }
+                    }
+            } else if chrome.showsHint {
                 DesktopHint()
                     .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black)
+        .overlayPreferenceValue(DisplayButtonAnchor.self) { anchor in
+            if let displays = model.displays {
+                if chrome.showsDisplays, displays.canChoose, let anchor {
+                    DisplayMenu(displays: displays, anchor: anchor, close: chrome.closeDisplays)
+                } else if let id = displays.switching, let title = displays.title(id) {
+                    DisplayProgress(title: title)
+                }
+            }
+        }
+        .onChange(of: model.displays?.canChoose) { _, available in
+            if available != true { chrome.closeDisplays() }
+        }
+        .onChange(of: model.displays?.active) { previous, current in
+            guard let previous, previous != 0, let current, current != 0 else { return }
+            pointing.resetViewport()
+        }
+        .alert("Couldn’t switch displays", isPresented: Binding(
+            get: { model.displays?.failed != nil },
+            set: { if !$0 { model.displays?.dismissFailure() } }
+        ), presenting: model.displays?.failed) { id in
+            Button("OK", role: .cancel) {}
+            Button("Try Again") { model.displays?.choose(id) }
+        } message: { _ in
+            if let displays = model.displays, let title = displays.title(displays.active) {
+                Text("Still showing \(title).")
+            }
+        }
         .background {
             HardwareKeyboard(keys: keys, isReading: isInFront && !chrome.isTyping)
                 .frame(width: 1, height: 1)
@@ -162,7 +199,7 @@ struct DesktopView: View {
 }
 
 /// The toolbar over the desktop: Keyboard, Pointer mode, Clipboard & Files,
-/// Touch Controls and Disconnect. Each button has its name under its
+/// Display (when available), Touch Controls and Disconnect. Each button has its name under its
 /// symbol, unless the toolbar doesn't fit the width it has that way, as in
 /// a narrow iPad window: then it shows its symbols alone. Like the system's
 /// bars, its labels stop growing at the largest standard text size, and
@@ -173,6 +210,8 @@ struct DesktopToolbar: View {
     let switchPointerMode: () -> Void
     /// Nil for a computer that can't share, which has no Clipboard & Files.
     let openSharing: (() -> Void)?
+    var openDisplays: (() -> Void)?
+    var showsDisplays = false
     let openControls: () -> Void
     let disconnect: () -> Void
 
@@ -214,6 +253,12 @@ struct DesktopToolbar: View {
                 ToolbarButton(form: form, title: Text("Clipboard & Files"), symbol: "clipboard", width: 104,
                               action: openSharing)
             }
+            if let openDisplays {
+                ToolbarButton(form: form, title: Text("Display"), symbol: "display", width: 76,
+                              showsChevron: true, action: openDisplays)
+                    .background(.white.opacity(showsDisplays ? 0.18 : 0), in: RoundedRectangle(cornerRadius: 18))
+                    .anchorPreference(key: DisplayButtonAnchor.self, value: .bounds) { $0 }
+            }
             ToolbarButton(form: form, title: Text("Controls"), symbol: "hand.raised", width: 76,
                           action: openControls)
             Rectangle()
@@ -246,6 +291,7 @@ private struct ToolbarButton: View {
     let symbol: String
     /// How wide the button is with its name.
     let width: CGFloat
+    var showsChevron = false
     let action: () -> Void
 
     var body: some View {
@@ -265,6 +311,14 @@ private struct ToolbarButton: View {
     @ViewBuilder
     private var label: some View {
         let icon = SymbolIcon(symbol, size: 19, box: 22, relativeTo: .caption2)
+            .overlay(alignment: .trailing) {
+                if showsChevron {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .semibold))
+                        .offset(x: 10)
+                        .accessibilityHidden(true)
+                }
+            }
         switch form {
         case .names:
             VStack(spacing: 4) {

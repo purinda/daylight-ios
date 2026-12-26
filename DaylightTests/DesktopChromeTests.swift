@@ -68,6 +68,25 @@ struct DesktopChromeTests {
         #expect(!chrome.showsToolbar)
     }
 
+    @Test func displayMenuStaysWithItsToolbarAndClosesWithTheSession() async throws {
+        let chrome = makeChrome()
+        chrome.opened()
+        let beforeMenu = chrome.hideTask
+        chrome.openDisplays()
+        await finish(beforeMenu)
+        #expect(chrome.showsToolbar && chrome.showsDisplays)
+        chrome.closeDisplays()
+        #expect(!chrome.showsDisplays && chrome.showsToolbar)
+        try await sleeps.waitUntilStarted(2)
+        sleeps.endAll()
+        await finish(chrome.hideTask)
+        #expect(!chrome.showsToolbar)
+        chrome.showToolbar()
+        chrome.openDisplays()
+        chrome.close()
+        #expect(!chrome.showsDisplays && !chrome.showsToolbar)
+    }
+
     @Test func staysWhileASheetIsUpAndHidesAfterItHasGone() async throws {
         let chrome = makeChrome()
         chrome.opened()

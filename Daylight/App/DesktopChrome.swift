@@ -10,6 +10,7 @@ final class DesktopChrome {
     static let hideDelay: Duration = .seconds(4)
 
     private(set) var showsToolbar = true
+    private(set) var showsDisplays = false
     /// "Drag with two fingers to scroll · Pinch to zoom", with the toolbar
     /// when the desktop opens.
     private(set) var showsHint = true
@@ -71,6 +72,20 @@ final class DesktopChrome {
         scheduleHide()
     }
 
+    /// A menu attached to a disappearing toolbar must stay until dismissed.
+    func openDisplays() {
+        guard showsToolbar, !isSheetUp, !isTyping else { return }
+        showsDisplays = true
+        hideTask?.cancel()
+    }
+
+    func closeDisplays() {
+        guard showsDisplays else { return }
+        showsDisplays = false
+        showsHint = false
+        scheduleHide()
+    }
+
     /// Opens a sheet, which takes the hint's place. The toolbar shows
     /// again once the sheet has gone.
     func open(_ sheet: DesktopSheet) {
@@ -95,6 +110,7 @@ final class DesktopChrome {
     func startTyping() {
         isTyping = true
         showsToolbar = false
+        showsDisplays = false
         showsHint = false
         hideTask?.cancel()
     }
@@ -144,6 +160,7 @@ final class DesktopChrome {
         isTyping = false
         keyRow = KeyRow()
         showsToolbar = false
+        showsDisplays = false
         showsHint = false
     }
 
@@ -155,7 +172,7 @@ final class DesktopChrome {
 
     private func scheduleHide() {
         hideTask?.cancel()
-        guard sheet == nil, !isTyping, showsToolbar else { return }
+        guard sheet == nil, !isTyping, !showsDisplays, showsToolbar else { return }
         hideTask = Task { [weak self, sleep] in
             do { try await sleep(Self.hideDelay) } catch { return }
             guard !Task.isCancelled, let self else { return }
