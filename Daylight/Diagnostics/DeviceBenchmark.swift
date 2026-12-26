@@ -59,7 +59,7 @@ final class DeviceBenchmark {
     private struct Samples: Sendable {
         static let limit = 150 * 120 + 120
         var times = [Double]()
-        var reference = BenchmarkReference(limit: limit)
+        let reference = BenchmarkSampler(limit: limit)
         var overflow = false
 
         init() { times.reserveCapacity(Self.limit) }
@@ -67,7 +67,7 @@ final class DeviceBenchmark {
         mutating func submit(_ pixels: CVPixelBuffer, at ms: Double) {
             guard times.count < Self.limit else { overflow = true; return }
             times.append(ms)
-            reference.sample(pixels)
+            reference.submit(pixels, index: times.count - 1)
         }
     }
 
@@ -187,7 +187,7 @@ final class DeviceBenchmark {
             result.stalls100 = pacing.stalls100
             result.stalls250 = pacing.stalls250
             result.stalledMs = pacing.stalledMs
-            result.reference = data.reference.summary
+            result.reference = data.reference.finish(count: data.times.count)
             if data.overflow { result.outcome = .overflow }
         }
         self.started = nil

@@ -2,12 +2,13 @@
 import CoreVideo
 import Foundation
 import Testing
+import VideoToolbox
 @testable import Daylight
 
 struct BenchmarkReferenceTests {
     /// Build a synthetic NV12 fixture independently of the reader.
-    private func frame(tick: Int, ordinal: Int = 0, corruption: Int = 0, flat: Bool = false,
-                       detailTick: Int? = nil, bias: Int = 0, full: Bool = false) throws -> CVPixelBuffer {
+    func frame(tick: Int, ordinal: Int = 0, corruption: Int = 0, flat: Bool = false,
+               detailTick: Int? = nil, bias: Int = 0, full: Bool = false) throws -> CVPixelBuffer {
         var storage: CVPixelBuffer?
         let format = full ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         let status = CVPixelBufferCreate(nil, 1920, 1080, format, nil, &storage)
@@ -19,6 +20,8 @@ struct BenchmarkReferenceTests {
         let uv = try #require(CVPixelBufferGetBaseAddressOfPlane(buffer, 1)).assumingMemoryBound(to: UInt8.self)
         let strideY = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
         let strideUV = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
+        memset(y, 16, strideY * 1080)
+        memset(uv, 128, strideUV * 540)
         let checksum = 0xA5 ^ (ordinal / 256) ^ (ordinal % 256) ^ (tick / 256) ^ (tick % 256)
         let word = (0xD70000000000 + (ordinal << 24) + 256 * tick + checksum) ^ corruption
         for bit in 0..<48 {
@@ -47,6 +50,50 @@ struct BenchmarkReferenceTests {
             }
         }
         return buffer
+    }
+
+    /// Exercise the converted path even on simulators that decode directly to 420v.
+    @Test func readsMarkersInAnAlternateDecoderSurface() throws {
+        var buffer: CVPixelBuffer?
+        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary
+        try #require(CVPixelBufferCreate(nil, 1920, 1080, kCVPixelFormatType_32BGRA, attributes, &buffer) == 0)
+        let pixels = try #require(buffer)
+        var transfer: VTPixelTransferSession?
+        try #require(VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer) == 0)
+        let copy = try #require(transfer)
+        defer { VTPixelTransferSessionInvalidate(copy) }
+        var reference = BenchmarkReference(limit: 3)
+        for i in 0..<3 {
+            let source = try frame(tick: 501 + i, ordinal: i, corruption: i == 1 ? 1 : 0)
+            try #require(VTPixelTransferSessionTransferImage(copy, from: source, to: pixels) == 0)
+            reference.sample(pixels)
+        }
+        let result = reference.summary
+        #expect(result.ids == [0, -1, 2])
+        #expect(result.ticks == [501, -1, 503])
+        #expect(result.detailSamples == 1)
+        #expect(result.diagnostics.format == "BGRA")
+        #expect(result.diagnostics.fallbackFrames == 3)
+        #expect(result.diagnostics.unreadable == 1)
+        #expect(result.diagnostics.rejectedReason == "checksum")
+        #expect(result.diagnostics.sampleP95Ms != nil)
+    }
+
+    @Test func preservesIndicesWhenTheReaderCannotKeepUp() throws {
+        let worker = DispatchQueue(label: "test.benchmark.backlog")
+        let reader = BenchmarkSampler(limit: 7, queue: worker)
+        let pixels = try frame(tick: 73, ordinal: 41)
+        worker.suspend()
+        for i in 0..<4 { reader.submit(pixels, index: i) }
+        worker.resume()
+        worker.sync {}
+        reader.submit(try frame(tick: 77, ordinal: 45), index: 4)
+        let result = reader.finish(count: 7)
+        #expect(result.ids == [41, 41, -1, -1, 45, -1, -1])
+        #expect(result.diagnostics.droppedSamples == 4)
+        #expect(result.diagnostics.unreadable == 4)
+        #expect(result.diagnostics.fallbackFrames == 0)
+        #expect(result.diagnostics.rejections == ["backlog": 4])
     }
 
     @Test func readsKnownTicksAndKeepsCorruptSubmissionsInOrder() throws {
