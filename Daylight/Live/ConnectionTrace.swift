@@ -8,7 +8,7 @@ import Network
 struct ConnectionEvent: Codable, Sendable {
     enum Kind: String, Codable, Sendable {
         case attempt, local, internet, connected, cancelConnecting, lateConnection, localNetworkDenied
-        case active, inactive, background, backgroundStop, toolbarStop
+        case active, inactive, background, backgroundStop, toolbarStop, benchmarkStop
         case sessionReleased, sessionEnded, lateEnding, directCallback, launchCleanup
         case alertQueued, alertOffered, alertDismissed
         case offline, wifi, cellular, ethernet, otherPath
@@ -45,6 +45,9 @@ struct ConnectionEvent: Codable, Sendable {
 /// The app and the receiver use a fresh, local identifier for each try.
 @MainActor
 final class ConnectionTrace {
+    #if DAYLIGHT_REFERENCE_STREAM
+    var benchmark: DeviceBenchmark?
+    #endif
     private(set) var id: UUID?
     private var monitor: NWPathMonitor?
     private let write: (ConnectionEvent) -> Void
@@ -93,14 +96,29 @@ final class ConnectionTrace {
 
     func record(_ kind: ConnectionEvent.Kind, for attempt: UUID? = nil, alert: ConnectionAlert? = nil) {
         guard let current = attempt ?? id else { return }
-        write(ConnectionEvent(kind, id: current, alert: alert))
+        let event = ConnectionEvent(kind, id: current, alert: alert)
+        write(event)
         guard current == id else { return }
+        #if DAYLIGHT_REFERENCE_STREAM
+        benchmark?.record(event)
+        #endif
         switch kind {
         case .alertQueued: stopObserving()
-        case .alertDismissed, .toolbarStop, .cancelConnecting, .localNetworkDenied:
+        case .alertDismissed, .toolbarStop, .benchmarkStop, .cancelConnecting, .localNetworkDenied:
             stopObserving()
             id = nil
         default: break
+        }
+    }
+
+    func duringAttempt(_ attempt: UUID, _ operation: @MainActor () async throws -> any DesktopSession)
+        async rethrows -> any DesktopSession {
+        try await SessionLog.$attemptID.withValue(attempt) {
+            #if DAYLIGHT_REFERENCE_STREAM
+            try await DeviceBenchmark.$active.withValue(benchmark) { try await operation() }
+            #else
+            try await operation()
+            #endif
         }
     }
 

@@ -134,6 +134,13 @@ final class AppModel {
     @ObservationIgnored private var session: (any DesktopSession)? {
         didSet {
             displays?.close()
+            #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+            if trace.benchmark != nil {
+                displays = nil
+                sharing = nil
+                return
+            }
+            #endif
             displays = SessionDisplays(session?.pictures)
             sharing = session.map { DesktopSharing(session: $0, clipboard: clipboard) }
         }
@@ -854,16 +861,26 @@ final class AppModel {
         }
         attempt += 1
         let current = attempt
+        #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+        let picture = trace.benchmark == nil ? pictureSettings(for: id) : DeviceBenchmark.picture
+        #else
         let picture = pictureSettings(for: id)
+        #endif
         desktopPointerMode = pointerMode
         connection = .connecting(mac)
         #if DAYLIGHT_SESSION_DIAGNOSTICS
         trace.dialing(route)
+        #if DAYLIGHT_REFERENCE_STREAM
+        if trace.benchmark != nil && mac.kind != .mac {
+            connectionFailed(mac, .incompatible, attempt: current)
+            return
+        }
+        #endif
         #endif
         connectTask = Task { [weak self, connections] in
             do {
                 #if DAYLIGHT_SESSION_DIAGNOSTICS
-                let session = try await SessionLog.$attemptID.withValue(traceID) {
+                let session = try await trace.duringAttempt(traceID) {
                     try await connections.connect(route, picture: picture) { [weak self] end in
                         let currentSession = self?.attempt == current && self?.connection == .connected(mac)
                         trace.record(currentSession ? .sessionEnded : .lateEnding, for: traceID)
@@ -912,6 +929,9 @@ final class AppModel {
 
     /// Sends what the keyboard typed or pressed to the open desktop's Mac.
     func send(_ input: KeyboardInput) {
+        #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+        guard trace.benchmark == nil else { return }
+        #endif
         guard case .connected = connection, displays?.switching == nil else { return }
         session?.send(input)
     }
@@ -919,6 +939,9 @@ final class AppModel {
     /// Sends what touches, or a trackpad or mouse joined to this device, ask
     /// of the open desktop's pointer.
     func send(_ input: PointerInput) {
+        #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+        guard trace.benchmark == nil else { return }
+        #endif
         guard case .connected = connection, displays?.switching == nil else { return }
         session?.send(input)
     }
@@ -929,6 +952,18 @@ final class AppModel {
         #if DAYLIGHT_SESSION_DIAGNOSTICS
         trace.record(.toolbarStop)
         #endif
+        closeDesktop()
+    }
+
+    #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+    func benchmarkExpired() {
+        guard case .connected = connection, trace.benchmark != nil else { return }
+        trace.record(.benchmarkStop)
+        closeDesktop()
+    }
+    #endif
+
+    private func closeDesktop() {
         session?.disconnect()
         session = nil
         connection = .idle

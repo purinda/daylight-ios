@@ -85,6 +85,9 @@ final class PictureHostView: UIView {
         addSubview(view)
         let feed = PictureFeed(renderer: view.displayLayer.sampleBufferRenderer)
         let pacer = PicturePacer(feed: feed)
+        #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+        (wanted as? any BenchmarkPictures)?.observe(pacer)
+        #endif
         let timed = wanted as? any TimedDesktopPictures
         let clock = window?.windowScene.flatMap { scene in
             pacer.clock(in: scene, frameRate: timed?.frameRate ?? PictureSettings.frameRate)

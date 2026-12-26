@@ -16,6 +16,9 @@ final class ComputerConnections: ConnectionService {
                  ended: @escaping @MainActor (SessionEnd) -> Void) async throws -> any DesktopSession {
         // How this device paired with it decides, not what it says it is.
         if case .local(let computer) = route, let id = computer.id.hostID, store.kind(of: id) == .sunshine {
+            #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+            guard DeviceBenchmark.active == nil else { throw ConnectionFailure.incompatible }
+            #endif
             return try await sunshine.connect(route, picture: picture, ended: ended)
         }
         return try await macs.connect(route, picture: picture, ended: ended)

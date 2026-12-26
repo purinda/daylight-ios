@@ -2,6 +2,7 @@
 import CoreVideo
 import Foundation
 import Testing
+@testable import Daylight
 
 struct DesktopBenchmarkTests {
     @MainActor @Test func budgetsTheFullSoakAndBoundsOversizedProfiles() throws {

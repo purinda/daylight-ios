@@ -154,14 +154,18 @@ extension AppModel {
         let discovery = LiveDiscoveryService(checks: checks, store: store)
         let preferences = StoredPreferences(.standard)
         let sound = DesktopSound()
-        return AppModel(identity: macs.identity, store: store, discovery: discovery,
-                        preferences: preferences,
-                        networkPaths: SystemNetworkPaths(),
-                        account: accountService(builtInto: Bundle.main.infoDictionary),
-                        dialer: DirectDialer(identity: macs.identity), sound: sound,
-                        sunshine: SunshineConnectionService(
-                            store: sunshine, desktops: SunshineDesktops(streams: DesktopStreams(client: gameStream)),
-                            sound: sound, playsSound: { preferences.playsSound }))
+        let model = AppModel(identity: macs.identity, store: store, discovery: discovery,
+                             preferences: preferences,
+                             networkPaths: SystemNetworkPaths(),
+                             account: accountService(builtInto: Bundle.main.infoDictionary),
+                             dialer: DirectDialer(identity: macs.identity), sound: sound,
+                             sunshine: SunshineConnectionService(
+                                 store: sunshine, desktops: SunshineDesktops(streams: DesktopStreams(client: gameStream)),
+                                 sound: sound, playsSound: { preferences.playsSound }))
+        #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+        model.trace.benchmark = DeviceBenchmark(keepAwake: true) { [weak model] in model?.benchmarkExpired() }
+        #endif
+        return model
     }
 
     /// The app on the computers `discovery` finds and the pairings `store`

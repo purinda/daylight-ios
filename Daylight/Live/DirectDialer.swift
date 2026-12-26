@@ -62,8 +62,22 @@ struct DirectDialer: DesktopDialing {
         } catch {
             throw .connection(error)
         }
-        do {
+        do throws(LaunchError) {
             let session = try await DirectSession.launch(request, over: link)
+            #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+            if let benchmark = DeviceBenchmark.active {
+                let reply = session.reply
+                guard request == DeviceBenchmark.request, reply.width == request.width,
+                      reply.height == request.height, reply.frameRate == request.frameRate,
+                      reply.codec == .hevc, reply.startBitrate == request.startBitrate,
+                      reply.maximumBitrate == request.maximumBitrate, !reply.inputAllowed,
+                      reply.sharing.isEmpty else {
+                    session.stop()
+                    throw LaunchError.refused(.invalidRequest)
+                }
+                await benchmark.negotiated(audio: reply.audio, for: SessionLog.attemptID)
+            }
+            #endif
             let media = try await DesktopMedia.play(session, localCursor: session.reply.inputAllowed, ended: ended)
             let pictures = PlayingPictures(media, frameRate: session.reply.frameRate,
                                            size: CGSize(width: session.reply.width, height: session.reply.height))
@@ -112,6 +126,10 @@ private struct PlayingDesktop: OpenDesktop {
 /// them.
 private final class PlayingPictures: TimedDesktopPictures, CursorPictures, DisplayPictures {
     let cursor: LocalCursor
+    #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+    private let benchmark = DeviceBenchmark.active
+    private let attemptID = SessionLog.attemptID
+    #endif
     private let media: DesktopMedia
     let frameRate: Int
 
@@ -143,6 +161,14 @@ private final class PlayingPictures: TimedDesktopPictures, CursorPictures, Displ
         media.followPointer { take(ReportedPointer($0)) }
     }
 }
+
+#if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+extension PlayingPictures: BenchmarkPictures {
+    @MainActor func observe(_ pacer: PicturePacer) {
+        if let attemptID { benchmark?.attach(pacer, attemptID: attemptID) }
+    }
+}
+#endif
 
 extension ReportedPointer {
     /// What the kit read from the Mac, as the app has it.

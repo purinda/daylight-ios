@@ -2,6 +2,7 @@
 import CoreVideo
 import Foundation
 import Testing
+@testable import Daylight
 
 struct BenchmarkReferenceTests {
     /// Build a synthetic NV12 fixture independently of the reader.

@@ -25,6 +25,13 @@ struct DesktopView: View {
         if case .connected = model.connection { true } else { false }
     }
 
+    private var canShare: Bool {
+        #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+        if model.trace.benchmark != nil { return false }
+        #endif
+        return mac?.kind != .sunshine
+    }
+
     /// Whether the desktop is open with no sheet or alert over it.
     private var isInFront: Bool {
         isOpen && !chrome.isSheetUp && !chrome.showsDisplays && model.accountAlert == nil
@@ -54,7 +61,7 @@ struct DesktopView: View {
                     DesktopToolbar(pointerMode: model.desktopPointerMode,
                                    startTyping: { chrome.startTyping() },
                                    switchPointerMode: switchPointerMode,
-                                   openSharing: mac?.kind == .sunshine ? nil : { chrome.open(.sharing) },
+                                   openSharing: canShare ? { chrome.open(.sharing) } : nil,
                                    openDisplays: model.displays?.canChoose == true ? { chrome.openDisplays() } : nil,
                                    showsDisplays: chrome.showsDisplays,
                                    openControls: { chrome.open(.controls) },

@@ -40,6 +40,17 @@ extension LaunchRequest {
     /// Nil if the bitrate isn't one the Mac takes.
     init?(_ picture: PictureSettings, allowsHEVC: Bool, playsSound: Bool,
           display: PictureDisplay = .standard, local: Bool = true) {
+        #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+        if DeviceBenchmark.active != nil {
+            // Never send this request through a kit speaking the normal
+            // control protocol, even if the app was built with the flag.
+            guard LaunchRequest.referenceControlVersion == 0xf2, let request = DeviceBenchmark.request else {
+                return nil
+            }
+            self = request
+            return
+        }
+        #endif
         guard picture.bitrate.isValid else { return nil }
         self.init(width: picture.resolution.width, height: picture.resolution.height,
                   frameRate: display.frameRate(for: picture, kind: .mac, local: local),
