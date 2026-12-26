@@ -48,11 +48,20 @@ final class LiveConnectionService: ConnectionService {
                                           display: display(), local: !endpoint.isRemote) else {
             throw ConnectionFailure.unsupported
         }
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        let traceID = SessionLog.attemptID
+        #endif
         let endings = Endings()
         let deadline = Deadline()
         let dialing = Task { [dialer] () async -> Result<any OpenDesktop, DialFailure> in
             do throws(DialFailure) {
                 return .success(try await dialer.open(request, on: host, via: endpoint) { reason in
+                    #if DAYLIGHT_SESSION_DIAGNOSTICS
+                    if let traceID {
+                        SessionLog.recordAppEvent(ConnectionEvent(.directCallback, id: traceID,
+                                                                  reason: String(describing: reason)))
+                    }
+                    #endif
                     Task { @MainActor in endings.desktopEnded(reason) }
                 })
             } catch {
@@ -76,6 +85,9 @@ final class LiveConnectionService: ConnectionService {
                 // A desktop that ended as it opened was never open.
                 if let reason = endings.early { throw ConnectionFailure(endedBeforeReady: reason) }
             } catch {
+                #if DAYLIGHT_SESSION_DIAGNOSTICS
+                if let traceID { SessionLog.recordAppEvent(ConnectionEvent(.launchCleanup, id: traceID)) }
+                #endif
                 desktop.stop()
                 throw error
             }
@@ -177,8 +189,17 @@ final class LiveDesktopSession: DesktopSession {
         pointer = PointerMessages(width: Int(desktop.pictureSize.width), height: Int(desktop.pictureSize.height))
     }
 
+    #if DAYLIGHT_SESSION_DIAGNOSTICS
+    private let traceID = SessionLog.attemptID
+    #endif
+
     /// A desktop nobody holds any more is ended, as if disconnected.
     deinit {
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        if desktop != nil, let traceID {
+            SessionLog.recordAppEvent(ConnectionEvent(.sessionReleased, id: traceID))
+        }
+        #endif
         sharing?.stop()
         desktop?.stop()
     }

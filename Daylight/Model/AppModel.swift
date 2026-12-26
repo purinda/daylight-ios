@@ -1,5 +1,8 @@
 import Foundation
 import Observation
+#if DAYLIGHT_SESSION_DIAGNOSTICS
+import DaylightDirect
+#endif
 
 /// The app's state, and the intents its screens send. Screens read the
 /// state and call these methods; the rules live here and in the types it
@@ -66,7 +69,17 @@ final class AppModel {
     /// closes.
     private(set) var desktop: DesktopDisplay?
     /// Why the last connection failed or session ended, until dismissed.
+    #if DAYLIGHT_SESSION_DIAGNOSTICS
+    private(set) var alert: ConnectionAlert? {
+        didSet {
+            if let alert { trace.record(.alertQueued, alert: alert) }
+            else if oldValue != nil { trace.record(.alertDismissed) }
+        }
+    }
+    @ObservationIgnored var trace = ConnectionTrace()
+    #else
     private(set) var alert: ConnectionAlert?
+    #endif
 
     /// Why pairing didn't finish, over the PIN, or the first step when
     /// there was no PIN, until answered.
@@ -210,6 +223,9 @@ final class AppModel {
         case .connecting:
             cancelConnecting()
         case .connected(let mac):
+            #if DAYLIGHT_SESSION_DIAGNOSTICS
+            trace.record(.backgroundStop)
+            #endif
             session?.disconnect()
             session = nil
             connection = .ended(mac)
@@ -827,6 +843,10 @@ final class AppModel {
     func connect(to id: MacID) {
         guard connection == .idle, pairs.contains(where: { $0.id == id }), let mac = summary(of: id) else { return }
         alert = nil
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        let trace = self.trace
+        let traceID = trace.begin()
+        #endif
         guard let route = route(to: id) else {
             let failure: ConnectionFailure = accountMac(id) == nil ? .notFound : .notOnline
             alert = ConnectionAlert(mac: mac, reason: .failed(failure), device: device)
@@ -837,15 +857,34 @@ final class AppModel {
         let picture = pictureSettings(for: id)
         desktopPointerMode = pointerMode
         connection = .connecting(mac)
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        trace.dialing(route)
+        #endif
         connectTask = Task { [weak self, connections] in
             do {
+                #if DAYLIGHT_SESSION_DIAGNOSTICS
+                let session = try await SessionLog.$attemptID.withValue(traceID) {
+                    try await connections.connect(route, picture: picture) { [weak self] end in
+                        let currentSession = self?.attempt == current && self?.connection == .connected(mac)
+                        trace.record(currentSession ? .sessionEnded : .lateEnding, for: traceID)
+                        self?.sessionEnded(end, attempt: current)
+                    }
+                }
+                #else
                 let session = try await connections.connect(route, picture: picture) { [weak self] end in
                     self?.sessionEnded(end, attempt: current)
                 }
+                #endif
                 guard let self, attempt == current, connection == .connecting(mac) else {
+                    #if DAYLIGHT_SESSION_DIAGNOSTICS
+                    trace.record(.lateConnection, for: traceID)
+                    #endif
                     session.disconnect()
                     return
                 }
+                #if DAYLIGHT_SESSION_DIAGNOSTICS
+                trace.record(.connected, for: traceID)
+                #endif
                 self.session = session
                 connection = .connected(mac)
                 desktop = DesktopDisplay(session)
@@ -863,6 +902,9 @@ final class AppModel {
     /// Cancel on Connecting.
     func cancelConnecting() {
         guard case .connecting = connection else { return }
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        trace.record(.cancelConnecting)
+        #endif
         connectTask?.cancel()
         connectTask = nil
         connection = .idle
@@ -884,6 +926,9 @@ final class AppModel {
     /// Disconnect in the desktop's toolbar.
     func disconnect() {
         guard case .connected = connection else { return }
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        trace.record(.toolbarStop)
+        #endif
         session?.disconnect()
         session = nil
         connection = .idle
@@ -913,6 +958,9 @@ final class AppModel {
     /// with no alert, and Macs explains it, as it does for pairing.
     private func localNetworkDenied(connectingTo mac: MacSummary, attempt current: Int) {
         guard attempt == current, connection == .connecting(mac) else { return }
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        trace.record(.localNetworkDenied)
+        #endif
         connectTask = nil
         connection = .idle
         apply(DiscoveryUpdate.localNetworkDenied)

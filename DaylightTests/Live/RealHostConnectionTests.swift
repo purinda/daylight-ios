@@ -93,8 +93,18 @@ struct RealHostConnectionTests {
 
         // Returns once the first picture is decoded, so there is one to
         // show at once, at the size asked for.
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        let trace = ConnectionTrace()
+        let traceID = trace.begin()
+        trace.dialing(route)
+        let connected = try await SessionLog.$attemptID.withValue(traceID) {
+            try await service.connect(route, picture: PictureSettings(resolution: .hd), ended: ends.report)
+        }
+        trace.record(.connected)
+        #else
         let connected = try await service.connect(route, picture: PictureSettings(resolution: .hd),
                                                   ended: ends.report)
+        #endif
         let session = try #require(connected as? LiveDesktopSession)
         // The test Mac supplies silence. Check that audio was negotiated
         // and the app took the output, without interrupting other apps.

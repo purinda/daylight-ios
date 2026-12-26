@@ -233,6 +233,37 @@ swift scripts/app-icon.swift ../daylight/Packaging/Daylight.icns \
   Daylight/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
 ```
 
+### Local disconnect diagnostics
+
+For an instrumented device build, add
+`'OTHER_SWIFT_FLAGS=$(inherited) -DDAYLIGHT_SESSION_DIAGNOSTICS'` to
+`xcodebuild` for the app and local DaylightKit packages. Ordinary builds
+omit the recorder. The flag changes neither connection settings nor the
+messages shown on screen.
+
+After a test, unlock the paired device and use Xcode or
+`xcrun devicectl device copy from` with the Daylight app data container.
+Read these two files in `Library/Caches` and join by the random
+`attemptID` generated for each attempt.
+
+- `Daylight-connection-events.json` holds up to 192 app events, including
+  the connection route, changes to the system's preferred network,
+  scene transitions, local stop paths and session callbacks. Times are
+  Unix milliseconds. An alert may be queued before the app is active or
+  while another sheet is open. `alertOffered` records when SwiftUI can
+  present it. It cannot prove the user saw it. The alert uses the same
+  localised wording with a placeholder for the computer's name.
+- `Daylight-session-diagnostics.json` holds up to 16 direct playback
+  endings, including the final control and media state and roughly six
+  seconds of packet and decoder history. Attempts that fail before
+  playback can have only app events. See the DaylightKit README for
+  counter definitions.
+
+Both files stay on the device, are capped at 64 KiB each and may be
+purged by iOS. They exclude addresses, account identifiers, screen
+content, user input and shared data. The system path describes iOS
+connectivity and cannot establish which cellular radio was in use.
+
 ## How it relates to the Mac app
 
 - Pairing happens once, with the iPhone or iPad on the same network as the

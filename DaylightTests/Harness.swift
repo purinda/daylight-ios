@@ -70,6 +70,9 @@ struct Harness {
         model = AppModel(device: device, discovery: discovery, pairing: pairing, account: account,
                          connections: connections, preferences: preferences, clipboard: clipboard,
                          networkPaths: networkPaths, timing: timing)
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        model.trace = ConnectionTrace(observePath: false) { _ in }
+        #endif
     }
 }
 

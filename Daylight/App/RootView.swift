@@ -56,7 +56,23 @@ struct RootView: View {
         // themselves.
         .accountAlert(model, isOnTop: !navigation.showsSettings && model.pairingStep == nil && model.alert == nil
             && !navigation.desktop.isSheetUp)
+        #if DAYLIGHT_SESSION_DIAGNOSTICS
+        // A queued alert can wait behind a sheet. Record when the binding
+        // actually offers it to SwiftUI, including on return to the app.
+        .onChange(of: navigation.desktop.isSheetUp || scenePhase != .active ? nil : model.alert,
+                  initial: true) { _, alert in
+            if let alert { model.trace.record(.alertOffered, alert: alert) }
+        }
+        #endif
         .onChange(of: scenePhase, initial: true) { _, phase in
+            #if DAYLIGHT_SESSION_DIAGNOSTICS
+            switch phase {
+            case .active: model.trace.record(.active)
+            case .inactive: model.trace.record(.inactive)
+            case .background: model.trace.record(.background)
+            @unknown default: break
+            }
+            #endif
             switch phase {
             case .active: model.becameActive()
             case .background: model.movedToBackground()
