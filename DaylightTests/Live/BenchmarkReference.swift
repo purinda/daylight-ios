@@ -8,6 +8,8 @@ struct BenchmarkReference: Sendable {
     struct Summary: Encodable, Sendable {
         /// One per renderer submission in order. Keep unreadable entries
         /// so corrupt IDs cannot silently turn into apparent skipped frames.
+        let ids: [Int]
+        /// Motion follows source time. Two distinct frames can share a tick.
         let ticks: [Int]
         let detailSamples: Int
         let lumaPsnrDb: Double?
@@ -15,6 +17,7 @@ struct BenchmarkReference: Sendable {
     }
 
     private let limit: Int
+    private var ids: [Int] = []
     private var ticks: [Int] = []
     private var samples = 0
     private var lumaError = 0.0
@@ -22,6 +25,7 @@ struct BenchmarkReference: Sendable {
 
     init(limit: Int) {
         self.limit = limit
+        ids.reserveCapacity(limit)
         ticks.reserveCapacity(limit)
     }
 
@@ -32,7 +36,7 @@ struct BenchmarkReference: Sendable {
             guard sum > 0 else { return 100 }
             return min(100, 10 * log10(peak * peak * Double(count) / sum))
         }
-        return Summary(ticks: ticks, detailSamples: samples,
+        return Summary(ids: ids, ticks: ticks, detailSamples: samples,
                        lumaPsnrDb: psnr(lumaError, sites, peak: 219),
                        chromaPsnrDb: psnr(chromaError, sites * 2, peak: 224))
     }
@@ -40,6 +44,7 @@ struct BenchmarkReference: Sendable {
     mutating func sample(_ pixels: CVPixelBuffer) {
         guard ticks.count < limit else { return }
         let index = ticks.count
+        ids.append(-1)
         ticks.append(-1)
         let format = CVPixelBufferGetPixelFormatType(pixels)
         let full = format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
@@ -51,7 +56,8 @@ struct BenchmarkReference: Sendable {
         defer { CVPixelBufferUnlockBaseAddress(pixels, .readOnly) }
         guard let y = CVPixelBufferGetBaseAddressOfPlane(pixels, 0)?.assumingMemoryBound(to: UInt8.self) else { return }
         let yStride = CVPixelBufferGetBytesPerRowOfPlane(pixels, 0)
-        guard let tick = Self.readMarker(y, stride: yStride) else { return }
+        guard let (ordinal, tick) = Self.readMarker(y, stride: yStride) else { return }
+        ids[index] = ordinal
         ticks[index] = tick
         guard index.isMultiple(of: 15),
               let uv = CVPixelBufferGetBaseAddressOfPlane(pixels, 1)?.assumingMemoryBound(to: UInt8.self) else { return }
@@ -84,10 +90,10 @@ struct BenchmarkReference: Sendable {
 
     /// Compare four pixels near each bit's centre to its inverted copy.
     /// A blurred or flat marker is unknown even if its checksum would pass.
-    private static func readMarker(_ y: UnsafePointer<UInt8>, stride: Int) -> Int? {
+    private static func readMarker(_ y: UnsafePointer<UInt8>, stride: Int) -> (ordinal: Int, tick: Int)? {
         var word = 0
-        for bit in 0..<32 {
-            let x = 600 + 24 * bit + 12
+        for bit in 0..<48 {
+            let x = 600 + 16 * bit + 8
             func sum(_ row: Int) -> Int {
                 let p = y.advanced(by: row * stride + x)
                 return Int(p[-1]) + Int(p[0]) + Int(p[stride - 1]) + Int(p[stride])
@@ -96,10 +102,13 @@ struct BenchmarkReference: Sendable {
             guard abs(contrast) >= 4 * 80 else { return nil }
             word = word * 2 + (contrast > 0 ? 1 : 0)
         }
-        let high = (word >> 16) & 255
-        let low = (word >> 8) & 255
-        guard (word >> 24) == 0xD7, (word & 255) == (0xA5 ^ high ^ low) else { return nil }
-        return high * 256 + low
+        let idHigh = (word >> 32) & 255
+        let idLow = (word >> 24) & 255
+        let tickHigh = (word >> 16) & 255
+        let tickLow = (word >> 8) & 255
+        let checksum = 0xA5 ^ idHigh ^ idLow ^ tickHigh ^ tickLow
+        guard (word >> 40) == 0xD7, (word & 255) == checksum else { return nil }
+        return (idHigh * 256 + idLow, tickHigh * 256 + tickLow)
     }
 }
 #endif

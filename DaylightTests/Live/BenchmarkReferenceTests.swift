@@ -5,7 +5,7 @@ import Testing
 
 struct BenchmarkReferenceTests {
     /// Build a synthetic NV12 fixture independently of the reader.
-    private func frame(tick: Int, corruption: Int = 0, flat: Bool = false,
+    private func frame(tick: Int, ordinal: Int = 0, corruption: Int = 0, flat: Bool = false,
                        detailTick: Int? = nil, bias: Int = 0, full: Bool = false) throws -> CVPixelBuffer {
         var storage: CVPixelBuffer?
         let format = full ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
@@ -18,14 +18,14 @@ struct BenchmarkReferenceTests {
         let uv = try #require(CVPixelBufferGetBaseAddressOfPlane(buffer, 1)).assumingMemoryBound(to: UInt8.self)
         let strideY = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
         let strideUV = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
-        let checksum = 0xA5 ^ (tick / 256) ^ (tick % 256)
-        let word = (0xD7000000 + 256 * tick + checksum) ^ corruption
-        for bit in 0..<32 {
-            let on = word & (1 << (31 - bit)) != 0
+        let checksum = 0xA5 ^ (ordinal / 256) ^ (ordinal % 256) ^ (tick / 256) ^ (tick % 256)
+        let word = (0xD70000000000 + (ordinal << 24) + 256 * tick + checksum) ^ corruption
+        for bit in 0..<48 {
+            let on = word & (1 << (47 - bit)) != 0
             for row in 24..<88 {
                 let bright = on == (row < 56)
                 let luma: Int32 = flat ? 128 : (bright ? 224 : 32)
-                memset(y.advanced(by: row * strideY + 600 + bit * 24), luma, 24)
+                memset(y.advanced(by: row * strideY + 600 + bit * 16), luma, 16)
             }
         }
         let movement = 2 * (detailTick ?? tick)
@@ -49,16 +49,20 @@ struct BenchmarkReferenceTests {
     }
 
     @Test func readsKnownTicksAndKeepsCorruptSubmissionsInOrder() throws {
-        var reference = BenchmarkReference(limit: 6)
+        var reference = BenchmarkReference(limit: 9)
         reference.sample(try frame(tick: 0xA13F, corruption: 1))
         #expect(reference.summary.detailSamples == 0)
         #expect(reference.summary.lumaPsnrDb == nil)
-        reference.sample(try frame(tick: 0xA13F))
-        reference.sample(try frame(tick: 0, corruption: 1 << 31))
+        reference.sample(try frame(tick: 0xA13F, ordinal: 0x12FF))
+        reference.sample(try frame(tick: 0xA13F, ordinal: 0x1300))
+        reference.sample(try frame(tick: 0, corruption: 1 << 47))
+        reference.sample(try frame(tick: 0, corruption: 1 << 36))
+        reference.sample(try frame(tick: 0, corruption: 1 << 22))
         reference.sample(try frame(tick: 0, flat: true))
         reference.sample(try frame(tick: 0))
-        reference.sample(try frame(tick: 65535))
-        #expect(reference.summary.ticks == [-1, 0xA13F, -1, -1, 0, 65535])
+        reference.sample(try frame(tick: 65535, ordinal: 65535))
+        #expect(reference.summary.ids == [-1, 0x12FF, 0x1300, -1, -1, -1, -1, 0, 65535])
+        #expect(reference.summary.ticks == [-1, 0xA13F, 0xA13F, -1, -1, -1, -1, 0, 65535])
     }
 
     @Test func knownErrorHasSeparateLumaAndChromaPeaks() throws {
@@ -67,6 +71,7 @@ struct BenchmarkReferenceTests {
         for _ in 0..<32 { reference.sample(pixels) }
         let summary = reference.summary
         #expect(summary.ticks.count == 31)
+        #expect(summary.ids.count == summary.ticks.count)
         #expect(summary.detailSamples == 3)
         let y = try #require(summary.lumaPsnrDb)
         let uv = try #require(summary.chromaPsnrDb)
