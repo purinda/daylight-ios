@@ -87,6 +87,14 @@ struct RealHostConnectionTests {
         }
         let output = StandInOutput()
         let sound = DesktopSound(output: output, center: NotificationCenter())
+        #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+        if ProcessInfo.processInfo.environment["DAYLIGHT_REFERENCE_STREAM"] == "1" {
+            let test = LiveConnectionService(store: StandInPairings([paired]), dialer: dialer, account: account,
+                                             sound: sound, playsSound: { true }, allowsHEVC: true)
+            try await checkFieldSession(test, route: route, directory: directory)
+            return
+        }
+        #endif
         #if DAYLIGHT_SESSION_DIAGNOSTICS
         if ProcessInfo.processInfo.environment["DAYLIGHT_BENCHMARK"] == "1" {
             try #require(internet)
@@ -387,3 +395,49 @@ struct RealHostConnectionTests {
         }
     }
 }
+
+#if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
+extension RealHostConnectionTests {
+    /// The same diagnostic connection as the physical app, with a short
+    /// timer and a synthetic Mac on loopback. The host checks the request.
+    private func checkFieldSession(_ service: LiveConnectionService, route: ConnectionRoute,
+                                   directory: URL) async throws {
+        let trace = ConnectionTrace()
+        let ends = Reports<SessionEnd>()
+        var desktop: (any DesktopSession)?
+        var timedOut = false
+        let recorder = DeviceBenchmark(directory: directory, duration: .seconds(5)) {
+            timedOut = true
+            desktop?.disconnect()
+            desktop = nil
+        }
+        trace.benchmark = recorder
+        let id = trace.begin()
+        trace.dialing(route)
+        let session = try await trace.duringAttempt(id) {
+            try await service.connect(route, picture: DeviceBenchmark.picture, ended: ends.report)
+        }
+        desktop = session
+        defer { desktop?.disconnect(); desktop = nil }
+        trace.record(.connected)
+        #expect(!session.takesInput)
+        #expect(session.pictureSize == CGSize(width: 1920, height: 1080))
+        let (window, _) = try window(showing: DesktopBackdrop(desktop: DesktopDisplay(session), isOpen: true,
+                                                              macName: "Test desktop"),
+                                     size: CGSize(width: 800, height: 450))
+        defer { window.isHidden = true }
+        // A readable enqueue marker alone cannot prove a visible picture.
+        try await until { !Screenshot(of: window).shade(at: CGPoint(x: 400, y: 225)).isNear(.black) }
+        try Screenshot.png(of: window).write(to: directory.appending(component: "field-picture.png"))
+        try await until { timedOut || ends.count > 0 }
+        try #require(timedOut)
+        let log = directory.appending(component: id.uuidString + ".json")
+        let data = try Data(contentsOf: log)
+        struct Reading: Decodable { let outcome: String; let submitted: Int }
+        let reading = try JSONDecoder().decode(Reading.self, from: data)
+        #expect(reading.outcome == "shortRun")
+        #expect(reading.submitted > 1)
+        try FileManager.default.moveItem(at: log, to: directory.appending(component: "field-client.json"))
+    }
+}
+#endif
