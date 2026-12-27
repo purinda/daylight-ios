@@ -14,11 +14,19 @@ turned on, and on the same network to computers running Sunshine.
 
 ## Setup and last screen thumbnails
 
-On first launch, **Set up Daylight** explains how to download the Mac app,
-start hosting and pair. Use **Share download link** to send the Mac download
-page to another device. **Using Sunshine instead?** opens the local Sunshine
-instructions. Discovery starts after **Continue**. You can reopen the guide
-at any time from **Settings → Setup Guide**.
+On first launch and in **Settings → Setup Guide**, **Local network** opens
+first. It covers downloading Daylight for Mac, starting hosting and pairing
+without an account. **Share download link** sends the Mac download page to
+another device. **Using Sunshine instead?** opens local Sunshine instructions.
+
+**Over the internet** explains how to sign in with the same Apple Account
+in Daylight on both devices after pairing locally. Keep your Mac awake and
+hosting. To test before leaving, switch to mobile data or another Wi-Fi
+network, then tap **Connect** under **On your account**. On your home
+network, the same Mac may appear only under **On this network**.
+
+Switching tabs or opening help doesn’t start sign-in or discovery. On
+first launch, discovery starts when you tap **Continue**.
 
 By default, each paired computer shows a small image of the last display
 viewed on this iPhone or iPad. Anyone who can see the computer list on
@@ -124,8 +132,8 @@ xcodebuild test -project Daylight.xcodeproj -scheme Daylight \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO
 ```
 
-The toolbar and display menu tests use the simulator’s accessibility
-tree. If both suites time out waiting for controls, check that
+The setup guide, toolbar and display menu tests use the simulator’s
+accessibility tree. If they time out waiting for controls, check that
 accessibility and accessibility automation are enabled in the simulator.
 
 Signing in needs the address of Daylight's account service, which this
