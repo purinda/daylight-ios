@@ -39,6 +39,42 @@ struct WelcomeTests {
         #expect(harness.discovery.isLooking)
     }
 
+    @Test func macDownloadIsThePublicLandingPage() {
+        #expect(DaylightWebsite.macDownload.absoluteString == "https://daylight-rd.app/")
+    }
+
+    @Test func sunshineHelpReturnsToWelcomeBeforeDiscovery() {
+        let navigation = Scenario.sunshineSetup.makeNavigation()
+        let model = Scenario.sunshineSetup.makeModel()
+        model.becameActive()
+        #expect(navigation.showsSunshineSetup)
+        #expect(!navigation.showsSettings)
+        #expect(model.showsWelcome)
+        navigation.showsSunshineSetup = false
+        #expect(model.showsWelcome)
+        model.finishWelcome()
+        #expect(!model.showsWelcome)
+        #expect(model.macs.network == .macs([.studio(.notPaired(hostName: "studio.local"))]))
+    }
+
+    @Test func setupGuideReturnsToSettingsWithBothPairings() async {
+        let navigation = Scenario.setupGuide.makeNavigation()
+        let (model, ready) = Scenario.setupGuide.prepare()
+        await ready.value
+        #expect(!model.showsWelcome)
+        #expect(navigation.showsSettings)
+        #expect(navigation.settingsPath == [.setupGuide])
+        #expect(!navigation.showsSunshineSetup)
+        #expect(navigation.settingsPath.first?.macID == nil)
+        let paired = model.pairedMacs
+        #expect(paired.map(\.id) == [SampleMacs.studioID, SampleMacs.airID])
+        navigation.goBack()
+        #expect(navigation.showsSettings)
+        #expect(navigation.settingsPath.isEmpty)
+        #expect(!model.showsWelcome)
+        #expect(model.pairedMacs == paired)
+    }
+
     @Test func remembersWelcomeBetweenLaunches() throws {
         let suite = "WelcomeTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

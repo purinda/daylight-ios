@@ -1,6 +1,8 @@
 import SwiftUI
 
 enum DaylightWebsite {
+    /// Link to the current download instead of pinning a release archive.
+    static let macDownload = URL(string: "https://daylight-rd.app/")!
     static let privacy = URL(string: "https://daylight-rd.app/privacy/")!
     static let support = URL(string: "https://daylight-rd.app/support/")!
     static let sourceCode = URL(string: "https://github.com/purinda/daylight-ios")!
@@ -23,6 +25,11 @@ struct SettingsScreen: View {
                     desktop
                     thisDevice
                     SettingsSection(title: nil) {
+                        NavigationLink(value: SettingsPage.setupGuide) {
+                            SettingsRow(showsChevron: true) { Text("Setup Guide") }
+                        }
+                        .buttonStyle(.settingsRow)
+                        RowDivider()
                         WebsiteRow(title: "Privacy Policy", destination: DaylightWebsite.privacy)
                         RowDivider()
                         WebsiteRow(title: "Contact Support", destination: DaylightWebsite.support)
@@ -245,6 +252,8 @@ struct SettingsScreen: View {
             }
             .navigationTitle("Pointer")
             .navigationBarTitleDisplayMode(.inline)
+        case .setupGuide:
+            SetupGuideView(device: model.device, showsSunshineSetup: $navigation.showsSunshineSetup)
         case .licences:
             LicencesView()
         case .licence(let licence):

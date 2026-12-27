@@ -9,6 +9,10 @@ enum Scenario: String, CaseIterable, Sendable {
     case demo
     /// Welcome (Main).
     case firstRun
+    /// Welcome with the alternative Sunshine instructions open.
+    case sunshineSetup
+    /// Setup Guide reopened over the sample paired computers in Settings.
+    case setupGuide
     /// Looking for Macs on this network (MacsLoading).
     case looking
     /// Studio Mac found, not paired (Macs).
@@ -192,6 +196,12 @@ enum Scenario: String, CaseIterable, Sendable {
              .sessionEnded, .signInAgainFailed, .accountDeleted, .sunshineOtherApp, .sunshineDidNotStart,
              .sunshineRemoved, .sunshineLost:
             return AppNavigation()
+        case .sunshineSetup:
+            let navigation = AppNavigation()
+            navigation.showsSunshineSetup = true
+            return navigation
+        case .setupGuide:
+            return AppNavigation(showsSettings: true, settingsPath: [.setupGuide])
         case .desktop, .desktopSunshine:
             // The toolbar stays, rather than hiding after a few seconds.
             return AppNavigation(desktop: DesktopChrome(sleep: { _ in try await suspendUntilCancelled() }))
@@ -253,18 +263,19 @@ enum Scenario: String, CaseIterable, Sendable {
         account.signInResult = setup.signIn
         account.deleteResult = setup.deletion
         let connections = FakeConnectionService(outcome: setup.connection)
+        let startsOnWelcome = self == .firstRun || self == .sunshineSetup
         let preferences: any Preferences
         if self == .demo {
             preferences = StoredPreferences(.standard)
         } else {
-            let fake = FakePreferences(hasSeenWelcome: self != .firstRun)
+            let fake = FakePreferences(hasSeenWelcome: !startsOnWelcome)
             fake.pictureSettings = setup.pictures
             preferences = fake
         }
         let model = AppModel(device: .current, discovery: discovery, pairing: pairing, account: account,
                              connections: connections, preferences: preferences, clipboard: FakeClipboard(),
                              networkPaths: FakeNetworkPaths(), timing: Timing(search: setup.search))
-        guard self != .demo, self != .firstRun else { return (model, Task {}) }
+        guard self != .demo, !startsOnWelcome else { return (model, Task {}) }
         model.becameActive()
         // A search that ends at once is part of the state; a long one isn't.
         let search = setup.search == .zero ? model.searchTimer : nil
@@ -368,13 +379,13 @@ enum Scenario: String, CaseIterable, Sendable {
             return Setup(macsAtAddresses: [SampleMacs.address: SampleMacs.studioAtAddress],
                          pairing: .acceptAfter(.seconds(4)), connection: .connectAfter(.seconds(2)),
                          search: .seconds(10))
-        case .firstRun:
+        case .firstRun, .sunshineSetup:
             return Setup()
         case .looking:
             return Setup(nearby: nil, search: Self.stillForADay)
         case .macFound:
             return Setup(search: Self.stillForADay)
-        case .paired, .settings, .macDetail, .pictureResolution, .pointer, .licences, .licenceText, .forgetMac:
+        case .paired, .settings, .setupGuide, .macDetail, .pictureResolution, .pointer, .licences, .licenceText, .forgetMac:
             return Setup(pairs: Self.bothPaired)
         case .forgetFailed:
             return Setup(pairs: Self.bothPaired, cannotForget: true, start: { model, _ in

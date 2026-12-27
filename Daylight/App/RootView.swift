@@ -15,7 +15,9 @@ struct RootView: View {
         Group {
             switch screen {
             case .welcome:
-                WelcomeView(device: model.device) { model.finishWelcome() }
+                WelcomeView(device: model.device, showsSunshineSetup: $navigation.showsSunshineSetup) {
+                    model.finishWelcome()
+                }
             case .macs:
                 MacsScreen(model: model, openSettings: { navigation.openSettings() })
             case .connecting(let mac):

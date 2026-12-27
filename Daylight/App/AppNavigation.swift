@@ -8,6 +8,8 @@ import Observation
 @Observable
 final class AppNavigation {
     var showsSettings: Bool
+    /// Sunshine instructions can open from Welcome or from Setup Guide.
+    var showsSunshineSetup = false
     /// The pages pushed in Settings, the last on top.
     var settingsPath: [SettingsPage]
     /// The confirmation over Settings, while it asks.
@@ -68,6 +70,8 @@ enum SettingsPage: Hashable, Sendable {
     case resolution(MacID)
     /// The pointer mode a desktop opens in.
     case pointer
+    /// Revisit setup without running the first-launch flow.
+    case setupGuide
     /// Daylight's licence and those of the software it includes.
     case licences
     /// One licence, in full.
@@ -77,7 +81,7 @@ enum SettingsPage: Hashable, Sendable {
     var macID: MacID? {
         switch self {
         case .mac(let id), .resolution(let id): id
-        case .pointer, .licences, .licence: nil
+        case .pointer, .setupGuide, .licences, .licence: nil
         }
     }
 }
