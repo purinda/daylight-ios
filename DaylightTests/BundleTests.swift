@@ -19,6 +19,16 @@ struct BundleTests {
         #expect(account["NSPrivacyCollectedDataTypeTracking"] as? Bool == false)
         #expect(account["NSPrivacyCollectedDataTypePurposes"] as? [String]
                 == ["NSPrivacyCollectedDataTypePurposeAppFunctionality"])
+        #expect(collected.count == 3)
+        for kind in ["CoarseLocation", "ProductInteraction"] {
+            let stats = try #require(collected.first {
+                $0["NSPrivacyCollectedDataType"] as? String == "NSPrivacyCollectedDataType" + kind
+            })
+            #expect(stats["NSPrivacyCollectedDataTypeLinked"] as? Bool == false)
+            #expect(stats["NSPrivacyCollectedDataTypeTracking"] as? Bool == false)
+            #expect(stats["NSPrivacyCollectedDataTypePurposes"] as? [String]
+                    == ["NSPrivacyCollectedDataTypePurposeAnalytics"])
+        }
         let accesses = try #require(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
         for (category, reasons) in [("UserDefaults", ["CA92.1"]), ("SystemBootTime", ["35F9.1"]),
                                     ("FileTimestamp", ["C617.1", "3B52.1"])] {
