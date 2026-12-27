@@ -1,6 +1,40 @@
 # Daylight for iPhone and iPad
 
-## App Store Connect draft
+## Version 1.1 (5)
+
+### What’s new
+
+Switch between displays on your Mac without leaving your session. Tap
+Display in the toolbar to pick another screen. Update your Mac to
+Daylight 1.5 or later for this feature and a more responsive pointer.
+
+Your computer list now shows where you left off. Each thumbnail stays on
+this device. To clear one and stop saving it, select the computer in
+Settings and turn off Remember Last Screen.
+
+New to Daylight? The setup guide walks you through downloading Daylight
+for Mac, starting a host and pairing your devices. Reopen it anytime in
+Settings.
+
+### App privacy for this release
+
+Keep User ID linked to the account for app functionality. Declare Coarse
+Location and Product Interaction for analytics, both unlinked and without
+tracking. The coordinator keeps aggregate country counts and estimated
+daily active account totals in memory for up to seven days. The country
+comes from the network edge. Daylight requests no location permission.
+
+### Submission checks
+
+- Check the production account origin and build number on both the
+  archive and exported app. The [source revisions](../README.md#app-store-source)
+  identify the matching app and library.
+- The Sunshine client still bundles OpenSSL. Review the same standard
+  encryption declaration and storefront exclusions as build 3 before
+  submission.
+- Verify the public Mac download supports display switching before release.
+
+## Original App Store Connect draft
 
 This English (Australia) copy describes the original draft for build 1.
 Review the wording against the final feature set before submission.

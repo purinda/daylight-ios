@@ -74,33 +74,35 @@ the system paste button to send text to the Mac. Choose Send a File to
 upload. Incoming files appear in Files under Daylight → Received only
 after verification. A failed sharing stream leaves the desktop connected.
 
-Physical devices still need sound and mobile network checks. The
-iPad mouse and trackpad support has been tested only in the simulator.
-Pinch to zoom in Trackpad mode has been tested there with the Mac app's own
-host code and a made-up desktop, but not with a real Mac. No released Mac
-app says where its pointer is yet.
+On compatible Macs, the iPhone or iPad draws the remote pointer locally.
+A local session can request up to 120 fps when the display, power mode,
+temperature, resolution and bitrate allow. Internet sessions, 4K and
+Sunshine keep a 60 fps ceiling.
 
-In a build that names Daylight's account service (see Building), the app
-also signs in with Apple, lists the Macs on the account and deletes the
-account, through the kit. That hasn't been tried with Apple or a real
-service yet. In a build that names no service, Sign in with Apple ends in
-an alert.
+Build with the Daylight account origin to enable Sign in with Apple,
+account discovery and account deletion. Without an origin, local pairing
+and streaming still work.
 
-- [docs/design.md](docs/design.md): decisions, assumptions, journeys,
-  architecture, changes needed elsewhere, risks and milestones.
+See the [design notes](docs/design.md) for user journeys, architecture,
+assumptions and milestones.
 
-## Source for iOS 1.0 (3)
+## App Store source
 
 Daylight is available under the [GNU General Public License, version 3](LICENSE),
 with the App Store Distribution Exception. Third-party components retain
 [their own licences](Daylight/Resources/Licences).
 
-Build 3 uses the app code at `173594a` and
+Version 1.1 (5) uses [the app code at `7bae722`](https://github.com/purinda/daylight-ios/tree/7bae722168a9cf9024d88fbc2981f2baae89e731)
+with `MARKETING_VERSION=1.1`, `CURRENT_PROJECT_VERSION=5` and
+[DaylightKit at `9cddff7`](https://github.com/purinda/daylight-kit/tree/9cddff7c6ef69cf554a82bc35ef54efcad133c33).
+
+Version 1.0 (3) uses the app code at `173594a` and
 [DaylightKit at `e92ac67`](https://github.com/purinda/daylight-kit/tree/e92ac67854424c3b820fa2065352c446439b09c4).
 Keep the `daylight-ios` and `daylight-kit` directories beside each other.
 [GameStream/prepare-core.sh](GameStream/prepare-core.sh) pins the sources
-and checksums of the native dependencies for Sunshine. The release uses
-`DAYLIGHT_ACCOUNT_ORIGIN=https://api.daylight-rd.app`.
+and checksums of the native dependencies for Sunshine. Both releases use
+`DAYLIGHT_ACCOUNT_ORIGIN=https://api.daylight-rd.app` and the Release
+configuration without diagnostic or reference-stream flags.
 
 ## Building
 
@@ -121,6 +123,10 @@ project edits. The app runs on iOS and iPadOS 18 or later, but only iOS
 xcodebuild test -project Daylight.xcodeproj -scheme Daylight \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO
 ```
+
+The toolbar and display menu tests use the simulator’s accessibility
+tree. If both suites time out waiting for controls, check that
+accessibility and accessibility automation are enabled in the simulator.
 
 Signing in needs the address of Daylight's account service, which this
 repository leaves out. A build names it in the `DAYLIGHT_ACCOUNT_ORIGIN`
