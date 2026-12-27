@@ -157,6 +157,7 @@ struct MacsScreen: View {
         VStack(spacing: 12) {
             ForEach(cards) { card in
                 MacCardView(card: card, isLarge: macs.isLarge(card),
+                            lastScreen: model.lastScreens.image(for: card),
                             pair: { model.startPairing(card.id) },
                             connect: { model.connect(to: card.id) },
                             pairAgain: { model.pairAgain(card.id) })

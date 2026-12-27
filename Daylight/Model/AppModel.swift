@@ -19,7 +19,10 @@ final class AppModel {
     // MARK: Macs
 
     private(set) var nearby = Nearby()
-    private(set) var pairs: [PairedMac]
+    let lastScreens: LastScreens
+    private(set) var pairs: [PairedMac] {
+        didSet { lastScreens.synchronize(pairs) }
+    }
     private(set) var account: AccountStatus
     private(set) var accountMacs: AccountMacs = .loading
     /// What an alert says about the account, until answered.
@@ -133,6 +136,7 @@ final class AppModel {
     @ObservationIgnored private var networkPath: NetworkPath?
     @ObservationIgnored private var session: (any DesktopSession)? {
         didSet {
+            if session == nil { lastScreens.finish(desktop?.lastScreen) }
             displays?.close()
             #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
             if trace.benchmark != nil {
@@ -169,7 +173,9 @@ final class AppModel {
          preferences: any Preferences,
          clipboard: any ClipboardWriter,
          networkPaths: any NetworkPathMonitoring,
-         timing: Timing = Timing()) {
+         timing: Timing = Timing(),
+         lastScreens: LastScreens = LastScreens()) {
+        self.lastScreens = lastScreens
         self.device = device
         self.discovery = discovery
         self.pairing = pairing
@@ -187,6 +193,7 @@ final class AppModel {
         desktopPointerMode = preferences.pointerMode
         playsSound = preferences.playsSound
         pictureSettingsByMac = preferences.pictureSettings
+        lastScreens.synchronize(pairs)
     }
 
     // MARK: Lifecycle
@@ -734,6 +741,7 @@ final class AppModel {
             pairingStep = .failed(request, failure, at: timing.now())
         } else {
             pairs = pairing.pairedMacs
+            lastScreens.clear(request.mac.id)
             // Pairing proved the Mac over the pinned connection, as
             // discovery reports it from now on.
             if let index = nearby.macs.firstIndex(where: { $0.id == request.mac.id }) {
@@ -904,7 +912,11 @@ final class AppModel {
                 #endif
                 self.session = session
                 connection = .connected(mac)
-                desktop = DesktopDisplay(session)
+                var display = DesktopDisplay(session)
+                #if !DAYLIGHT_REFERENCE_STREAM
+                if display.pictures != nil { display.lastScreen = lastScreens.begin(mac.id) }
+                #endif
+                desktop = display
                 connectTask = nil
             } catch is CancellationError {
                 return
@@ -986,6 +998,7 @@ final class AppModel {
         guard attempt == current, connection == .connecting(mac) else { return }
         connectTask = nil
         connection = .idle
+        if failure == .notPaired || failure == .blocked { lastScreens.clear(mac.id) }
         alert = ConnectionAlert(mac: mac, reason: .failed(failure), device: device)
     }
 
@@ -1003,6 +1016,7 @@ final class AppModel {
 
     private func sessionEnded(_ end: SessionEnd, attempt current: Int) {
         guard attempt == current, case .connected(let mac) = connection else { return }
+        if end == .revoked { lastScreens.clear(mac.id) }
         session = nil
         connection = .ended(mac)
         alert = ConnectionAlert(mac: mac, reason: .ended(end), device: device)

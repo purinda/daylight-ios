@@ -17,7 +17,7 @@ struct DesktopBackdrop: View {
     var body: some View {
         if let pictures = desktop?.pictures {
             if isOpen {
-                DesktopPictureView(pictures: pictures, macName: macName)
+                DesktopPictureView(pictures: pictures, macName: macName, lastScreen: desktop?.lastScreen)
             } else {
                 Color.black
             }

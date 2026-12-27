@@ -66,7 +66,15 @@ final class AppStart {
             self.init(makeModel: AppModel.onThisDevice,
                       removeDamagedRecord: { try DeviceIdentityStore.removeDamagedRecord(from: DeviceKeychainStorage()) })
         case .scenario(let scenario):
-            self.init(navigation: scenario.makeNavigation(), makeModel: scenario.makeModel)
+            self.init(navigation: scenario.makeNavigation(), makeModel: {
+                let model = scenario.makeModel()
+                #if DEBUG
+                if UserDefaults.standard.bool(forKey: "sampleLastScreens") {
+                    model.lastScreens.addExamples()
+                }
+                #endif
+                return model
+            })
         }
     }
 
@@ -154,6 +162,12 @@ extension AppModel {
         let discovery = LiveDiscoveryService(checks: checks, store: store)
         let preferences = StoredPreferences(.standard)
         let sound = DesktopSound()
+        #if DAYLIGHT_REFERENCE_STREAM
+        let screens = LastScreens()
+        #else
+        let screens = LastScreens(store: store, defaults: .standard,
+                                  folder: URL.cachesDirectory.appending(component: "DaylightLastScreens"))
+        #endif
         let model = AppModel(identity: macs.identity, store: store, discovery: discovery,
                              preferences: preferences,
                              networkPaths: SystemNetworkPaths(),
@@ -161,7 +175,8 @@ extension AppModel {
                              dialer: DirectDialer(identity: macs.identity), sound: sound,
                              sunshine: SunshineConnectionService(
                                  store: sunshine, desktops: SunshineDesktops(streams: DesktopStreams(client: gameStream)),
-                                 sound: sound, playsSound: { preferences.playsSound }))
+                                 sound: sound, playsSound: { preferences.playsSound }),
+                             lastScreens: screens)
         #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
         model.trace.benchmark = DeviceBenchmark(keepAwake: true) { [weak model] in model?.benchmarkExpired() }
         #endif
@@ -179,7 +194,8 @@ extension AppModel {
     convenience init(identity: DeviceIdentity, store: any PairingStore, discovery: LiveDiscoveryService,
                      preferences: any Preferences,
                      networkPaths: any NetworkPathMonitoring, account: any AccountService = noAccount(),
-                     dialer: any DesktopDialing, sound: DesktopSound, sunshine: any ConnectionService) {
+                     dialer: any DesktopDialing, sound: DesktopSound, sunshine: any ConnectionService,
+                     lastScreens: LastScreens = LastScreens()) {
         self.init(device: .current, discovery: discovery,
                   pairing: LivePairingService(identity: identity, device: .current, store: store, discovery: discovery),
                   account: account,
@@ -187,7 +203,8 @@ extension AppModel {
                       macs: LiveConnectionService(store: store, dialer: dialer, account: account as? LiveAccountService,
                                                   sound: sound, playsSound: { preferences.playsSound }),
                       sunshine: sunshine, store: store),
-                  preferences: preferences, clipboard: SystemClipboard(), networkPaths: networkPaths)
+                  preferences: preferences, clipboard: SystemClipboard(), networkPaths: networkPaths,
+                  lastScreens: lastScreens)
     }
 
     /// The account at the service that `info`, the app's Info.plist, names,

@@ -45,6 +45,7 @@ struct MacSettingsView: View {
                 VStack(spacing: 0) {
                     header(mac)
                     picture
+                    rememberLastScreen
                     forgetRow(mac)
                 }
                 .frame(maxWidth: Layout.readableWidth)
@@ -78,7 +79,7 @@ struct MacSettingsView: View {
 
     private func header(_ mac: MacSummary) -> some View {
         HStack(spacing: 12) {
-            MacArtwork(cornerRadius: 12)
+            MacArtwork(cornerRadius: 12, lastScreen: model.lastScreens.image(for: id))
                 .frame(width: artSize, height: artSize)
             VStack(alignment: .leading, spacing: 2) {
                 Text(mac.name)
@@ -197,6 +198,18 @@ struct MacSettingsView: View {
                         model.setBitrate(draft.chooseManual(), for: id)
                     }
                 })
+    }
+
+    private var rememberLastScreen: some View {
+        SettingsSection(title: nil, footer: Text("Save a thumbnail on this \(model.device.rawValue) after each session. Turn this off to delete it.")) {
+            SettingsRow {
+                Toggle("Remember Last Screen", isOn: Binding(
+                    get: { model.lastScreens.enabled(for: id) },
+                    set: { model.lastScreens.setEnabled($0, for: id) }
+                ))
+                .tint(Color(.button))
+            }
+        }
     }
 
     // MARK: Forget

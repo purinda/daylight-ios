@@ -6,6 +6,7 @@ import SwiftUI
 struct MacCardView: View {
     let card: MacCard
     let isLarge: Bool
+    var lastScreen: UIImage?
     let pair: () -> Void
     let connect: () -> Void
     let pairAgain: () -> Void
@@ -15,7 +16,7 @@ struct MacCardView: View {
     var body: some View {
         if isLarge {
             VStack(spacing: 0) {
-                MacArtwork()
+                MacArtwork(lastScreen: lastScreen, showsBadge: true)
                     .frame(height: 150)
                 details(nameFont: .cardTitle, statusSpacing: 3, connectPadding: 22)
                     .padding(EdgeInsets(top: 14, leading: 16, bottom: 16, trailing: 16))
@@ -23,7 +24,7 @@ struct MacCardView: View {
             .card()
         } else {
             HStack(spacing: 12) {
-                MacArtwork(cornerRadius: 12, dimmed: !canConnect)
+                MacArtwork(cornerRadius: 12, dimmed: !canConnect, lastScreen: lastScreen)
                     .frame(width: 56, height: 56)
                 details(nameFont: .headline, statusSpacing: 2, connectPadding: 18)
             }

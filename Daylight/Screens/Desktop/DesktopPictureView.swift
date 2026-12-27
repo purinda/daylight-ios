@@ -13,6 +13,7 @@ struct DesktopPictureView: UIViewRepresentable {
     let pictures: any DesktopPictures
     /// The name of the Mac whose desktop this is, for VoiceOver.
     let macName: String
+    var lastScreen: LastScreenCapture?
 
     func makeUIView(context: Context) -> PictureHostView {
         PictureHostView()
@@ -20,6 +21,7 @@ struct DesktopPictureView: UIViewRepresentable {
 
     func updateUIView(_ view: PictureHostView, context: Context) {
         view.accessibilityLabel = String(localized: "Desktop of \(macName)")
+        view.lastScreen = lastScreen
         view.pictures = pictures
     }
 
@@ -33,6 +35,8 @@ struct DesktopPictureView: UIViewRepresentable {
 /// window, and no longer: when either ends the layer leaves the screen at
 /// once, so a picture never stays up after its desktop has gone.
 final class PictureHostView: UIView {
+    var lastScreen: LastScreenCapture?
+
     /// The pictures to show, the newest at once. Nil shows none.
     var pictures: (any DesktopPictures)? {
         didSet { showOrStop() }
@@ -83,7 +87,7 @@ final class PictureHostView: UIView {
         let view = PictureLayerView(frame: bounds)
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(view)
-        let feed = PictureFeed(renderer: view.displayLayer.sampleBufferRenderer)
+        let feed = PictureFeed(renderer: view.displayLayer.sampleBufferRenderer, lastScreen: lastScreen)
         let pacer = PicturePacer(feed: feed)
         #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
         (wanted as? any BenchmarkPictures)?.observe(pacer)

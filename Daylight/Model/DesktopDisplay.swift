@@ -15,6 +15,7 @@ struct DesktopDisplay {
     let pictures: (any DesktopPictures)?
     /// Whether the Mac takes this device's pointer and keys.
     let takesInput: Bool
+    var lastScreen: LastScreenCapture?
 }
 
 extension DesktopDisplay {

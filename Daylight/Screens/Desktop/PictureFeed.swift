@@ -67,7 +67,10 @@ final class PictureFeed: Sendable {
     }
     #endif
 
-    init(renderer: any PictureRendering) {
+    private let lastScreen: LastScreenCapture?
+
+    init(renderer: any PictureRendering, lastScreen: LastScreenCapture? = nil) {
+        self.lastScreen = lastScreen
         state = OSAllocatedUnfairLock(uncheckedState: State(renderer: renderer))
     }
 
@@ -88,6 +91,7 @@ final class PictureFeed: Sendable {
             }
             guard let sample = Self.sample(of: pixels, like: &state.format) else { return }
             state.renderer.enqueue(sample)
+            lastScreen?.submitted(pixels)
             #if DAYLIGHT_SESSION_DIAGNOSTICS
             state.submitted?(pixels)
             #endif

@@ -12,6 +12,26 @@ clipboard or files.
 The app does not host. It connects to Macs running Daylight with hosting
 turned on, and on the same network to computers running Sunshine.
 
+## Setup and last screen thumbnails
+
+On first launch, **Set up Daylight** explains how to download the Mac app,
+start hosting and pair. Use **Share download link** to send the Mac download
+page to another device. **Using Sunshine instead?** opens the local Sunshine
+instructions. Discovery starts after **Continue**. You can reopen the guide
+at any time from **Settings → Setup Guide**.
+
+By default, each paired computer shows a small image of the last display
+viewed on this iPhone or iPad. Anyone who can see the computer list on
+this device may see sensitive content. The image stays in the device’s
+protected cache. Daylight never uploads it to the account service or syncs
+it to your other devices.
+
+In **Settings → Paired Macs**, select the computer and turn off **Remember
+Last Screen** to delete the thumbnail and stop saving it. Turning the switch
+back on saves a new picture after your next session. Forgetting or replacing
+a pairing clears its previous image. If the cache is purged, the original
+landscape returns until the next session.
+
 ## Status
 
 The design and screens are approved. The app finds and pairs with Macs on

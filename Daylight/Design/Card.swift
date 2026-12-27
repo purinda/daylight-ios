@@ -80,11 +80,17 @@ struct Footnote: View {
     }
 }
 
-/// The Alpine Dawn artwork that stands for a Mac, as in the Mac app (D5).
+/// Show Alpine Dawn whenever there is no trusted local thumbnail to show.
 struct MacArtwork: View {
     var cornerRadius: CGFloat = 0
     /// Grey and faded, for a Mac that can't connect now.
     var dimmed = false
+    var lastScreen: UIImage?
+    var showsBadge = false
+    @Environment(\.scenePhase) private var phase
+
+    // Avoid including a private desktop in the app switcher.
+    private var thumbnail: UIImage? { phase == .active ? lastScreen : nil }
 
     var body: some View {
         Color.clear
@@ -92,7 +98,7 @@ struct MacArtwork: View {
                 // Clipping hides what doesn't fit of the picture, but it
                 // would still take the touches there, over the buttons of
                 // the card above.
-                Image(.alpineDawn)
+                (thumbnail.map { Image(uiImage: $0) } ?? Image(.alpineDawn))
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .allowsHitTesting(false)
@@ -102,5 +108,21 @@ struct MacArtwork: View {
             .grayscale(dimmed ? 1 : 0)
             .opacity(dimmed ? 0.55 : 1)
             .accessibilityHidden(true)
+            .overlay(alignment: .bottomLeading) {
+                if showsBadge, thumbnail != nil {
+                    HStack(spacing: 5) {
+                        Image(systemName: "clock").accessibilityHidden(true)
+                        Text("Last session")
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.black.opacity(0.75), in: Capsule())
+                    .padding(.leading, 11)
+                    .padding(.bottom, 10)
+                    .allowsHitTesting(false)
+                }
+            }
     }
 }

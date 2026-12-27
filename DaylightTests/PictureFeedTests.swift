@@ -52,6 +52,27 @@ private final class StandInRenderer: PictureRendering {
 
 /// How a desktop's pictures reach what draws them.
 struct PictureFeedTests {
+    @MainActor
+    @Test func lastScreenUsesTheNewestSubmittedDisplayAndIgnoresSkippedPictures() async throws {
+        let screens = LastScreens()
+        screens.synchronize([SampleMacs.pairedStudio])
+        let session = try #require(screens.begin(SampleMacs.studioID))
+        let renderer = StandInRenderer()
+        let pacer = PicturePacer(feed: PictureFeed(renderer: renderer, lastScreen: session))
+        pacer.offer(try madeUpPicture(width: 64, height: 36))
+        pacer.refresh()
+        pacer.offer(try madeUpPicture(width: 720, height: 1280))
+        pacer.refresh()
+        renderer.isReadyForMoreMediaData = false
+        pacer.offer(try madeUpPicture(width: 128, height: 72))
+        pacer.refresh()
+        pacer.stop()
+        await screens.finish(session)?.value
+        let image = try #require(screens.image(for: SampleMacs.studioID))
+        #expect(image.size.width == 540)
+        #expect(image.size.height == 960)
+    }
+
     #if DAYLIGHT_SESSION_DIAGNOSTICS
     @Test func blockedRendererReportsReplacementsAndOnlyActualEnqueues() throws {
         let renderer = StandInRenderer()

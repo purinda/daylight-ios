@@ -51,6 +51,34 @@ struct ScreenRenders {
         }
     }
 
+    /// Opt in with TEST_RUNNER_DAYLIGHT_RENDER_TABLET_LAYOUT=1. These
+    /// exercise a wide layout in the current simulator's window. Its
+    /// system bars and display scale still belong to the running device.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DAYLIGHT_RENDER_TABLET_LAYOUT"] == "1"))
+    func renderTabletLayout() async throws {
+        let folder = try #require(renderFolder)
+        let frame = CGRect(x: 0, y: 0, width: 1032, height: 1376)
+        for scenario in [Scenario.firstRun, .paired, .macDetail] {
+            let paired = scenario != .firstRun
+            let model = Harness(device: .iPad, nearby: .found([SampleMacs.studio]),
+                                pairs: paired ? [SampleMacs.pairedStudio, SampleMacs.pairedAir] : [],
+                                seenWelcome: paired).model
+            #if DEBUG
+            if paired {
+                model.lastScreens.addExamples()
+                #expect(model.lastScreens.image(for: SampleMacs.studioID) != nil)
+            }
+            #endif
+            let root = RootView(model: model, navigation: scenario.makeNavigation())
+            let shown = try await show(root, .light, frame: frame, regularWidth: true)
+            defer { shown.close() }
+            #expect(shown.window.bounds.size == frame.size)
+            #expect(shown.view.traitCollection.horizontalSizeClass == .regular)
+            let name = "\(scenario.rawValue)-tablet-layout.png"
+            try shown.picture().write(to: folder.appending(path: name))
+        }
+    }
+
     /// Let the same settings page show its ProMotion state on simulators
     /// whose display link only supports 60 Hz.
     @Test(arguments: renderedScenarios.filter { $0 == .macDetail || $0 == .macDetailManual }, Variant.allCases)
@@ -161,12 +189,14 @@ struct ScreenRenders {
     }
 
     /// Shows `root` in the same way.
-    private func show(_ root: some View, _ variant: Variant, frame: CGRect? = nil) async throws -> Shown {
+    private func show(_ root: some View, _ variant: Variant, frame: CGRect? = nil,
+                      regularWidth: Bool = false) async throws -> Shown {
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         // Each screen starts upright. On iPhone the desktop turns itself.
         await turnUpright(scene)
 
         let window = UIWindow(windowScene: scene)
+        if regularWidth { window.traitOverrides.horizontalSizeClass = .regular }
         if let frame {
             window.frame = frame
         }

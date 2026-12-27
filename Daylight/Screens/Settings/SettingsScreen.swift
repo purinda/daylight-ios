@@ -172,7 +172,7 @@ struct SettingsScreen: View {
                     NavigationLink(value: SettingsPage.mac(mac.id)) {
                         SettingsRow(showsChevron: true) {
                             HStack(spacing: 12) {
-                                MacArtwork(cornerRadius: 7)
+                                MacArtwork(cornerRadius: 7, lastScreen: model.lastScreens.image(for: mac.id))
                                     .frame(width: artSize, height: artSize)
                                 Text(mac.name)
                             }
