@@ -43,8 +43,8 @@ struct BundleTests {
         let bundle = Bundle.main
         #expect(bundle.bundleIdentifier == "org.nerdstorm.daylight.ios")
         #expect(bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "Daylight")
-        #expect(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == "1.1")
-        #expect(bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "5")
+        #expect(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == "1.1.1")
+        #expect(bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "6")
         #expect(bundle.object(forInfoDictionaryKey: "UIDeviceFamily") as? [Int] == [1, 2])
         #expect(bundle.object(forInfoDictionaryKey: "MinimumOSVersion") as? String == "18.0")
     }

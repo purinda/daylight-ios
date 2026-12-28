@@ -100,6 +100,10 @@ Daylight is available under the [GNU General Public License, version 3](LICENSE)
 with the App Store Distribution Exception. Third-party components retain
 [their own licences](Daylight/Resources/Licences).
 
+Version 1.1.1 (6) uses [the app code at `ec492f9`](https://github.com/purinda/daylight-ios/tree/ec492f98a1eaf887287c876326ebd0947cbd2148)
+with `MARKETING_VERSION=1.1.1`, `CURRENT_PROJECT_VERSION=6` and
+[DaylightKit at `9cddff7`](https://github.com/purinda/daylight-kit/tree/9cddff7c6ef69cf554a82bc35ef54efcad133c33).
+
 Version 1.1 (5) uses [the app code at `7bae722`](https://github.com/purinda/daylight-ios/tree/7bae722168a9cf9024d88fbc2981f2baae89e731)
 with `MARKETING_VERSION=1.1`, `CURRENT_PROJECT_VERSION=5` and
 [DaylightKit at `9cddff7`](https://github.com/purinda/daylight-kit/tree/9cddff7c6ef69cf554a82bc35ef54efcad133c33).
@@ -108,7 +112,7 @@ Version 1.0 (3) uses the app code at `173594a` and
 [DaylightKit at `e92ac67`](https://github.com/purinda/daylight-kit/tree/e92ac67854424c3b820fa2065352c446439b09c4).
 Keep the `daylight-ios` and `daylight-kit` directories beside each other.
 [GameStream/prepare-core.sh](GameStream/prepare-core.sh) pins the sources
-and checksums of the native dependencies for Sunshine. Both releases use
+and checksums of the native dependencies for Sunshine. These builds use
 `DAYLIGHT_ACCOUNT_ORIGIN=https://api.daylight-rd.app` and the Release
 configuration without diagnostic or reference-stream flags.
 
