@@ -14,11 +14,19 @@ turned on, and on the same network to computers running Sunshine.
 
 ## Setup and last screen thumbnails
 
-On first launch, **Set up Daylight** explains how to download the Mac app,
-start hosting and pair. Use **Share download link** to send the Mac download
-page to another device. **Using Sunshine instead?** opens the local Sunshine
-instructions. Discovery starts after **Continue**. You can reopen the guide
-at any time from **Settings → Setup Guide**.
+On first launch and in **Settings → Setup Guide**, **Local network** opens
+first. It covers downloading Daylight for Mac, starting hosting and pairing
+without an account. **Share download link** sends the Mac download page to
+another device. **Using Sunshine instead?** opens local Sunshine instructions.
+
+**Over the internet** explains how to sign in with the same Apple Account
+in Daylight on both devices after pairing locally. Keep your Mac awake and
+hosting. To test before leaving, switch to mobile data or another Wi-Fi
+network, then tap **Connect** under **On your account**. On your home
+network, the same Mac may appear only under **On this network**.
+
+Switching tabs or opening help doesn’t start sign-in or discovery. On
+first launch, discovery starts when you tap **Continue**.
 
 By default, each paired computer shows a small image of the last display
 viewed on this iPhone or iPad. Anyone who can see the computer list on
@@ -92,6 +100,10 @@ Daylight is available under the [GNU General Public License, version 3](LICENSE)
 with the App Store Distribution Exception. Third-party components retain
 [their own licences](Daylight/Resources/Licences).
 
+Version 1.1.1 (6) uses [the app code at `ec492f9`](https://github.com/purinda/daylight-ios/tree/ec492f98a1eaf887287c876326ebd0947cbd2148)
+with `MARKETING_VERSION=1.1.1`, `CURRENT_PROJECT_VERSION=6` and
+[DaylightKit at `9cddff7`](https://github.com/purinda/daylight-kit/tree/9cddff7c6ef69cf554a82bc35ef54efcad133c33).
+
 Version 1.1 (5) uses [the app code at `7bae722`](https://github.com/purinda/daylight-ios/tree/7bae722168a9cf9024d88fbc2981f2baae89e731)
 with `MARKETING_VERSION=1.1`, `CURRENT_PROJECT_VERSION=5` and
 [DaylightKit at `9cddff7`](https://github.com/purinda/daylight-kit/tree/9cddff7c6ef69cf554a82bc35ef54efcad133c33).
@@ -100,7 +112,7 @@ Version 1.0 (3) uses the app code at `173594a` and
 [DaylightKit at `e92ac67`](https://github.com/purinda/daylight-kit/tree/e92ac67854424c3b820fa2065352c446439b09c4).
 Keep the `daylight-ios` and `daylight-kit` directories beside each other.
 [GameStream/prepare-core.sh](GameStream/prepare-core.sh) pins the sources
-and checksums of the native dependencies for Sunshine. Both releases use
+and checksums of the native dependencies for Sunshine. These builds use
 `DAYLIGHT_ACCOUNT_ORIGIN=https://api.daylight-rd.app` and the Release
 configuration without diagnostic or reference-stream flags.
 
@@ -124,8 +136,8 @@ xcodebuild test -project Daylight.xcodeproj -scheme Daylight \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO
 ```
 
-The toolbar and display menu tests use the simulator’s accessibility
-tree. If both suites time out waiting for controls, check that
+The setup guide, toolbar and display menu tests use the simulator’s
+accessibility tree. If they time out waiting for controls, check that
 accessibility and accessibility automation are enabled in the simulator.
 
 Signing in needs the address of Daylight's account service, which this

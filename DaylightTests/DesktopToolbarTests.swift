@@ -263,7 +263,7 @@ extension NSObject {
     }
 
     @MainActor
-    private var spokenElements: [SpokenGroup.Element] {
+    var spokenElements: [SpokenGroup.Element] {
         if isAccessibilityElement {
             return [.init(name: accessibilityLabel ?? "", frame: accessibilityFrame, press: accessibilityActivate)]
         }

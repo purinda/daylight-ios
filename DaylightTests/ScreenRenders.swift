@@ -44,6 +44,9 @@ struct ScreenRenders {
         defer { shown.close() }
         let name = "\(scenario.rawValue)-\(variant.rawValue)"
         try shown.picture().write(to: folder.appending(path: "\(name).png"))
+        if scenario == .firstRun || scenario == .setupGuide {
+            try await renderInternetSetup(shown, folder: folder, name: name)
+        }
         // Where the screen scrolls, as at large text sizes, its end too.
         if scrollToEnd(in: shown.window) {
             try await Task.sleep(for: .seconds(0.5))
@@ -58,7 +61,7 @@ struct ScreenRenders {
     func renderTabletLayout() async throws {
         let folder = try #require(renderFolder)
         let frame = CGRect(x: 0, y: 0, width: 1032, height: 1376)
-        for scenario in [Scenario.firstRun, .paired, .macDetail] {
+        for scenario in [Scenario.firstRun, .setupGuide, .paired, .macDetail] {
             let paired = scenario != .firstRun
             let model = Harness(device: .iPad, nearby: .found([SampleMacs.studio]),
                                 pairs: paired ? [SampleMacs.pairedStudio, SampleMacs.pairedAir] : [],
@@ -74,9 +77,34 @@ struct ScreenRenders {
             defer { shown.close() }
             #expect(shown.window.bounds.size == frame.size)
             #expect(shown.view.traitCollection.horizontalSizeClass == .regular)
-            let name = "\(scenario.rawValue)-tablet-layout.png"
-            try shown.picture().write(to: folder.appending(path: name))
+            let name = "\(scenario.rawValue)-tablet-layout"
+            try shown.picture().write(to: folder.appending(path: "\(name).png"))
+            if scenario == .firstRun || scenario == .setupGuide {
+                try await renderInternetSetup(shown, folder: folder, name: name)
+            }
         }
+    }
+
+    /// Select the other tab in the real screen, then restore the first for
+    /// the existing end-of-scroll render.
+    private func renderInternetSetup(_ shown: Shown, folder: URL, name: String) async throws {
+        let picker = try #require(shown.window.setupPicker)
+        picker.selectedSegmentIndex = 1
+        picker.sendActions(for: .valueChanged)
+        try await Task.sleep(for: .milliseconds(500))
+        try shown.picture().write(to: folder.appending(path: "\(name)-internet.png"))
+        if name.hasSuffix("-light") {
+            let help = try #require(shown.window.spokenElements.first { $0.name == "Can’t connect?" })
+            try #require(help.press())
+            try await Task.sleep(for: .milliseconds(750))
+            try shown.picture().write(to: folder.appending(path: "\(name)-internet-help.png"))
+            let done = try #require(shown.window.spokenElements.first { $0.name == "Done" })
+            try #require(done.press())
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        picker.selectedSegmentIndex = 0
+        picker.sendActions(for: .valueChanged)
+        try await Task.sleep(for: .milliseconds(500))
     }
 
     /// Let the same settings page show its ProMotion state on simulators
