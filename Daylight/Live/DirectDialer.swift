@@ -10,6 +10,16 @@ import DaylightSharing
 import Foundation
 import Network
 
+extension DeviceKind {
+    /// Only the Files location is advertised, never a device name or a sandbox URL.
+    var fileDestination: FileDestination {
+        switch self {
+        case .iPhone: .iPhoneReceived
+        case .iPad: .iPadReceived
+        }
+    }
+}
+
 /// Opens a paired Mac's desktop over the network: a direct connection that
 /// proves both ends with DaylightDirect, a launch over it, and then
 /// DaylightMedia plays what the Mac sends.
@@ -23,6 +33,7 @@ struct DirectDialer: DesktopDialing {
     typealias RemoteConnecting = @Sendable (DirectConnector, DirectoryClient) async throws(DirectConnectionError) -> DirectLink
 
     private let identity: DeviceIdentity
+    private let fileDestination: FileDestination
     private let receivedFolder: URL
     private let connect: Connecting
     private let remote: RemoteConnecting
@@ -30,7 +41,7 @@ struct DirectDialer: DesktopDialing {
     /// Connects as this device, with the identity it paired with. Only
     /// tests substitute the host's LAN port or the address of a loopback
     /// STUN server. Both routes still require the paired Mac to authenticate.
-    init(identity: DeviceIdentity, receivedFolder: URL = ReceivedFolder.url,
+    init(identity: DeviceIdentity, device: DeviceKind, receivedFolder: URL = ReceivedFolder.url,
          remote: @escaping RemoteConnecting = { connector, directory throws(DirectConnectionError) in
              try await connector.connect(overInternetVia: directory)
          },
@@ -38,6 +49,7 @@ struct DirectDialer: DesktopDialing {
              try await connector.connect(onLocalNetworkAt: address)
          }) {
         self.identity = identity
+        fileDestination = device.fileDestination
         self.receivedFolder = receivedFolder
         self.connect = connect
         self.remote = remote
@@ -63,7 +75,7 @@ struct DirectDialer: DesktopDialing {
             throw .connection(error)
         }
         do throws(LaunchError) {
-            let session = try await DirectSession.launch(request, over: link)
+            let session = try await DirectSession.launch(request, over: link, fileDestination: fileDestination)
             #if DAYLIGHT_REFERENCE_STREAM && DAYLIGHT_SESSION_DIAGNOSTICS
             if let benchmark = DeviceBenchmark.active {
                 let reply = session.reply

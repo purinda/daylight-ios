@@ -247,7 +247,7 @@ enum Scenario: String, CaseIterable, Sendable {
     /// An app model, and a task that ends once the model reaches this
     /// scenario's state.
     @MainActor
-    func prepare() -> (model: AppModel, ready: Task<Void, Never>) {
+    func prepare(device: DeviceKind = .current) -> (model: AppModel, ready: Task<Void, Never>) {
         let setup = setup
         // The demo shows a new PIN on each Try Again, as the app does.
         let pairing = FakePairingService(setup.pairs, outcome: setup.pairing,
@@ -272,7 +272,7 @@ enum Scenario: String, CaseIterable, Sendable {
             fake.pictureSettings = setup.pictures
             preferences = fake
         }
-        let model = AppModel(device: .current, discovery: discovery, pairing: pairing, account: account,
+        let model = AppModel(device: device, discovery: discovery, pairing: pairing, account: account,
                              connections: connections, preferences: preferences, clipboard: FakeClipboard(),
                              networkPaths: FakeNetworkPaths(), timing: Timing(search: setup.search))
         guard self != .demo, !startsOnWelcome else { return (model, Task {}) }

@@ -172,7 +172,7 @@ extension AppModel {
                              preferences: preferences,
                              networkPaths: SystemNetworkPaths(),
                              account: accountService(builtInto: Bundle.main.infoDictionary),
-                             dialer: DirectDialer(identity: macs.identity), sound: sound,
+                             dialer: DirectDialer(identity: macs.identity, device: .current), sound: sound,
                              sunshine: SunshineConnectionService(
                                  store: sunshine, desktops: SunshineDesktops(streams: DesktopStreams(client: gameStream)),
                                  sound: sound, playsSound: { preferences.playsSound }),

@@ -32,6 +32,11 @@ struct LaunchRequestPictureTests {
         #expect(request.allowsHEVC == allowsHEVC)
     }
 
+    @Test func fileLocationMatchesTheReceivingDevice() {
+        #expect(DeviceKind.iPhone.fileDestination == .iPhoneReceived)
+        #expect(DeviceKind.iPad.fileDestination == .iPadReceived)
+    }
+
     @Test(arguments: [true, false])
     func asksForSharingInBothDirectionsAndHonoursSound(_ playsSound: Bool) throws {
         let request = try #require(LaunchRequest(PictureSettings(), allowsHEVC: true, playsSound: playsSound))

@@ -276,6 +276,19 @@ private struct TransferRow: View {
                 status
                     .daylightFont(.footnote)
                     .foregroundStyle(Color(.detail))
+                // Reaching 100% still leaves the Mac to confirm the save.
+                if transfer.direction == .sending, transfer.state == .done {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        SymbolIcon("folder", size: 12, box: 14, weight: .medium, relativeTo: .footnote)
+                            .foregroundStyle(Color(.link))
+                        Text("Finder › Downloads › Daylight")
+                            .daylightFont(.footnote)
+                            .foregroundStyle(Color(.text))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel("In Finder on the Mac, open Downloads, then Daylight.")
+                    }
+                    .padding(.top, 3)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)

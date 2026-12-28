@@ -70,7 +70,7 @@ struct RealHostConnectionTests {
             rig.coordinator.rendezvous = rendezvous(meeting.id, in: directory)
             try await account.signIn()
             route = .internet(AccountMac(id: MacID(host: meeting.id), name: paired.name, isOnline: true))
-            dialer = DirectDialer(identity: identity, receivedFolder: received, remote: {
+            dialer = DirectDialer(identity: identity, device: .current, receivedFolder: received, remote: {
                 connector, directory throws(DirectConnectionError) in
                 try await connector.connect(overInternetVia: directory, observing: .loopback(stunPort))
             }, connect: { _, _ throws(DirectConnectionError) in
@@ -80,7 +80,7 @@ struct RealHostConnectionTests {
         } else {
             let mac = NearbyMac(id: MacID(host: meeting.id), name: paired.name, hostName: "127.0.0.1", isPaired: true)
             route = .local(mac)
-            dialer = DirectDialer(identity: identity, receivedFolder: received, connect: {
+            dialer = DirectDialer(identity: identity, device: .current, receivedFolder: received, connect: {
                 connector, address throws(DirectConnectionError) in
                 try await connector.connect(onLocalNetworkAt: address, port: wakePort)
             })

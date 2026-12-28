@@ -85,6 +85,24 @@ struct ScreenRenders {
         }
     }
 
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DAYLIGHT_RENDER_TABLET_LAYOUT"] == "1"))
+    func renderTabletTransfers() async throws {
+        let folder = try #require(renderFolder)
+        let scenario = Scenario.sharingTransfers
+        let (model, ready) = scenario.prepare(device: .iPad)
+        await ready.value
+        let root = RootView(model: model, navigation: scenario.makeNavigation())
+        let frame = CGRect(x: 0, y: 0, width: 1032, height: 1376)
+        let shown = try await show(root, .light, frame: frame, regularWidth: true)
+        defer { shown.close() }
+        // The iPhone simulator turns the desktop to landscape even in
+        // this iPad-sized window. A real iPad keeps its orientation.
+        let expected = DeviceKind.current == .iPhone ? CGSize(width: frame.height, height: frame.width) : frame.size
+        #expect(shown.window.bounds.size == expected)
+        #expect(shown.view.traitCollection.horizontalSizeClass == .regular)
+        try shown.picture().write(to: folder.appending(path: "sharingTransfers-tablet-layout.png"))
+    }
+
     /// Select the other tab in the real screen, then restore the first for
     /// the existing end-of-scroll render.
     private func renderInternetSetup(_ shown: Shown, folder: URL, name: String) async throws {

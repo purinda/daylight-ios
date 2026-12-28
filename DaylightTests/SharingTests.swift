@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 import UIKit
 import UniformTypeIdentifiers
@@ -96,6 +97,32 @@ struct SharingTests {
         moved.state = .moving(0.62)
         session.report(.transfer(moved))
         #expect(sharing.transfers == [moved, received])
+    }
+
+    @Test(.serialized, arguments: [DeviceKind.iPhone, .iPad])
+    func showsTheFinderFolderOnlyOnceTheMacConfirmsSaving(_ device: DeviceKind) async throws {
+        var transfer = sending
+        transfer.state = .moving(1)
+        let (_, session, sharing) = try await openDesktop(sharing: [.permissions([.filesToMac, .filesFromMac]),
+                                                                   .transfer(transfer), .transfer(Scenario.received)])
+        session.report(.transfer(FileTransfer(id: 3, name: "Draft.key", direction: .sending, state: .cancelled)))
+        for problem in Scenario.transferProblems { session.report(.transfer(problem)) }
+        let sheet = SharingSheet(sharing: sharing, macName: "Studio Mac", device: device)
+        let size = device == .iPad ? CGSize(width: 600, height: 680) : CGSize(width: 540, height: 382)
+        let (window, _) = try window(showing: sheet, size: size)
+        defer { window.isHidden = true }
+        try await until { window.spokenElements.contains { $0.name.contains("Sending") } }
+        #expect(!window.spokenElements.contains { $0.name.contains("Finder") })
+
+        transfer.state = .done
+        session.report(.transfer(transfer))
+        try await until { window.spokenElements.contains { $0.name.contains("Sent to Studio Mac") } }
+        let rows = window.spokenElements.filter { $0.name.contains("Finder") }
+        #expect(rows.count == 1)
+        let row = try #require(rows.first)
+        #expect(row.name.contains(transfer.name))
+        #expect(row.name.contains("Sent to Studio Mac"))
+        #expect(row.name.contains("open Downloads, then Daylight"))
     }
 
     @Test func cancelsOnlyATransferOnItsWay() async throws {
