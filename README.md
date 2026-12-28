@@ -79,8 +79,11 @@ directory. An unsuccessful attempt leaves the pairing available for retry.
 The Mac owner controls four sharing directions per device. New text copied
 on the Mac goes to the iPhone or iPad clipboard on that device only. Use
 the system paste button to send text to the Mac. Choose Send a File to
-upload. Incoming files appear in Files under Daylight → Received only
-after verification. A failed sharing stream leaves the desktop connected.
+upload. After the Mac confirms the save, Daylight shows the folder
+under the sent file, **Finder → Downloads → Daylight**. To find a file
+sent from the Mac, open **Files → Browse → On My iPhone** or **On My iPad**,
+then **Daylight → Received**. Files appear only after verification.
+A failed sharing stream leaves the desktop connected.
 
 On compatible Macs, the iPhone or iPad draws the remote pointer locally.
 A local session can request up to 120 fps when the display, power mode,
@@ -99,6 +102,10 @@ assumptions and milestones.
 Daylight is available under the [GNU General Public License, version 3](LICENSE),
 with the App Store Distribution Exception. Third-party components retain
 [their own licences](Daylight/Resources/Licences).
+
+Version 1.1.1 (7) uses [the app code at `f66157e`](https://github.com/purinda/daylight-ios/tree/f66157ebe5a35b58fcae01eda61a339a1154d8cd)
+with `MARKETING_VERSION=1.1.1`, `CURRENT_PROJECT_VERSION=7` and
+[DaylightKit at `70c8cb8`](https://github.com/purinda/daylight-kit/tree/70c8cb8e455d5f0b83e0bd9e4eb87ec8a4231018).
 
 Version 1.1.1 (6) uses [the app code at `ec492f9`](https://github.com/purinda/daylight-ios/tree/ec492f98a1eaf887287c876326ebd0947cbd2148)
 with `MARKETING_VERSION=1.1.1`, `CURRENT_PROJECT_VERSION=6` and
@@ -231,13 +238,14 @@ test Keychain item. It never injects input into the real desktop.
 
 ```
 (cd ../daylight && swift test --scratch-path .build/daylight-host-swift --filter OtherClientTests)
-./scripts/test-host.sh lan
-./scripts/test-host.sh internet
+DAYLIGHT_OTHER_CLIENT_DESTINATION=iPhone ./scripts/test-host.sh lan
+DAYLIGHT_OTHER_CLIENT_DESTINATION=iPhone ./scripts/test-host.sh internet
 ```
 
 Both modes pair by PIN, open a desktop, draw its video, negotiate audio,
 send input, exchange Unicode text and files in both directions, verify the
-bytes, and disconnect. The Mac fixture sends silence. The test checks
+bytes, check the receiving folder shown by the updated Mac host and
+disconnect. The Mac fixture sends silence. The test checks
 audio session activation and release. Check audible playback separately.
 Internet mode also runs account sign-in against a test server, a signed
 invitation and answer, loopback STUN, and two simulated routers that

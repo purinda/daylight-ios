@@ -1,12 +1,15 @@
 # Daylight for iPhone and iPad
 
-## Version 1.1.1 (6)
+## Version 1.1.1 (7)
 
 ### What’s new
 
-Taking your iPhone or iPad on the road? The setup guide now shows you how
-to pair at home, sign in on both devices and test your connection before
-you leave. Open Settings → Setup Guide and choose Over the internet.
+Send a file to your Mac and Daylight now shows you
+exactly where to find it in Finder.
+
+Heading out? The Setup Guide walks you through pairing at home
+and connecting over the internet. Open Settings → Setup Guide and choose
+Over the internet to try it before you leave.
 
 ## Version 1.1 (5)
 
