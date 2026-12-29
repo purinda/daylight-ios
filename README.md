@@ -1,101 +1,214 @@
-# Daylight for iPhone and iPad
+<h1 align="center">
+  <img src="Daylight/Resources/Assets.xcassets/DaylightIcon.imageset/DaylightIcon.png" alt="" width="60" height="60" valign="middle"> Daylight for iPhone and iPad
+</h1>
 
-A client-only Daylight app. It opens the desktop of a Mac you have paired
-with. On the same Wi-Fi it needs no account: it finds the Mac, pairs once
-with a PIN and connects straight to it. Signing in with Apple is optional
-and only adds connections over the public internet, using the same direct
-connection as the Daylight Mac client: a signed wake request through your
-account's directory, a UDP rendezvous, then an encrypted QUIC link
-straight to the Mac. The coordinator never carries the desktop, input,
-clipboard or files.
+<p align="center">
+  Check on a build from your iPhone or finish a presentation on your iPad.<br>
+  Pair with your Mac once, then reach it over Wi-Fi or mobile data.
+</p>
 
-The app does not host. It connects to Macs running Daylight with hosting
-turned on, and on the same network to computers running Sunshine.
+<h3 align="center">
+  <a href="https://apps.apple.com/app/id6851637783">App Store</a>
+  · <a href="https://daylight-rd.app/">Download for Mac</a>
+</h3>
 
-## Setup and last screen thumbnails
+<p align="center">
+  <a href="#get-started">Get started</a> ·
+  <a href="#connect-from-iphone">iPhone</a> ·
+  <a href="#connect-from-ipad">iPad</a> ·
+  <a href="#connect-over-the-internet">Internet access</a> ·
+  <a href="#share-text-and-files">Files</a> ·
+  <a href="#connect-to-sunshine">Sunshine</a> ·
+  <a href="#building">Build from source</a>
+</p>
 
-On first launch and in **Settings → Setup Guide**, **Local network** opens
-first. It covers downloading Daylight for Mac, starting hosting and pairing
-without an account. **Share download link** sends the Mac download page to
-another device. **Using Sunshine instead?** opens local Sunshine instructions.
+<p align="center">
+  <a href="docs/screenshots/iphone-desktop.jpg"><img src="docs/screenshots/iphone-desktop.jpg" width="100%" alt="A Mac desktop on iPhone in landscape, with the Daylight toolbar open for typing, moving the pointer and sharing files."></a>
+  <br><sub>Daylight on iPhone in landscape. Screenshots use sample computers and files.</sub>
+</p>
 
-**Over the internet** explains how to sign in with the same Apple Account
-in Daylight on both devices after pairing locally. Keep your Mac awake and
-hosting. To test before leaving, switch to mobile data or another Wi-Fi
-network, then tap **Connect** under **On your account**. On your home
-network, the same Mac may appear only under **On this network**.
+## Get started
 
-Switching tabs or opening help doesn’t start sign-in or discovery. On
-first launch, discovery starts when you tap **Continue**.
+Your Mac hosts the desktop. Your iPhone or iPad controls it. **Pair on the same
+local network first.** You can connect on that network without an account,
+even if your Mac uses Ethernet and your mobile device uses Wi-Fi.
 
-By default, each paired computer shows a small image of the last display
-viewed on this iPhone or iPad. Anyone who can see the computer list on
-this device may see sensitive content. The image stays in the device’s
-protected cache. Daylight never uploads it to the account service or syncs
-it to your other devices.
+1. **On your Mac**, [download Daylight](https://daylight-rd.app/).
+   Unzip it and move **Daylight** to **Applications**. You need an Apple silicon
+   Mac running macOS 14 or later.
+2. Open **Host This Mac**, choose the starting screen if you have several,
+   turn on **Show on Local Network** and click **Start Hosting**. Allow screen
+   recording and keyboard and mouse control when prompted. If macOS restarts
+   Daylight, click **Start Hosting** again.
+3. **On your iPhone or iPad**, [install Daylight](https://apps.apple.com/app/id6851637783)
+   on iOS or iPadOS 18 or later. Open the app, tap **Continue** and allow
+   **Local Network** access. Follow the [iPhone](#connect-from-iphone) or
+   [iPad](#connect-from-ipad) steps below. Each device needs its own pairing.
 
-In **Settings → Paired Macs**, select the computer and turn off **Remember
-Last Screen** to delete the thumbnail and stop saving it. Turning the switch
-back on saves a new picture after your next session. Forgetting or replacing
-a pairing clears its previous image. If the cache is purged, the original
-landscape returns until the next session.
+Reopen the guide in **Settings → Setup Guide**. It starts on **Local network**.
+Tap **Share download link** to send the Mac download page to another device.
+**Over the internet** walks you through sign-in after pairing. Switching tabs
+doesn’t sign you in or start discovery.
 
-## Status
+## Connect from iPhone
 
-The design and screens are approved. The app finds and pairs with Macs on
-this network through the kit, and Connect opens a paired Mac's desktop
-over the kit's direct connection, with no account. The desktop screen
-shows the Mac's picture as it arrives. What the on-screen keyboard types
-reaches the Mac, and so do the keys of a keyboard joined to the device.
-Touches on the picture drive the Mac's pointer in both pointer modes, as
-Touch Controls describes them. In Trackpad mode a pinched view follows the
-Mac's pointer, which needs a Mac that says where its pointer is. For any
-other computer, a pinch does nothing in that mode. On iPad a mouse or
-trackpad joined to the device drives the Mac directly.
+<p align="center">
+  <a href="docs/screenshots/iphone-discover.jpg"><img src="docs/screenshots/iphone-discover.jpg" width="30%" alt="Daylight finds Studio Mac under On this network and offers Pair."></a>
+  &nbsp;
+  <a href="docs/screenshots/iphone-pair.jpg"><img src="docs/screenshots/iphone-pair.jpg" width="30%" alt="The iPhone shows the four-digit PIN to enter on Studio Mac."></a>
+  &nbsp;
+  <a href="docs/screenshots/iphone-internet.jpg"><img src="docs/screenshots/iphone-internet.jpg" width="30%" alt="Away from home, Studio Mac appears online under On your account with a Connect button."></a>
+</p>
 
-When the Mac offers several displays, open **Display** on the desktop
-toolbar to choose one. The Mac sets the starting screen for each new
-connection. Input pauses during the handoff and zoom resets to show
-the new display. A failed change leaves the previous display selected.
-Older hosts, Sunshine and single-display Macs keep the existing toolbar.
+1. [Start hosting on your Mac](#get-started). On your iPhone, find it under **On this network**.
+   Tap **Pair**, then **Continue**. A four-digit PIN appears on your iPhone.
+2. On the Mac, check the device name and enter the PIN within 90 seconds.
+   Review access and click **Pair & Allow**.
+3. Tap **Connect Now** on your iPhone. Next time, tap **Connect** beside the
+   Mac. If you want to [set up internet access](#connect-over-the-internet)
+   first, tap **Done** instead.
 
-Sound in Settings applies when opening a desktop. A Mac streams stereo
-audio over the same direct connection when allowed by its owner. Audio
-starts after the first picture. A call pauses playback, and unplugging
-headphones keeps the stream quiet until headphones reconnect or a new
-desktop opens. The desktop stays usable if sound cannot start.
+Tap the handle at the top of the screen to reveal the toolbar. In **Trackpad**
+mode, slide one finger to move the pointer and tap to click. Switch to
+**Touch** to tap exactly where you want to click. In either mode, drag with
+two fingers to scroll or tap with two fingers to right-click. Tap **Keyboard**
+to type or **Controls** to see the gestures.
 
-Computers running Sunshine open in the same desktop screen, with their
-sound but without Clipboard & Files. The simulator has discovered a Linux
-Sunshine host through Bonjour and by address, paired, streamed video up
-to 4K, decoded stereo sound, sent pointer and keyboard input and reconnected.
-Sustained playback and controls still need testing on a physical device.
+## Connect from iPad
 
-Away from home, sign in on both ends after local pairing. Daylight uses the
-account directory and STUN to reach an online Mac over IPv4 UDP. Some
-routers and mobile networks block this. No stream passes through the
-directory. An unsuccessful attempt leaves the pairing available for retry.
+<p align="center">
+  <a href="docs/screenshots/ipad-displays.jpg"><img src="docs/screenshots/ipad-displays.jpg" width="49%" alt="The Display menu on iPad lets you choose between two monitors connected to the Mac."></a>
+  &nbsp;
+  <a href="docs/screenshots/ipad-files.jpg"><img src="docs/screenshots/ipad-files.jpg" width="45%" alt="Clipboard and Files on iPad shows a transfer in progress and a PDF saved on the Mac."></a>
+</p>
 
-The Mac owner controls four sharing directions per device. New text copied
-on the Mac goes to the iPhone or iPad clipboard on that device only. Use
-the system paste button to send text to the Mac. Choose Send a File to
-upload. After the Mac confirms the save, Daylight shows the folder
-under the sent file, **Finder → Downloads → Daylight**. To find a file
-sent from the Mac, open **Files → Browse → On My iPhone** or **On My iPad**,
-then **Daylight → Received**. Files appear only after verification.
-A failed sharing stream leaves the desktop connected.
+1. [Start hosting on your Mac](#get-started). On the iPad, tap **Pair** beside
+   your Mac under **On this network**, then **Continue**.
+2. Enter the iPad’s four-digit PIN on the Mac within 90 seconds. Review
+   access and click **Pair & Allow**.
+3. Tap **Connect Now** on your iPad. To [set up internet access](#connect-over-the-internet)
+   first, tap **Done** and open **Settings**.
 
-On compatible Macs, the iPhone or iPad draws the remote pointer locally.
-A local session can request up to 120 fps when the display, power mode,
-temperature, resolution and bitrate allow. Internet sessions, 4K and
-Sunshine keep a 60 fps ceiling.
+Use touch or connect a keyboard and trackpad. A mouse or trackpad moves the
+Mac pointer directly in either touch mode. iPadOS keeps ⌘Tab for switching
+apps and ⌘Space for search.
 
-Build with the Daylight account origin to enable Sign in with Apple,
-account discovery and account deletion. Without an origin, local pairing
-and streaming still work.
+Tap the handle at the top to open the toolbar. If your Mac offers more than
+one screen, tap **Display** to switch without disconnecting. To take a
+document with you, [send it to your iPad](#share-text-and-files) before you
+disconnect.
 
-See the [design notes](docs/design.md) for user journeys, architecture,
-assumptions and milestones.
+## Connect over the internet
+
+**Pair at home before you leave.** Keep your Mac awake with Daylight open
+and hosting turned on.
+
+1. On your Mac, click **Sign in with Apple** in Daylight’s sidebar.
+2. On your iPhone or iPad, open Daylight’s **Settings**. Under **Connect from
+   anywhere**, tap **Sign in with Apple**. Use the same Apple Account on
+   both devices.
+3. Test on mobile data or another Wi-Fi network. For a Wi-Fi-only iPad,
+   try a phone’s hotspot. Find the Mac under **On your account** and tap
+   **Connect**. While you’re at home, it may appear only under **On this network**.
+
+Daylight uses your account to help your paired devices find each other.
+The encrypted connection carries your screen, sound, input, clipboard and
+files directly between the devices. The coordinator never relays that traffic.
+[See how the connection works](https://github.com/purinda/daylight/blob/main/docs/direct-connections.md#how-a-client-device-reaches-a-mac).
+
+## Share text and files
+
+<p align="center">
+  <a href="docs/screenshots/iphone-files.jpg"><img src="docs/screenshots/iphone-files.jpg" width="78%" alt="Clipboard and Files on iPhone shows a PDF sent to Studio Mac and the folder where it was saved."></a>
+</p>
+
+Open **Clipboard & Files** in the session toolbar. When sharing is enabled,
+text you copy on your Mac is ready to paste on the connected iPhone or iPad. To send text back, copy
+it on your device and tap **Paste** in **Clipboard & Files**.
+
+Send files up to 8 GB each. On iPhone or iPad, tap **Send a File…** and
+choose the file. On your Mac, use **Host This Mac → Send File…** to send
+a file the other way. On your iPhone or iPad, tap **Show** to preview a
+received file or find it later in **Files**.
+
+| Receiving device | Where to find the file |
+| --- | --- |
+| iPhone | **Files → Browse → On My iPhone → Daylight → Received** |
+| iPad | **Files → Browse → On My iPad → Daylight → Received** |
+| Mac | **Finder → Downloads → Daylight** |
+
+Once the file is saved, Daylight shows the destination folder on the sending
+device. To change what each device can send and receive, open **Host This
+Mac → Paired Devices…** on the Mac.
+
+## Connect to Sunshine
+
+On the same trusted local network, you can also control a computer running
+[Sunshine](https://github.com/SunshineStream/Sunshine). Start Sunshine
+with an app named **Desktop**. In Daylight, tap **Pair** beside the computer,
+then **Continue**. Enter the PIN on Sunshine’s **PIN** page within five minutes.
+After pairing, tap **Connect Now**.
+
+Sunshine supports video, sound, keyboard and pointer input. Connecting over
+the internet through your Daylight account, switching displays and using
+**Clipboard & Files** require a Mac hosting with Daylight. For the in-app
+instructions, tap **Using Sunshine instead?** in the local setup guide.
+
+## Troubleshooting
+
+- **The computer is missing.** Check that both devices are on the same
+  network. If Daylight shows **Open Settings**, allow **Local Network**
+  access there. Otherwise tap **Enter Address…**, enter the hostname or
+  local IP address and tap **Pair**. On a Mac, find the address under
+  **Host This Mac**.
+- **The PIN expired.** Leave hosting on and tap **Pair** again for a new PIN.
+- **The Mac is online but won’t connect.** Check that you paired locally and
+  signed in to Daylight on both devices with the same Apple Account. Some
+  networks block direct connections. Try another network. Your pairing stays
+  saved. For help, open **Settings → Setup Guide → Over the internet → Can’t connect?**
+- **A sharing option is missing.** Check the device’s access in **Paired Devices…**
+  on the Mac. A failed file transfer leaves the desktop connected.
+
+[Support](https://daylight-rd.app/support/) · [Privacy policy](https://daylight-rd.app/privacy/)
+
+## Last screen thumbnails
+
+By default, the computer list shows a small image of the last screen you
+viewed on this device. It can reveal sensitive information to anyone who
+sees the list. The image stays in the device’s protected cache. Daylight
+never uploads it to the account service or syncs it to other devices.
+
+In **Settings**, select the computer under **Paired Macs** or **Paired computers**
+and turn off **Remember Last Screen** to delete the thumbnail and stop saving it.
+Turning it back on saves a new picture after your next session. Forgetting or
+replacing a pairing clears its previous image. If the cache is purged, the
+original landscape returns until the next session.
+
+## Streaming details
+
+- **Picture and pointer.** On compatible Macs, the app draws the pointer locally.
+  In Trackpad mode, a zoomed view follows the pointer when the host reports
+  its position. Otherwise pinch to zoom is available in Touch mode.
+  Local sessions can request up to 120 fps when the display, power mode,
+  temperature, resolution and bitrate allow. Internet sessions, 4K and
+  Sunshine have a 60 fps ceiling.
+- **Displays.** On both iPhone and iPad, the Mac sets the starting screen
+  for each connection. Switching pauses input briefly and resets zoom.
+  If a switch fails, the previous display stays active. The menu only
+  appears when the host offers multiple screens.
+- **Sound.** The app applies the sound setting when a session starts.
+  Stereo playback begins after the first picture if the host allows it.
+  A call pauses playback. Unplugging headphones keeps sound off until
+  they reconnect or you start a new session. The desktop stays usable
+  if audio cannot start.
+
+The [Sunshine tests](#test-against-sunshine) cover discovery, pairing,
+video up to 4K, stereo audio, input and reconnection from the simulator to
+a Linux host. Check sustained playback and controls on physical hardware.
+
+Build with the Daylight account origin to enable Sign in with Apple, account
+discovery and account deletion. Without an origin, local pairing and streaming
+still work. See the [design notes](docs/design.md) for the architecture and milestones.
 
 ## App Store source
 
@@ -312,14 +425,17 @@ connectivity and cannot establish which cellular radio was in use.
 
 ## How it relates to the Mac app
 
-- Pairing happens once, with the iPhone or iPad on the same network as the
-  Mac. The Mac's owner approves it there, and the Mac's per-device
-  permissions apply to every later connection.
-- On the same network, a paired Mac connects with no account.
-- Signing in with Apple, from Settings, lists the Macs on your account that
-  are hosting, so paired Macs connect from anywhere, as long as both
-  networks allow UDP. A listing grants no access: the pairing keys prove
-  each side's identity.
+The [Mac app](https://github.com/purinda/daylight) hosts the desktop.
+The iPhone and iPad app uses [DaylightKit](https://github.com/purinda/daylight-kit)
+to connect. The Mac remembers which permissions its owner granted each device
+during pairing and applies them on every connection.
+
+On the local network, paired devices connect without the account service.
+For internet connections, the account directory helps the devices exchange
+a signed request and reply. They use STUN to find their public endpoints
+and open an encrypted QUIC connection directly over IPv4 UDP. The pairing
+keys authenticate each device. An account listing alone grants no access.
+If a network blocks the connection, you can retry without pairing again.
 
 ## Provenance
 
